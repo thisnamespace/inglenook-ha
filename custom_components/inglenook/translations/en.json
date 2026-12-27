@@ -64,6 +64,19 @@
           "never_look_up": "It says it has been asked not to."
         },
         "sections": {
+          "children": {
+            "name": "Children",
+            "description": "In a child's room, everything your assistant says is worded for a child: lights, music, meals, films, homework, all of it. Suggestions suit their age. It won't take a child's yes to look something up. It only looks up the kinds of thing under \"Look these up without asking\", and never anything personal.",
+            "data": {
+              "younger_rooms": "Rooms of younger children (up to about 7)",
+              "older_rooms": "Rooms of older children (about 8 to 12)",
+              "music_by_name": "Let them play music by name"
+            },
+            "data_description": {
+              "younger_rooms": "Shared rooms, such as the kitchen, are best left out. It speaks there so as to suit anyone.",
+              "music_by_name": "It plays the first match and can't tell if a song is explicit. Only switch this on if the music account blocks explicit songs."
+            }
+          },
           "safety": {
             "name": "Safety and medical",
             "description": "If someone says there's an emergency, or that they're not all right, your assistant answers at once. Nothing they say is sent to an AI, stored, or put in an alert. If someone says they're being hurt, no phone is alerted, because it could belong to the person doing it. This is a helping hand, not an alarm: it can miss things, so keep your smoke and carbon monoxide alarms. Don't enter anyone's medical details here.",

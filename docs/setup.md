@@ -50,6 +50,26 @@ plain code, since asking a model whether a question is private would send it.
 The kinds are lists of English words, so they can be wrong. If none fits, it asks.
 The options can also make it ask every time, or not at all.
 
+## Speaking to a child
+
+The options list the children's rooms, younger and older. There, every reply is
+worded for a child. `manner.py` holds a child's version of each fixed line, and a test
+fails if one is missing. Home Assistant's own replies get a friendlier start. The
+model is told the age, and to suggest only what suits it: gentle age ratings, clean
+songs, and which cooking steps need a grown-up. That part is an instruction to a
+model, so it can go wrong. The rest of this section is enforced in code.
+
+- It goes by the room, never by a guess at the voice. Anywhere else, the words suit
+  anyone.
+- A child's yes doesn't send anything. Only the kinds of thing listed under "Look
+  these up without asking" are looked up, and nothing can be added from their room.
+- Anything personal, or about health or money, is never sent from there. It says to
+  tell a grown-up.
+- Playing music by name is off there until it's switched on, because Home Assistant
+  plays the first match and can't tell if it's explicit.
+- The refusal there is "That's one to ask a grown-up", since a child may have no phone.
+  It's still the same every time, so it gives nothing away.
+
 ## Safety
 
 `safety.py` runs before everything else, even the check for a local voice.
@@ -71,8 +91,8 @@ against childline.org.uk, gov.uk and NHS pages.
   when it didn't.
 - A room still can't send a message. Nobody can choose the words or who gets it.
 - Harm can't be made to alert anyone, in the options or in code. A test checks that.
-- It can't tell who is speaking, so its words suit anyone. `words(child=True)` is
-  ready for when it can.
+- In a child's room it uses a child's words and gives the child's helpline. Elsewhere it
+  can't tell who is speaking, so the words suit anyone.
 - The phrases are English and will miss some. It's no substitute for an alarm.
 
 ## General questions
