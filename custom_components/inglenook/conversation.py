@@ -9,7 +9,8 @@ Order of work for each request:
   4. Not recognised: a second look, because a hidden lock isn't recognised in
      step 1. Anything about the home gets the same fixed answer.
   5. What is left is a general question. The words alone go to a model,
-     with private ones swapped for aliases, up to a daily limit.
+     with private ones swapped for aliases, up to a daily limit. If follow-up
+     questions are ticked, the last few from the same speaker go too.
 
 Every request this entity sees comes from a room-class satellite; the private,
 per-person half lives in the app, not here.
@@ -17,7 +18,7 @@ per-person half lives in the app, not here.
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 
 from homeassistant.components import conversation
 from homeassistant.components.conversation import (
@@ -29,14 +30,15 @@ from homeassistant.components.conversation import (
 from homeassistant.components.conversation.agent_manager import get_agent_manager
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import intent
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.httpx_client import get_async_client
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .brain import Brain, DailyBudget, Search, answer, anthropic_brain
+from .brain import Brain, DailyBudget, Reply, Search, answer, anthropic_brain
 from .const import (
     CONF_API_KEY,
     CONF_BLOCKED_SITES,
@@ -52,8 +54,9 @@ from .const import (
     MODELS,
     count_store_key,
 )
-from .controls import DEFAULT_CONTROLS, QUESTIONS, WEB_SEARCH
+from .controls import DEFAULT_CONTROLS, FOLLOW_UPS, QUESTIONS, WEB_SEARCH
 from .convert import convert
+from .follow_ups import KEEP_SECONDS, FollowUps, Turn
 from .place_rule import Config, Place, ROOM_REFUSAL, valid_band
 from .routing import (
     RoomGuard,
@@ -125,6 +128,12 @@ class InglenookConversationEntity(ConversationEntity):
         self._budget = budget
         self._store = store
         self._attr_unique_id = entry.entry_id
+        self._talks = FollowUps()
+        self._forget_later: dict[str, CALLBACK_TYPE] = {}
+
+    async def async_will_remove_from_hass(self) -> None:
+        for speaker in list(self._forget_later):
+            self._forget(speaker)
 
     @property
     def supported_languages(self) -> str:
@@ -193,6 +202,9 @@ class InglenookConversationEntity(ConversationEntity):
             # with no forecast. Nothing has been done, so carry on.
             response = None
         if response is not None:
+            handled = response.intent
+            if handled is not None and handled.intent_type == intent.INTENT_NEVERMIND:
+                self._forget(self._speaker(user_input))
             return ConversationResult(
                 response=response, conversation_id=user_input.conversation_id
             )
@@ -207,23 +219,58 @@ class InglenookConversationEntity(ConversationEntity):
         if await self._is_about_the_home(user_input):
             return self._speak(user_input, ROOM_REFUSAL)
 
-        shield = self._shield()
+        speaker = self._speaker(user_input)
+        shield = self._shield(speaker)
+        question = shield.hide(user_input.text)
         reply = await answer(
-            shield.hide(user_input.text),
+            question,
             self._brain,
             self._budget,
             dt_util.now().date(),
             self._save_count,
+            self._talks.earlier(speaker, question) if speaker else (),
         )
-        return self._speak(user_input, shield.reveal(reply))
+        if speaker and reply.answered:
+            self._remember(speaker, shield, question, reply)
+        return self._speak(user_input, shield.reveal(reply.spoken))
 
-    def _shield(self) -> Shield:
-        """Hides what this home keeps about its people. New for each question."""
-        return Shield(
-            people=[state.name for state in self.hass.states.async_all("person")],
-            places=[state.name for state in self.hass.states.async_all("zone")],
-            words=self._entry.options.get(CONF_PRIVATE_WORDS, ()),
-        )
+    def _speaker(self, user_input: ConversationInput) -> str | None:
+        """Which speaker this came from, if it may have follow-up questions. With
+        no way to tell, every question stands alone."""
+        if FOLLOW_UPS not in self._entry.options.get(CONF_CONTROLS, DEFAULT_CONTROLS):
+            return None
+        return user_input.satellite_id or user_input.device_id
+
+    def _remember(self, speaker: str, shield: Shield, question: str, reply: Reply) -> None:
+        """Keep this for a follow-up, and forget the talk once it goes quiet."""
+        if cancel := self._forget_later.pop(speaker, None):
+            cancel()
+        self._talks.remember(speaker, shield, Turn(question, reply.text))
+
+        @callback
+        def forget(_now: datetime) -> None:
+            self._forget(speaker)
+
+        self._forget_later[speaker] = async_call_later(self.hass, KEEP_SECONDS, forget)
+
+    @callback
+    def _forget(self, speaker: str | None) -> None:
+        if speaker is None:
+            return
+        if cancel := self._forget_later.pop(speaker, None):
+            cancel()
+        self._talks.forget(speaker)
+
+    def _shield(self, speaker: str | None) -> Shield:
+        """Hides what this home keeps about its people. It's new for each question,
+        unless this speaker is in the middle of a talk."""
+        people = [state.name for state in self.hass.states.async_all("person")]
+        places = [state.name for state in self.hass.states.async_all("zone")]
+        words = self._entry.options.get(CONF_PRIVATE_WORDS, ())
+        if speaker and (shield := self._talks.shield(speaker)):
+            shield.know(people, places, words)
+            return shield
+        return Shield(people, places, words)
 
     async def _is_about_the_home(self, user_input: ConversationInput) -> bool:
         """The last check before a model: a home request that wasn't recognised

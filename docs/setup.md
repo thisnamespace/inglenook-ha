@@ -43,8 +43,8 @@ first, and any of them stops it:
    including ones hidden from Assist.
 
 What is sent to Anthropic is the fixed prompt in `brain.py` and the words of that
-one question, with private words swapped for aliases. No room, device or earlier
-question goes with it.
+one question, with private words swapped for aliases. No room or device goes with
+it. Earlier questions go only if follow-up questions are ticked.
 
 The model is picked from a list in the options. `MODELS` in `const.py` holds it. To
 add one, check it accepts the request in `brain.py`, then name it in
@@ -91,6 +91,24 @@ Off until its box is ticked. Anthropic runs the search, so there is still only o
 outside service. Each question may use 2 searches, and the only location sent is
 the country set in Home Assistant. Websites can be blocked in the options. The
 model has no other tool, so the most a bad page can do is spoil an answer.
+
+## Follow-up questions
+
+Off until its box is ticked. Then "next step" or "what about tomorrow?" works,
+because up to 6 earlier questions and answers from the same speaker are sent again
+with the new one. `follow_ups.py` holds them.
+
+- Each speaker has its own talk. A request that doesn't say which speaker it came
+  from, such as one typed in a browser, stands alone.
+- A talk is forgotten 5 minutes after its last answer, on "never mind", and when the
+  integration restarts or its options change. It's kept in memory, never on disk.
+- Every question in the window takes the talk with it, whoever asks. Code can't tell
+  a follow-up from a new subject, or one person in the room from another.
+- Every request still goes through the place rule first. What was refused or done at
+  home isn't part of the talk.
+- Each question passed the shield alone, but "weather in Brighton" and "what should
+  Person A wear" together would say where someone is. If two turns would do that, the
+  older ones are left out. This covers places that are zones in Home Assistant.
 
 ## Conversions
 
