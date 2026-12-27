@@ -47,10 +47,13 @@ from .const import (
     CONF_NAME,
     CONF_NEVER,
     CONF_OLDER,
+    CONF_OLDER_NAMES,
     CONF_PRIVATE_WORDS,
     CONF_SAFETY,
     CONF_SCENES,
+    CONF_VOICE_SENSORS,
     CONF_YOUNGER,
+    CONF_YOUNGER_NAMES,
     DEFAULT_DAILY_LIMIT,
     DEFAULT_MODEL,
     DOMAIN,
@@ -106,6 +109,15 @@ def _children_form(kept: dict[str, Any]) -> section:
                         AreaSelectorConfig(multiple=True)
                     )
                     for key in (CONF_YOUNGER, CONF_OLDER)
+                },
+                vol.Optional(
+                    CONF_VOICE_SENSORS, default=kept.get(CONF_VOICE_SENSORS, [])
+                ): EntitySelector(EntitySelectorConfig(domain="sensor", multiple=True)),
+                **{
+                    vol.Optional(key, default=kept.get(key, [])): TextSelector(
+                        TextSelectorConfig(multiple=True)
+                    )
+                    for key in (CONF_YOUNGER_NAMES, CONF_OLDER_NAMES)
                 },
                 vol.Required(
                     CONF_CHILD_MUSIC, default=kept.get(CONF_CHILD_MUSIC, False)

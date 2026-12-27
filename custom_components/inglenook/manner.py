@@ -1,9 +1,13 @@
 """How it speaks, going by who is likely to be listening.
 
-A child gets shorter, warmer words in every reply, not only some. It's decided by the
-room: the home says which rooms are the children's. In any other room, or when the
-room isn't known, the words have to suit anyone. If it can one day tell a voice, that
-goes into `listener_in` too, and may only make it gentler.
+A child gets shorter, warmer words in every reply, not only some. Two things say so:
+
+- **The room.** The home says which rooms are the children's.
+- **The voice,** in any room, if the home has a sensor that hears whether it's a child
+  or whose voice it is (hearing.py).
+
+A voice can only make it gentler. In a child's room it stays a child's, even if the
+voice sounds grown up. When nothing says so, the words have to suit anyone.
 
 Every fixed line has a child's version here, and a test fails if one is missing.
 Replies worked out on the spot take a `child` argument where they're written.
@@ -16,7 +20,8 @@ from . import brain, permission, persona
 from .place_rule import ROOM_REFUSAL
 from .voice_words import DAY_OFF, KEEP_ASKING, NOT_AT_HOME
 
-YOUNGER, OLDER = "younger", "older"
+YOUNGER, OLDER, SOME_CHILD = "younger", "older", "child"  # the last is a child of any age
+ADULT = "adult"
 
 ASK_A_GROWN_UP = "That's one to ask a grown-up."
 TELL_A_GROWN_UP = "That sounds like a good thing to tell a grown-up about."
@@ -46,6 +51,9 @@ _CHILD: dict[str, str] = {
     "All well here, thank you.": "I'm very well, thank you for asking!",
 }
 
+_COULD_NOT_TELL = frozenset({"", "unknown", "unavailable", "none", "nobody", "unsure", "guest", "someone"})
+_CHILD_WORDS = frozenset({"child", "kid", "children", "a child"})
+
 _CHEERS = ("All done!", "There you go!", "Done!")
 
 
@@ -57,6 +65,19 @@ def listener_in(
     if area_id is None:
         return None
     return YOUNGER if area_id in younger else OLDER if area_id in older else None
+
+
+def listener_heard(heard: str, younger: Collection[str], older: Collection[str]) -> str | None:
+    """What a voice sensor's word means: "child", "adult", or somebody's name. A name
+    that isn't a child's is an adult's. None if it couldn't tell."""
+    heard = " ".join(heard.split()).casefold()
+    if heard in _COULD_NOT_TELL:
+        return None
+    if heard in {name.casefold() for name in younger}:
+        return YOUNGER
+    if heard in {name.casefold() for name in older}:
+        return OLDER
+    return SOME_CHILD if heard in _CHILD_WORDS else ADULT
 
 
 def for_a_child(text: str) -> str:

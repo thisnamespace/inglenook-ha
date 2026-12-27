@@ -44,6 +44,7 @@ _PROMPT = (
 _CHILD = {
     "younger": " You are talking to a young child, about five to seven years old.",
     "older": " You are talking to a child of about eight to twelve.",
+    "child": " You are talking to a child under thirteen. You don't know their exact age.",
 }
 _TO_A_CHILD = (
     " Use short sentences and everyday words, one idea at a time. Be cheerful and "

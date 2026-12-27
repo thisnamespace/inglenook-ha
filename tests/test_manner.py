@@ -6,7 +6,16 @@ import pytest
 from custom_components.inglenook import brain, manner, permission, voice_words
 from custom_components.inglenook.brain import request_for
 from custom_components.inglenook.day import Household, Weather, anything_else, day_report
-from custom_components.inglenook.manner import OLDER, YOUNGER, done_for_a_child, for_a_child, listener_in
+from custom_components.inglenook.manner import (
+    ADULT,
+    OLDER,
+    SOME_CHILD,
+    YOUNGER,
+    done_for_a_child,
+    for_a_child,
+    listener_heard,
+    listener_in,
+)
 from custom_components.inglenook.persona import HELP, courtesy
 from custom_components.inglenook.place_rule import ROOM_REFUSAL
 
@@ -66,6 +75,15 @@ def test_who_is_in_the_room():
     assert listener_in(None, ["a"], ["b"]) is None
 
 
+@pytest.mark.parametrize(
+    "heard, who",
+    [("Pip", YOUNGER), ("ella", OLDER), ("child", SOME_CHILD), ("Child", SOME_CHILD), ("adult", ADULT), ("Sam", ADULT),
+     ("unknown", None), ("unavailable", None), ("", None), ("Guest", None)],
+)
+def test_what_a_voice_sensor_means(heard, who):
+    assert listener_heard(heard, ["Pip"], ["Ella"]) == who
+
+
 def test_home_assistants_own_replies():
     assert done_for_a_child("Turned on the light", 0) == "All done! Turned on the light."
     assert done_for_a_child("Activated", 1) == "There you go!"
@@ -73,7 +91,7 @@ def test_home_assistants_own_replies():
 
 def test_what_the_model_is_told():
     anyone = request_for("q", None)["system"]
-    for listener, age in ((YOUNGER, "five to seven"), (OLDER, "eight to twelve")):
+    for listener, age in ((YOUNGER, "five to seven"), (OLDER, "eight to twelve"), (SOME_CHILD, "under thirteen")):
         system = request_for("q", None, listener=listener)["system"]
         assert system.startswith(anyone) and age in system
         for part in ("age ratings", "clean versions", "need a grown-up", "Never ask for their name"):

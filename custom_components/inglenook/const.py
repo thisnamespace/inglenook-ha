@@ -30,6 +30,9 @@ CONF_CHILDREN = "children"
 CONF_YOUNGER = "younger_rooms"
 CONF_OLDER = "older_rooms"
 CONF_CHILD_MUSIC = "music_by_name"
+CONF_VOICE_SENSORS = "voice_sensors"
+CONF_YOUNGER_NAMES = "younger_names"
+CONF_OLDER_NAMES = "older_names"
 
 # How many general questions a day may go to the model. Nought turns it off.
 CONF_DAILY_LIMIT = "daily_limit"
