@@ -227,12 +227,22 @@ _UNITS = re.compile(
 )
 
 
+# How people start a follow-up: "ok, and is the front door locked"
+_LEAD_IN = re.compile(
+    r"^\W*(?:(?:and|also|but|now|oh|ok|okay|right|so|then|well)\b\W*)+(?=\w)", re.IGNORECASE
+)
+
+
+def without_lead_in(text: str) -> str:
+    return _LEAD_IN.sub("", text)
+
+
 def _parts(text: str) -> list[str]:
     """Each part of a sentence is judged alone, so a harmless start can't carry
     a command through."""
     text = re.sub(r"\s+", " ", text.casefold().replace("\u2019", "'"))
     parts = re.split(r"[,.;:!?]| and | then | but ", text)
-    return [part.strip() for part in parts if part.strip()]
+    return [part for part in (without_lead_in(part.strip()).strip() for part in parts) if part]
 
 
 def sounds_like_a_command(text: str) -> bool:
