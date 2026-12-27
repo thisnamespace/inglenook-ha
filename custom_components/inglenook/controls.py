@@ -69,8 +69,10 @@ ALWAYS_ON = frozenset(
     {"HassGetCurrentTime", "HassGetCurrentDate", "HassNevermind", "HassRespond"}
 )
 
-# Not a Home Assistant control, but ticked in the same place
+# Not Home Assistant controls, but ticked in the same place. Searching is part of
+# answering, so it does nothing unless questions are ticked too.
 QUESTIONS = "questions"
+WEB_SEARCH = "web_search"
 
 # What was already allowed before there were boxes. Anything added since starts
 # unticked, and so should anything added next.

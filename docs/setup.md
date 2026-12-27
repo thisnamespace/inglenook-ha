@@ -43,8 +43,8 @@ first, and any of them stops it:
    including ones hidden from Assist.
 
 What is sent to Anthropic is the fixed prompt in `brain.py` and the words of that
-one question. No room, device, name, location or earlier question goes with it,
-and the model has no tools. Someone who says a name in a question sends that name.
+one question, with private words swapped for aliases. No room, device or earlier
+question goes with it.
 
 The daily limit is set in the options and starts at 50. A question counts before
 it is sent, even if it then fails. Nought switches this off. Only the date and the
@@ -63,3 +63,24 @@ Scenes are picked one by one. A room runs a scene only if everything it changes 
 a light, speaker or TV. That's checked when it's picked and again each time it's
 asked for. A scene that doesn't list what it changes, such as one made in another
 maker's app, can't be used.
+
+## Private words
+
+`shield.py` turns "what should Sam cook" into "what should Person A cook" before it
+is sent, and puts the name back in the answer. It hides:
+
+- people and places Home Assistant knows, apart from everyday zone names such as Work
+- words typed into the options: a surname, a street, a town
+- any full UK postcode, phone number or email address
+
+It can't hide what nobody has told it. A name that is also a word, such as Will, is
+hidden only with a capital in mid-sentence or an apostrophe. A place someone asks
+about goes as it is unless it's on the list, and a place on the list can't be
+looked up.
+
+## Web search
+
+Off until its box is ticked. Anthropic runs the search, so there is still only one
+outside service. Each question may use 2 searches, and the only location sent is
+the country set in Home Assistant. Websites can be blocked in the options. The
+model has no other tool, so the most a bad page can do is spoil an answer.
