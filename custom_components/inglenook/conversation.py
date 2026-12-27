@@ -25,6 +25,7 @@ per-person half lives in the app, not here.
 """
 from __future__ import annotations
 
+from contextvars import ContextVar
 from dataclasses import replace
 from datetime import date, datetime
 
@@ -64,10 +65,13 @@ from .const import (
     CONF_NAME,
     CONF_NEVER,
     CONF_OLDER,
+    CONF_OLDER_NAMES,
     CONF_PRIVATE_WORDS,
     CONF_SAFETY,
     CONF_SCENES,
+    CONF_VOICE_SENSORS,
     CONF_YOUNGER,
+    CONF_YOUNGER_NAMES,
     DEFAULT_DAILY_LIMIT,
     DEFAULT_MODEL,
     LEARNED,
@@ -80,6 +84,7 @@ from .controls import DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WEB_
 from .convert import convert
 from .day import anything_else, day_report
 from .follow_ups import KEEP_SECONDS, FollowUps, Turn
+from .hearing import Hearing, heard_at
 from .household import async_read
 from .persona import DEFAULT_NAME, asks_for_the_day, courtesy, without_name
 from .place_rule import Config, Place, ROOM_REFUSAL, valid_band
@@ -100,6 +105,10 @@ from .voice_words import DAY_OFF, KEEP_ASKING, NOT_AT_HOME
 
 # People and places are the shield's job. The rest aren't things in the home.
 _NOT_THINGS = frozenset({"person", "zone", "weather", "sun", "conversation"})
+
+
+# Who is speaking, worked out once for each request. A child, or None for anyone else.
+_LISTENER: ContextVar[str | None] = ContextVar("listener", default=None)
 
 
 def _origin(user_input: ConversationInput) -> str:
@@ -177,6 +186,8 @@ class InglenookConversationEntity(ConversationEntity):
         self._yeses: dict[str, int] = {}
         self._offered: set[str] = set()
         self._times_asked = 0
+        self._hearing = Hearing()
+        self._was_a_child: dict[str, bool] = {}
         self._talks = FollowUps()
         self._forget_later: dict[str, CALLBACK_TYPE] = {}
 
@@ -241,6 +252,7 @@ class InglenookConversationEntity(ConversationEntity):
         chat_log: conversation.ChatLog,
     ) -> ConversationResult:
         user_input = replace(user_input, text=without_name(user_input.text, self._attr_name))
+        _LISTENER.set(self._who_is_speaking(user_input))
         if urgent := safety.spot(user_input.text):
             return await self._handle_urgent(user_input, urgent)
         if not await async_speech_is_at_home(self.hass, self.entity_id):
@@ -248,6 +260,9 @@ class InglenookConversationEntity(ConversationEntity):
         if (pending := self._take_pending(_waiting_place(user_input))) and (
             said := ask_first.reply_to_ask(user_input.text)
         ):
+            if self._listener(user_input) and said in (ask_first.YES, ask_first.ALWAYS):
+                # A grown-up was asked, and a child answered
+                return self._speak(user_input, manner.NEEDS_A_GROWN_UP)
             return await self._after_asking(user_input, pending, said)
         if at_home := await self._answer_at_home(user_input):
             return at_home
@@ -321,11 +336,30 @@ class InglenookConversationEntity(ConversationEntity):
         return device.area_id if device else None
 
     def _listener(self, user_input: ConversationInput) -> str | None:
-        """A child, if this is a child's room. None if it could be anyone."""
-        rooms = self._entry.options.get(CONF_CHILDREN, {})
-        return manner.listener_in(
-            self._area_id(user_input), rooms.get(CONF_YOUNGER, ()), rooms.get(CONF_OLDER, ())
+        """A child, or None if it could be anyone."""
+        return _LISTENER.get()
+
+    def _who_is_speaking(self, user_input: ConversationInput) -> str | None:
+        """The room says first, then the voice, which can only make it gentler."""
+        kept, origin = self._entry.options.get(CONF_CHILDREN, {}), _origin(user_input)
+        listener = manner.listener_in(
+            self._area_id(user_input), kept.get(CONF_YOUNGER, ()), kept.get(CONF_OLDER, ())
         )
+        if listener is None and origin:
+            heard = heard_at(
+                self.hass,
+                user_input.device_id,
+                kept.get(CONF_VOICE_SENSORS, ()),
+                kept.get(CONF_YOUNGER_NAMES, ()),
+                kept.get(CONF_OLDER_NAMES, ()),
+            )
+            listener = self._hearing.listener(origin, heard, self.hass.loop.time())
+        if origin and self._was_a_child.get(origin, False) != bool(listener):
+            # A child and a grown-up never share a conversation
+            self._was_a_child[origin] = bool(listener)
+            self._forget(origin)
+            self._asked_the_day.pop(origin, None)
+        return listener
 
     def _soften(self, response: intent.IntentResponse) -> None:
         """Home Assistant's own reply, for a child."""
