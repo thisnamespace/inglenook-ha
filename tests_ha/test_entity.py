@@ -172,6 +172,21 @@ async def test_heating_stays_off_voice_in_fahrenheit(hass):
     assert _none_called(calls)
 
 
+async def test_options_reject_a_band_the_wrong_way_round(hass):
+    await _setup(hass)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {CONF_CLIMATE_MIN: 25, CONF_CLIMATE_MAX: 15}
+    )
+    assert flow["errors"] == {"base": "bad_band"}
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {CONF_CLIMATE_MIN: 15, CONF_CLIMATE_MAX: 25}
+    )
+    assert flow["type"] == "create_entry"
+    assert entry.options == {CONF_CLIMATE_MIN: 15.0, CONF_CLIMATE_MAX: 25.0}
+
+
 def _add(hass, entity_id, name, state, area=None, aliases=(), **attrs):
     """Register an exposed device, with an area and aliases if given."""
     domain, object_id = entity_id.split(".")
