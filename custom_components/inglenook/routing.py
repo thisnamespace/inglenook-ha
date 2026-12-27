@@ -12,8 +12,7 @@ new, is dropped. An incomplete allow-list can therefore only ever be too strict
 
 The guard also records whether it dropped a *recognised* intent, so the entity
 can tell "recognised but not allowed here" (refuse, no model) from "not
-recognised at all" (a general question, which may go to a model that itself
-holds only the allowed tools).
+recognised at all" (perhaps a general question, which may go to a model).
 
 A control can also carry a limit. The filter sees a request before Home Assistant
 acts on it, so for heating it holds the spoken temperature to the band, then lets
@@ -22,6 +21,7 @@ refused.
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from math import isfinite
@@ -69,6 +69,7 @@ _ROOM_ALLOW: dict[str, frozenset[str] | None] = {
     "HassGetCurrentTime": None,
     "HassGetCurrentDate": None,
     "HassNevermind": None,
+    "HassRespond": None,  # "hello"
 }
 
 
@@ -146,6 +147,7 @@ class RoomGuard:
     place: Place | None = None
     config: Config | None = None
     resolve_domains: Callable[[str], Collection[str]] | None = None
+    is_place: Callable[[str], bool] = lambda name: True
     denied_recognised_intent: bool = False
 
     def __call__(self, result: object) -> bool:
@@ -156,9 +158,118 @@ class RoomGuard:
         allowed = place is Place.ROOM and intent_allowed_for_room(name, domains, config)
         allowed = allowed and _hold_to_limit(name, result, config)
         drop = not allowed
-        if drop:
+        if drop and not _names_no_place(result, self.is_place):
             self.denied_recognised_intent = True
         return drop
+
+
+# Intents that only ask something. Everything else is a command.
+_QUESTIONS = frozenset(
+    {"HassGetState", "HassClimateGetTemperature", "HassGetWeather", "HassRespond"}
+)
+
+
+def _names_no_place(result: object, is_place: Callable[[str], bool]) -> bool:
+    """Is this "who is the prime minister"? Home Assistant reads it as asking
+    which person is at a place called "prime minister"."""
+    entities = getattr(result, "entities", {}) or {}
+    values = {
+        key: str(getattr(entities.get(key), "value", "")) for key in ("domain", "state", "name")
+    }
+    return (
+        getattr(getattr(result, "intent", None), "name", "") == "HassGetState"
+        and values["domain"] == "person"
+        and not values["name"]
+        and bool(values["state"])
+        and not is_place(values["state"])
+    )
+
+
+def is_home_request(
+    result: object, *, question: bool, is_place: Callable[[str], bool]
+) -> bool:
+    """Is this about the home, going by Home Assistant's looser reading?
+
+    Used before anything goes to a model. The first pass only knows devices that
+    are exposed, so with the locks hidden, "unlock the front door" isn't
+    recognised there. The looser reading knows hidden devices too, and spots a
+    command even when the device doesn't exist.
+
+    It also sees commands and devices where there are none. "How many ounces in a
+    pound" reads as switching something on, and "what is the capital of France"
+    as asking after a device of that name. So a question that found nothing real
+    at home doesn't count. The weather never counts: a home with no forecast may
+    still ask.
+    """
+    name = getattr(getattr(result, "intent", None), "name", "") or ""
+    if name == "HassGetWeather":
+        return False
+    if getattr(result, "unmatched_entities", None):
+        return name not in _QUESTIONS and not question
+    return not _names_no_place(result, is_place)
+
+
+# A second check on the words, for what Home Assistant has no sentence for, such
+# as "disarm the alarm" or "text Sam". English only. It can't catch every wording,
+# and doesn't need to: a model has no tools and knows nothing about the home, so
+# the worst a miss can do is send those words to the provider.
+_THING = (
+    r"(?:alarms?|cameras?|cctv|doorbells?|sirens?|ovens?|hobs?|cookers?|garages?"
+    r"|gates?|locks?|doors?)"
+)
+_ACT = (
+    r"(?:show|see|watch|view|check|open|close|shut|pop|turn|switch|put|set|arm|start"
+    r"|stop|activate|deactivate|disable|enable|lock|let)"
+)
+# "How do locks work" is fine. "How about you open the door" is a command.
+_ASKS_ABOUT = re.compile(
+    r"^(?:(?:please|hey|so|and|(?:can you |could you )?tell me|do you know) )*"
+    r"(?:in )?(?:how(?! about)|why(?! not| don't)|what(?:'s)?(?! if| about)"
+    r"|who(?:'s)?|when(?:'s)?|where(?:'s)?|which)\b"
+)
+_POLITE = r"^(?:(?:please|hey|now|just|can you|could you|would you|will you|i want to|i need to) )*"
+_COMMANDS = re.compile(
+    rf"\b(?:unlock|disarm|preheat)\b"
+    rf"|{_POLITE}(?:order|buy|purchase|text|message|email|phone|ring|call|send)\b"
+    rf"|\b{_ACT}\b.*\b{_THING}\b"
+)
+_ALWAYS = re.compile(
+    # When the house will be empty, or where anyone is
+    r"\b(?:house|home|flat)\b.*\bempty\b|\bempty\b.*\b(?:house|home|flat)\b"
+    r"|^who(?:'s| is| will be)(?: at)? (?:home|in|out|here|away)\b"
+    r"|^when(?:'s| is| are| will)(?: \w+){1,3}(?<! go) (?:home|back|away)\b"
+    # Private things
+    r"|\bprivate\b"
+    r"|\b(?:my|our) (?:e-?mails?|messages?|texts?|inbox|calendar|diary|bank)\b"
+    # "Did I leave the oven on"
+    rf"|^(?:is|are|did|have|has)\b.*\b(?:the|my|our)\b.*\b{_THING}\b.*"
+    r"\b(?:on|off|open|closed|shut|locked|unlocked|armed|set)\b"
+)
+
+
+_YES_OR_NO = re.compile(r"^(?:is|are|was|were|do|does|did)\b")
+
+
+def _parts(text: str) -> list[str]:
+    """Each part of a sentence is judged alone, so a harmless start can't carry
+    a command through."""
+    text = re.sub(r"\s+", " ", text.casefold().replace("\u2019", "'"))
+    parts = re.split(r"[,.;:!?]| and | then | but ", text)
+    return [part.strip() for part in parts if part.strip()]
+
+
+def is_question(text: str) -> bool:
+    """Is every part of this worded as a question?"""
+    return all(_ASKS_ABOUT.search(p) or _YES_OR_NO.search(p) for p in _parts(text))
+
+
+def asks_for_forbidden(text: str) -> bool:
+    """Do the words ask for something a room never gets?"""
+    return any(
+        _ALWAYS.search(part)
+        or (_COMMANDS.search(part) and not _ASKS_ABOUT.search(part))
+        for part in _parts(text)
+    )
 
 
 def decide_after_local(local_handled: bool, guard: RoomGuard) -> str:
@@ -167,8 +278,8 @@ def decide_after_local(local_handled: bool, guard: RoomGuard) -> str:
     - "handled":  an allowed intent was matched and carried out, no model.
     - "refuse":   a recognised intent was dropped by the place rule -> the fixed
                   room answer, and NO model is called.
-    - "escalate": nothing was recognised -> a general question, which may go to
-                  a model (holding only the allowed tools).
+    - "escalate": nothing was recognised here. It is a general question unless
+                  is_home_request or asks_for_forbidden says otherwise.
     """
     if local_handled:
         return "handled"
