@@ -1,0 +1,29 @@
+# Working rules for inglenook-ha
+
+These do not bend. They come from the Inglenook project's standing brief.
+
+1. **Place decides, not voice.** A room speaker may do lights, music, heating
+   within limits, timers, general questions and what is "on the fridge".
+   Recognising a voice never unlocks anything.
+2. **A room never gets:** private things, locks, doors, alarms, cameras, ovens
+   or hobs, buying, sending messages, or when the house will be empty. The
+   answer is always "Ask me that on your phone".
+3. **Code enforces this, never a prompt.** Never give the model a tool or fact
+   it must not use. If you can't tell where a request came from, treat it as a
+   room.
+4. **No Inglenook server.** Everything runs on the family's own machine. The
+   only outside call is to the AI provider, on the family's own key.
+5. **Urgent alerts never wait for an AI** (smoke, CO, leaks, alarms).
+6. **Michael says yes** before anything is bought, cancelled, deleted,
+   restarted while the family is using it, or opened to the internet.
+7. **No secrets in git:** no tokens, keys, addresses or real family names. Use
+   invented names in tests: Sam, Ella, Pip.
+
+## How to work
+- Tests for the place rule come **before** the feature, and run in CI on every
+  pull request: every forbidden thing, asked from a room, from an unknown
+  place, and by trick wording, refused with no model call.
+- One change at a time on the live system, with how to undo it written down.
+- Read Home Assistant's current developer docs before writing code; the
+  assistant interfaces change often.
+- Do not touch the app repo (`thisnamespace/inglenook`); it is another session's.

@@ -1,0 +1,10 @@
+secrets.yaml
+.env
+*.key
+*.pem
+*.token
+*.sqlite
+backups/
+__pycache__/
+*.pyc
+.DS_Store
