@@ -27,22 +27,23 @@ from dataclasses import dataclass
 
 from .place_rule import Config, Place
 
-# Allow-list for a room: intent name -> allowed target domains, or None for "any
-# domain / no domain needed" (timers, weather). Verify names against the
-# home-assistant-intents installed on the machine; any name not here stays
-# denied, which is safe.
+# Allow-list for a room: intent name -> allowed target domains, or None when the
+# target doesn't need checking: either there isn't one (timers, weather), or Home
+# Assistant's own handler can only ever reach media players (music). Verify names
+# against the home-assistant-intents installed on the machine; any name not here
+# stays denied, which is safe.
 _ROOM_ALLOW: dict[str, frozenset[str] | None] = {
     # Lights
     "HassTurnOn": frozenset({"light", "media_player"}),
     "HassTurnOff": frozenset({"light", "media_player"}),
     "HassToggle": frozenset({"light"}),
     "HassLightSet": frozenset({"light"}),
-    # Music
-    "HassMediaPause": frozenset({"media_player"}),
-    "HassMediaUnpause": frozenset({"media_player"}),
-    "HassMediaNext": frozenset({"media_player"}),
-    "HassMediaPrevious": frozenset({"media_player"}),
-    "HassSetVolume": frozenset({"media_player"}),
+    # Music. No domain check, so "pause" works without naming a player.
+    "HassMediaPause": None,
+    "HassMediaUnpause": None,
+    "HassMediaNext": None,
+    "HassMediaPrevious": None,
+    "HassSetVolume": None,
     # Timers (no target domain)
     "HassStartTimer": None,
     "HassCancelTimer": None,
@@ -58,6 +59,10 @@ _ROOM_ALLOW: dict[str, frozenset[str] | None] = {
     "HassListAddItem": None,
     "HassShoppingListAddItem": None,
     "HassShoppingListLastItems": None,
+    # Harmless, and answered at home with no model
+    "HassGetCurrentTime": None,
+    "HassGetCurrentDate": None,
+    "HassNevermind": None,
 }
 
 

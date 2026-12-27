@@ -102,6 +102,11 @@ def test_guard_drops_a_name_nothing_answers_to():
     assert g(FakeResult("HassTurnOn", entity_name="nothing")) is True  # dropped
 
 
+def test_music_needs_no_named_player():
+    g = RoomGuard(place=Place.ROOM)
+    assert g(FakeResult("HassMediaPause")) is False  # kept
+
+
 # --- refuse vs escalate -----------------------------------------------------
 
 def test_handled_when_local_matched():
