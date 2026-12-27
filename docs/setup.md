@@ -32,6 +32,28 @@ If a light and a lock answer to the same name, or one has the other's name as an
 alias, a room is refused both. Home Assistant picks between them by area after
 the guard has run, so the guard can't tell which it will be. Rename one of them.
 
+## Asking first
+
+A general question isn't sent until someone says yes. `permission.py` does this with
+plain code, since asking a model whether a question is private would send it.
+
+- A yes covers one question, from the same speaker (or typed chat), within a minute.
+  Anything unclear gets "was that a yes or a no?".
+- After a second yes to one kind of thing, such as recipes, it offers to stop asking.
+  "Yes, always" and "no, never" do it at once. It never decides by itself.
+- What it learns is kept in the options, where it can be changed. Learning doesn't
+  restart the integration.
+- Anything that names someone, sounds personal, or is about health or money is asked
+  about every time. A room can't change that, because a guest could be speaking.
+- In a talk, "next step" doesn't need another yes. A new subject does.
+
+The kinds are lists of English words, so they can be wrong. If none fits, it asks.
+The options can also make it ask every time, or not at all.
+
+Emergencies come before all of this. "He's not breathing" gets the emergency number,
+and "I want to die" gets a helpline, with nothing sent and no model. The numbers go
+by Home Assistant's country. Check them for any country you add.
+
 ## General questions
 
 A question goes to a model only when it isn't about the home. Three checks come

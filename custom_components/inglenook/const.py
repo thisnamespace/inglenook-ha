@@ -15,6 +15,13 @@ CONF_NAME = "name"
 CONF_CALENDARS = "calendars"
 CONF_LISTS = "lists"
 
+# Asking before looking something up. The last two are also where what it learns
+# is kept, so the owner sees it and can change it.
+CONF_ASKING = "asking"
+CONF_ALWAYS = "always_look_up"
+CONF_NEVER = "never_look_up"
+LEARNED = (CONF_ALWAYS, CONF_NEVER)
+
 # How many general questions a day may go to the model. Nought turns it off.
 CONF_DAILY_LIMIT = "daily_limit"
 DEFAULT_DAILY_LIMIT = 50

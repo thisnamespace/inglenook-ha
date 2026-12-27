@@ -6,7 +6,8 @@ from homeassistant.components.homeassistant.exposed_entities import async_expose
 from test_entity import DEVICES, _add, _none_called, _setup, _speaker_in
 
 from custom_components.inglenook.brain import CAPPED, NO_ANSWER, NOT_WORKING, OFF, OFFLINE
-from custom_components.inglenook.const import CONF_DAILY_LIMIT, DOMAIN
+from custom_components.inglenook.const import CONF_ASKING, CONF_DAILY_LIMIT, DOMAIN
+from custom_components.inglenook.permission import DONT_ASK
 from custom_components.inglenook.place_rule import ROOM_REFUSAL
 
 QUESTION = "how tall is a giraffe"
@@ -14,7 +15,8 @@ QUESTION = "how tall is a giraffe"
 
 async def _setup_shown(hass, options=None):
     """Worst case: everything has been exposed by mistake."""
-    say, calls = await _setup(hass, options)
+    # Asking first has its own tests, so these go straight to the question
+    say, calls = await _setup(hass, {CONF_ASKING: DONT_ASK, **(options or {})})
     _add(hass, "person.sam", "Sam", "not_home")
     _add(hass, "switch.pump", "Pond pump", "off")
     hass.states.async_set("zone.school", "0", {"friendly_name": "School"})
