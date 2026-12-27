@@ -1,6 +1,7 @@
 """Web search and the privacy shield, through a real Home Assistant and the real
 Anthropic client. Invented names, places and sites only."""
 import pytest
+from homeassistant.data_entry_flow import InvalidData
 from test_entity import _add, _setup
 from test_questions import QUESTION, _setup_hidden
 
@@ -8,7 +9,9 @@ from custom_components.inglenook.brain import NO_ANSWER, OFF
 from custom_components.inglenook.const import (
     CONF_BLOCKED_SITES,
     CONF_CONTROLS,
+    CONF_MODEL,
     CONF_PRIVATE_WORDS,
+    DEFAULT_MODEL,
     DOMAIN,
 )
 from custom_components.inglenook.controls import DEFAULT_CONTROLS, WEB_SEARCH
@@ -154,3 +157,37 @@ async def test_blocked_sites_are_tidied_or_refused(hass, no_provider, typed, kep
         assert done["errors"] == {CONF_BLOCKED_SITES: "bad_site"}
     else:
         assert entry.options[CONF_BLOCKED_SITES] == kept
+
+
+# --- choosing the model -----------------------------------------------------
+
+async def test_the_model_picked_in_the_form_is_the_one_used(hass, provider):
+    say, _ = await _setup_hidden(hass, SEARCHING)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        form["flow_id"], {CONF_MODEL: "claude-sonnet-5-6"}
+    )
+    await hass.async_block_till_done()
+    await say(QUESTION)
+    assert provider.requests[-1]["model"] == "claude-sonnet-5-6"
+
+
+async def test_the_form_takes_only_models_on_the_list(hass, no_provider):
+    await _setup(hass)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    with pytest.raises(InvalidData):
+        await hass.config_entries.options.async_configure(
+            form["flow_id"], {CONF_MODEL: "typed-by-hand"}
+        )
+
+
+async def test_a_model_no_longer_on_the_list_falls_back(hass, provider):
+    say, _ = await _setup_hidden(hass, {CONF_MODEL: "claude-retired"})
+    await say(QUESTION)
+    assert provider.requests[-1]["model"] == DEFAULT_MODEL
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    done = await hass.config_entries.options.async_configure(form["flow_id"], {})
+    assert done["type"] == "create_entry"

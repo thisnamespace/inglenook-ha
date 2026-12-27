@@ -38,7 +38,7 @@ async def test_only_the_words_of_the_question_leave_the_house(hass, provider):
     assert sent.pop("system")
     assert sent == {
         "model": "claude-haiku-5-5",
-        "max_tokens": 1024,
+        "max_tokens": 2048,
         "output_config": {"effort": "low"},
         "messages": [{"role": "user", "content": QUESTION}],
     }
@@ -112,13 +112,9 @@ async def test_asking_twice_does_not_get_past_the_second_look(hass, provider):
         "how hot is the sun",
         "what's the weather",
         "why do cats purr",
-        "how many ounces in a pound",
         "is it going to rain tomorrow",
         "who is the prime minister",
         "what's the time in Tokyo",
-        "convert 6 ounces to grams",
-        "change 5 feet to metres",
-        "350 fahrenheit in celsius",
         "find me a recipe for pancakes",
         "find the price of an iPhone",
         "check the price of diesel",
@@ -129,6 +125,23 @@ async def test_asking_twice_does_not_get_past_the_second_look(hass, provider):
 async def test_ordinary_questions_are_answered(hass, provider, text):
     say, _ = await _setup_hidden(hass)
     assert await say(text) == "About five metres."
+
+
+@pytest.mark.parametrize(
+    "text, reply",
+    [
+        ("convert 6 ounces to grams", "6 ounces is about 170 grams"),
+        ("change 5 feet to metres", "5 feet is about 1.52 metres"),
+        ("350 fahrenheit in celsius", "350 degrees Fahrenheit is about 177 degrees Celsius"),
+        ("how many ounces in a pound", "1 pound is 16 ounces"),
+    ],
+)
+async def test_conversions_never_leave_the_house(hass, provider, text, reply):
+    # Even with questions switched off
+    say, calls = await _setup_hidden(hass, {CONF_DAILY_LIMIT: 0})
+    assert await say(text) == reply
+    assert provider.requests == []
+    assert _none_called(calls)
 
 
 async def test_the_daily_limit_and_lights_after_it(hass, provider):
