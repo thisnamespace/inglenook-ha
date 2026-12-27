@@ -20,6 +20,8 @@ from dataclasses import dataclass
 from enum import Enum
 from math import isfinite
 
+from .controls import DEFAULT_CONTROLS
+
 # The one answer a room ever gives to a forbidden request, whether or not there
 # is anything to tell, so it gives nothing away.
 ROOM_REFUSAL = "Ask me that on your phone"
@@ -81,6 +83,9 @@ class Config:
     """
 
     climate_band: tuple[float, float] | None = None
+    # The kinds of control the owner has ticked, and the scenes they have picked
+    controls: frozenset[str] = DEFAULT_CONTROLS
+    scenes: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
