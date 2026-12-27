@@ -16,6 +16,7 @@ from custom_components.inglenook.place_rule import (
     ROOM_REFUSAL,
     clamp_temperature,
     evaluate,
+    valid_band,
 )
 
 FORBIDDEN = [
@@ -92,3 +93,15 @@ def test_clamp_refuses_when_no_band():
 def test_the_rule_itself_never_reports_a_model_call():
     for category in FORBIDDEN + ALLOWED:
         assert evaluate(Request(category=category, place=Place.ROOM)).model_calls == 0
+
+
+@pytest.mark.parametrize(
+    "low, high",
+    [(None, None), (15, None), (None, 25), (25, 15), (20, 20), (float("nan"), 25), (15, float("inf")), ("x", 25)],
+)
+def test_a_band_that_makes_no_sense_is_no_band(low, high):
+    assert valid_band(low, high) is None
+
+
+def test_a_good_band():
+    assert valid_band(15, 25) == (15.0, 25.0)
