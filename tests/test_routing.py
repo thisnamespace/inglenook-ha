@@ -12,8 +12,10 @@ from custom_components.inglenook.routing import (
 
 
 class _Slot:
-    def __init__(self, value):
+    def __init__(self, value, name=""):
+        self.name = name
         self.value = value
+        self.text = str(value)
 
 
 class _Intent:
@@ -22,15 +24,19 @@ class _Intent:
 
 
 class FakeResult:
-    """Duck-types what the intent_filter receives: .intent.name and .entities."""
+    """Duck-types what the intent_filter receives: .intent.name, .entities and
+    .entities_list."""
 
-    def __init__(self, name, domain=None, entity_name=None):
+    def __init__(self, name, domain=None, entity_name=None, temperature=None):
         self.intent = _Intent(name)
         self.entities = {}
         if domain is not None:
-            self.entities["domain"] = _Slot(domain)
+            self.entities["domain"] = _Slot(domain, "domain")
         if entity_name is not None:
-            self.entities["name"] = _Slot(entity_name)
+            self.entities["name"] = _Slot(entity_name, "name")
+        if temperature is not None:
+            self.entities["temperature"] = _Slot(temperature, "temperature")
+        self.entities_list = list(self.entities.values())
 
 
 # --- the allow-list predicate (True == allowed) ----------------------------
@@ -59,12 +65,10 @@ def test_unknown_intent_is_denied():
     assert intent_allowed_for_room("HassSomethingNew", {"light"}, Config()) is False
 
 
-def test_heating_not_handled_here_yet():
-    # Climate by voice needs the clamp handler; until then it is not on the
-    # allow-list, band or no band.
-    assert intent_allowed_for_room("HassClimateSetTemperature", {"climate"}, Config()) is False
+def test_heating_is_a_control_like_any_other_once_a_band_is_set():
     band = Config(climate_band=(15.0, 25.0))
-    assert intent_allowed_for_room("HassClimateSetTemperature", {"climate"}, band) is False
+    assert intent_allowed_for_room("HassClimateSetTemperature", set(), Config()) is False
+    assert intent_allowed_for_room("HassClimateSetTemperature", set(), band) is True
 
 
 # --- the guard: __call__ returns True to DROP ------------------------------
@@ -105,6 +109,44 @@ def test_guard_drops_a_name_nothing_answers_to():
 def test_music_needs_no_named_player():
     g = RoomGuard(place=Place.ROOM)
     assert g(FakeResult("HassMediaPause")) is False  # kept
+
+
+# --- controls with a limit --------------------------------------------------
+
+BAND = Config(climate_band=(15.0, 25.0))
+
+
+@pytest.mark.parametrize("asked, applied", [(20, 20), (30, 25), (5, 15), ("30", 25), (20.5, 20.5)])
+def test_heating_is_kept_with_its_number_held_to_the_band(asked, applied):
+    g = RoomGuard(place=Place.ROOM, config=BAND)
+    result = FakeResult("HassClimateSetTemperature", temperature=asked)
+    assert g(result) is False  # kept
+    # Home Assistant acts on the list and speaks from the dict.
+    for slot in (result.entities["temperature"], *result.entities_list):
+        assert float(slot.value) == applied
+        assert float(slot.text) == applied
+
+
+def test_the_limit_reaches_both_places_home_assistant_reads():
+    # If the two ever stop sharing one object, both must still be limited.
+    g = RoomGuard(place=Place.ROOM, config=BAND)
+    result = FakeResult("HassClimateSetTemperature", temperature=30)
+    result.entities_list = [_Slot(30, "temperature")]
+    g(result)
+    assert result.entities_list[0].value == result.entities["temperature"].value == 25
+
+
+@pytest.mark.parametrize("temperature", [None, "warm", float("nan")])
+def test_heating_without_a_usable_number_is_dropped(temperature):
+    g = RoomGuard(place=Place.ROOM, config=BAND)
+    assert g(FakeResult("HassClimateSetTemperature", temperature=temperature)) is True
+    assert decide_after_local(False, g) == "refuse"
+
+
+def test_heating_without_a_band_is_refused():
+    g = RoomGuard(place=Place.ROOM)
+    assert g(FakeResult("HassClimateSetTemperature", temperature=20)) is True
+    assert decide_after_local(False, g) == "refuse"
 
 
 # --- refuse vs escalate -----------------------------------------------------
