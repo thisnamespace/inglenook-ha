@@ -5,9 +5,10 @@ Order of work for each request:
      place rule, as an intent filter). Lights, timers and heating stop here with
      no AI, and work with the internet down.
   2. Recognised but not allowed: one fixed answer, and no model is called.
-  3. Not recognised: a second look, because a hidden lock isn't recognised in
+  3. A conversion is worked out here, with nothing sent.
+  4. Not recognised: a second look, because a hidden lock isn't recognised in
      step 1. Anything about the home gets the same fixed answer.
-  4. What is left is a general question. The words alone go to a small model,
+  5. What is left is a general question. The words alone go to a model,
      with private ones swapped for aliases, up to a daily limit.
 
 Every request this entity sees comes from a room-class satellite; the private,
@@ -43,12 +44,16 @@ from .const import (
     CONF_CLIMATE_MIN,
     CONF_CONTROLS,
     CONF_DAILY_LIMIT,
+    CONF_MODEL,
     CONF_PRIVATE_WORDS,
     CONF_SCENES,
     DEFAULT_DAILY_LIMIT,
+    DEFAULT_MODEL,
+    MODELS,
     count_store_key,
 )
 from .controls import DEFAULT_CONTROLS, QUESTIONS, WEB_SEARCH
+from .convert import convert
 from .place_rule import Config, Place, ROOM_REFUSAL, valid_band
 from .routing import (
     RoomGuard,
@@ -82,6 +87,7 @@ async def async_setup_entry(
 
 async def _async_brain(hass: HomeAssistant, entry: ConfigEntry) -> Brain:
     """Build the client off the event loop, since it reads certificates."""
+    model = entry.options.get(CONF_MODEL, DEFAULT_MODEL)
     search = None
     if WEB_SEARCH in entry.options.get(CONF_CONTROLS, DEFAULT_CONTROLS):
         search = Search(
@@ -97,6 +103,7 @@ async def _async_brain(hass: HomeAssistant, entry: ConfigEntry) -> Brain:
                 api_key=entry.data[CONF_API_KEY], http_client=http_client
             ),
             search,
+            model if model in MODELS else DEFAULT_MODEL,
         )
 
     http_client = get_async_client(hass)
@@ -192,6 +199,9 @@ class InglenookConversationEntity(ConversationEntity):
         decision = decide_after_local(False, guard)
         if decision == "refuse":
             return self._speak(user_input, ROOM_REFUSAL)
+
+        if sum_done := convert(user_input.text, uk=self.hass.config.country != "US"):
+            return self._speak(user_input, sum_done)
 
         if await self._is_about_the_home(user_input):
             return self._speak(user_input, ROOM_REFUSAL)

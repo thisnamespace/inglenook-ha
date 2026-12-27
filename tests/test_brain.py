@@ -1,7 +1,9 @@
 """General questions: the daily limit, and what is said when there is no answer.
 The model is a stand-in here, so these need no network and no key."""
 import asyncio
+import json
 from datetime import date
+from pathlib import Path
 from types import SimpleNamespace as Block
 
 import pytest
@@ -21,6 +23,7 @@ from custom_components.inglenook.brain import (
     spoken_reply,
     whole_sentences,
 )
+from custom_components.inglenook.const import DEFAULT_MODEL, MODELS
 
 TODAY = date(2030, 1, 1)
 TOMORROW = date(2030, 1, 2)
@@ -134,6 +137,19 @@ def test_a_reply_cut_short_ends_on_a_whole_sentence(cut, spoken):
 
 def test_no_search_tool_unless_it_is_switched_on():
     assert "tools" not in request_for("q", search=None)
+
+
+@pytest.mark.parametrize("model", MODELS)
+def test_the_chosen_model_is_the_only_thing_that_changes(model):
+    usual, chosen = request_for("q", Search()), request_for("q", Search(), model)
+    assert usual["model"] == DEFAULT_MODEL
+    assert chosen == {**usual, "model": model}
+
+
+def test_every_model_has_a_name_in_the_dropdown():
+    path = Path(__file__).parents[1] / "custom_components/inglenook/translations/en.json"
+    names = json.loads(path.read_text())["selector"]["model"]["options"]
+    assert list(names) == list(MODELS)
 
 
 def test_what_a_search_may_do():
