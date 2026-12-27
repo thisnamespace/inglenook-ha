@@ -27,7 +27,7 @@
           "scenes": "Only scenes that change nothing but lights, speakers and TVs.",
           "climate_min": "A room can only set the heating between these two. Leave both blank to keep heating off voice.",
           "daily_limit": "Each one sends the words of the question to Anthropic, with private words hidden. 0 turns this off. With web search ticked, each question can also use up to 2 searches, which Anthropic charges for.",
-          "private_words": "Surnames, your street, your town, a school. They're swapped for \"Person A\" or \"Place A\" before a question is sent. People and places in Home Assistant are hidden already. If you add your town, questions about it can't be looked up.",
+          "private_words": "Your surname or street, for example. They're always swapped for an alias before a question is sent, and so are the names of people in Home Assistant. Leave towns out, or \"weather in\" your town can't be looked up.",
           "blocked_sites": "For example, example.com"
         }
       }

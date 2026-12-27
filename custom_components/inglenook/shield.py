@@ -1,10 +1,12 @@
 """Swaps private words for aliases before a question leaves the house.
 
 "What should Sam cook" is sent as "What should Person A cook", and the answer is
-swapped back before it is spoken. What counts as private is what the home already
-keeps: the people and places Home Assistant knows, plus words the owner has typed
-in, such as a surname, a street or a town. A place someone simply asks about, such
-as "the weather in Paris", isn't stored against anyone and goes as it is.
+swapped back before it is spoken. Always hidden: the people Home Assistant knows,
+and words the owner has typed in, such as a surname or a street.
+
+A place is hidden only when it is tied to someone. "Weather in Brighton" goes as it
+is, even from a home with a zone called Brighton, or it couldn't be answered. "What
+can Sam do in Brighton" and "we live in Brighton" hide it.
 
 Full postcodes, phone numbers and email addresses are always hidden.
 
@@ -39,7 +41,29 @@ _CONTACT = re.compile(
 _POSTCODE = re.compile(
     r"\b[a-z]{1,2}\d[a-z\d]? ?\d[abd-hjlnp-uw-z]{2}\b", re.IGNORECASE
 )
+# "We live in Brighton", but not "live music in Brighton"
+_LIVES = re.compile(
+    r"\b(?:i|we|he|she|they) (?:live|lived|used to live)\b"
+    r"|\b(?:lives|living) (?:in|near|at|on|by)\b",
+    re.IGNORECASE,
+)
 _ALIAS = re.compile(r"\b(?:Person|Place|Contact) [A-Z]+\b")
+
+
+Matcher = tuple[re.Pattern[str] | None, dict[str, str]]
+
+
+def _matcher(names: Iterable[tuple[str, str]]) -> Matcher:
+    """A pattern for these (kind, name) pairs, and the kind of each name."""
+    kinds: dict[str, str] = {}
+    for kind, name in names:
+        name = " ".join(name.split()).casefold()
+        if len(name) > 1:
+            kinds[name] = kind
+    # Longest first, so "Ella Brook" goes before "Ella"
+    longest_first = "|".join(map(re.escape, sorted(kinds, key=len, reverse=True)))
+    pattern = re.compile(rf"(?<!\w)(?:{longest_first})(?!\w)", re.IGNORECASE)
+    return (pattern if kinds else None), kinds
 
 
 class Shield:
@@ -48,49 +72,46 @@ class Shield:
     def __init__(
         self, people: Iterable[str], places: Iterable[str], words: Iterable[str]
     ) -> None:
-        self._kinds: dict[str, str] = {}
-        for kind, names in (("Place", words), ("Place", places), ("Person", people)):
-            for name in names:
-                if names is places and name.strip().casefold() in _ORDINARY_PLACES:
-                    continue
-                self._learn(kind, name)
-        # Longest first, so "Ella Brook" goes before "Ella"
-        known = sorted(self._kinds, key=len, reverse=True)
-        self._known = (
-            re.compile(rf"(?<!\w)(?:{'|'.join(map(re.escape, known))})(?!\w)", re.IGNORECASE)
-            if known
-            else None
+        self._private = _matcher(
+            [("Place", word) for word in words]
+            + [("Person", part) for name in people for part in (name, *name.split()[:1])]
+        )
+        self._places = _matcher(
+            ("Place", name)
+            for name in places
+            if name.strip().casefold() not in _ORDINARY_PLACES
         )
         self._aliases: dict[str, str] = {}
         self._said: dict[str, str] = {}
-
-    def _learn(self, kind: str, name: str) -> None:
-        name = " ".join(name.split()).casefold()
-        if len(name) < 2:
-            return
-        self._kinds[name] = kind
-        if kind == "Person" and " " in name:
-            self._learn(kind, name.split()[0])
 
     def hide(self, text: str) -> str:
         """The question, safe to send."""
         text = _CONTACT.sub(lambda m: self._alias("Contact", m.group()), text)
         text = _POSTCODE.sub(lambda m: self._alias("Place", m.group()), text)
-        return self._known.sub(self._hide_known, text) if self._known else text
+        text = self._hide_known(self._private, text)
+        about_someone = any(alias.startswith("Person") for alias in self._said)
+        if about_someone or _LIVES.search(text):
+            text = self._hide_known(self._places, text)
+        return text
 
     def reveal(self, text: str) -> str:
         """The answer, with the real words back in it."""
         return _ALIAS.sub(lambda m: self._said.get(m.group(), m.group()), text)
 
-    def _hide_known(self, match: re.Match[str]) -> str:
-        said = match.group()
-        name = said.casefold()
-        if name in _ALSO_WORDS:
-            mid_sentence_capital = said[0].isupper() and match.start() > 0
-            possessive = re.match(r"['\u2019]s\b", match.string[match.end() :])
-            if not (mid_sentence_capital or possessive):
-                return said
-        return self._alias(self._kinds[name], said)
+    def _hide_known(self, known: Matcher, text: str) -> str:
+        pattern, kinds = known
+
+        def swap(match: re.Match[str]) -> str:
+            said = match.group()
+            name = said.casefold()
+            if name in _ALSO_WORDS:
+                mid_sentence_capital = said[0].isupper() and match.start() > 0
+                possessive = re.match(r"['\u2019]s\b", text[match.end() :])
+                if not (mid_sentence_capital or possessive):
+                    return said
+            return self._alias(kinds[name], said)
+
+        return pattern.sub(swap, text) if pattern else text
 
     def _alias(self, kind: str, said: str) -> str:
         key = said.casefold()

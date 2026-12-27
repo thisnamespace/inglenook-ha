@@ -107,16 +107,33 @@ async def test_private_words_stay_at_home_and_come_back_in_the_answer(hass, prov
     say, _ = await _setup_hidden(hass, {CONF_PRIVATE_WORDS: ["Larkfield"]})
     _add(hass, "person.ella", "Ella Brook", "home")
     hass.states.async_set("zone.club", "0", {"friendly_name": "Hilltop Chess Club"})
-    provider.reply["text"] = "Person A might like chess at Place A."
+    provider.reply["text"] = "Person A might like chess at Place B."
+    # The club is tied to Ella here, so it's hidden too
     reply = await say("what present would Ella like from Hilltop Chess Club near Larkfield")
-    assert _sent(provider) == "what present would Person A like from Place A near Place B"
+    assert _sent(provider) == "what present would Person A like from Place B near Place A"
     assert reply == "Ella might like chess at Hilltop Chess Club."
 
 
-async def test_a_place_someone_asks_about_is_not_hidden(hass, provider):
+@pytest.mark.parametrize(
+    "text",
+    [
+        "what can we do in London",
+        "weather in Brighton",
+        "what's the weather in Brighton",
+        "what's the weather like in Brighton tomorrow",
+        "is it raining in Brighton",
+        "what are the best museums in Paris",
+    ],
+)
+async def test_a_place_someone_asks_about_is_sent_as_it_is(hass, provider, text):
     say, _ = await _setup_hidden(hass, SEARCHING)
-    await say("what are the best museums in Paris")
-    assert _sent(provider) == "what are the best museums in Paris"
+    # Even with a zone of that name, and a forecast for home
+    hass.states.async_set("zone.brighton", "0", {"friendly_name": "Brighton"})
+    hass.states.async_set("zone.london", "0", {"friendly_name": "London"})
+    _add(hass, "weather.home", "Forecast", "sunny", temperature=5)
+    await say(text)
+    assert _sent(provider) == text
+    assert provider.requests[-1]["tools"]
 
 
 @pytest.mark.parametrize(

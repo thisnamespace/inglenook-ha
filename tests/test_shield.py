@@ -17,7 +17,7 @@ def shield(people=("Sam", "Ella Brook", "Will"), places=("Hilltop School",), wor
         ("a present for Sam's birthday", "a present for Person A's birthday"),
         ("are Sam and Ella old enough", "are Person A and Person B old enough"),
         ("is Sam taller than Sam was", "is Person A taller than Person A was"),
-        ("how far is Hilltop School", "how far is Place A"),
+        ("how far is Sam from Hilltop School", "how far is Person A from Place A"),
         ("films near Larkfield", "films near Place A"),
         # The full name goes before its parts, so no surname is left behind
         ("who is Ella Brook", "who is Person A"),
@@ -102,3 +102,39 @@ def test_an_ordinary_zone_name_is_not_swapped():
 
 def test_an_ordinary_word_the_owner_typed_is():
     assert Shield(people=(), places=(), words=("Park",)).hide("near the park") == "near the Place A"
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "what can we do in London",
+        "weather in Brighton",
+        "what's the weather in brighton for our trip",
+        "what time does Hilltop School open",
+        "is there any live music in Brighton",
+        "who is playing live in Brighton tonight",
+    ],
+)
+def test_a_place_on_its_own_is_sent_even_if_it_is_a_zone_at_home(said):
+    # Hiding it would make the question pointless, and it says nothing about anyone.
+    s = Shield(people=("Sam",), places=("London", "Brighton", "Hilltop School"), words=("Brook",))
+    assert s.hide(said) == said
+
+
+@pytest.mark.parametrize(
+    "said, sent",
+    [
+        ("what can Sam do in Brighton", "what can Person A do in Place A"),
+        ("is Brighton nice, we live in Brighton", "is Place A nice, we live in Place A"),
+        ("I live near Brighton", "I live near Place A"),
+        ("my aunt lives in Brighton", "my aunt lives in Place A"),
+        ("we're living in Brighton", "we're living in Place A"),
+    ],
+)
+def test_the_same_place_is_hidden_when_it_is_tied_to_someone(said, sent):
+    assert Shield(people=("Sam",), places=("Brighton",), words=()).hide(said) == sent
+
+
+def test_a_place_that_is_not_stored_stays_even_beside_a_name():
+    s = Shield(people=("Sam",), places=("Brighton",), words=())
+    assert s.hide("what would Sam like in London") == "what would Person A like in London"
