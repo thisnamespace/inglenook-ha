@@ -35,6 +35,16 @@ CONF_VOICE_SENSORS = "voice_sensors"
 CONF_YOUNGER_NAMES = "younger_names"
 CONF_OLDER_NAMES = "older_names"
 
+# Cameras a room's screen may show, once the home picks them (showing.py)
+CONF_CAMERAS = "cameras"
+CONF_CAMERA_PLAYERS = "players"
+CONF_CAMERA_DASHBOARDS = "dashboards"
+CONF_CAMERA_MINUTES = "minutes"
+DEFAULT_CAMERA_MINUTES = 10
+
+# A starting point for the boxes (levels.py). It's applied, not stored
+CONF_LEVEL = "level"
+
 # How many general questions a day may go to the model. Nought turns it off.
 CONF_DAILY_LIMIT = "daily_limit"
 DEFAULT_DAILY_LIMIT = 50

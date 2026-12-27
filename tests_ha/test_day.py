@@ -286,7 +286,7 @@ async def test_the_home_names_it_at_setup(hass, no_provider, typed, called):
     for domain in ("homeassistant", "conversation"):
         assert await async_setup_component(hass, domain, {})
     done = await _set_up(hass, **typed)
-    assert done["options"] == {CONF_NAME: called}
+    assert done["options"][CONF_NAME] == called
     # Voice assistants point at this, so it doesn't follow the name
     state = hass.states.get("conversation.inglenook")
     assert state.name == called

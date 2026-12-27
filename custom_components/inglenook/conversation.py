@@ -80,7 +80,7 @@ from .const import (
     MODELS,
     count_store_key,
 )
-from . import manner, permission as ask_first, safety, watch
+from . import cameras, manner, permission as ask_first, safety, watch
 from .alerts import async_alert
 from .controls import DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .convert import convert
@@ -102,6 +102,7 @@ from .routing import (
 )
 from .scenes import unsafe_scenes
 from .shield import Shield
+from .showing import SCREENS
 from .voice import async_speech_is_at_home
 from .voice_words import DAY_OFF, KEEP_ASKING, NO_TV, NOT_AT_HOME
 
@@ -280,6 +281,8 @@ class InglenookConversationEntity(ConversationEntity):
             return tv
         if at_home := await self._answer_at_home(user_input):
             return at_home
+        if camera := await self._show_a_camera(user_input):
+            return camera
         if self._ticked(WATCH) and (tv := await self._answer_about_tv(user_input)):
             return tv
 
@@ -523,6 +526,24 @@ class InglenookConversationEntity(ConversationEntity):
         if self._finder is None:
             self._finder = Finder(self.hass)
         return self._finder
+
+    async def _show_a_camera(self, user_input: ConversationInput) -> ConversationResult | None:
+        """Put a camera the home has picked on a screen in the same room. Anything
+        else about cameras goes on to be refused as usual."""
+        screens, area_id = self.hass.data[SCREENS][self._entry.entry_id], self._area_id(user_input)
+        names = screens.names()
+        if screens.on_screen(area_id) and cameras.asked_to_hide(user_input.text, names):
+            await screens.hide(area_id)
+            return self._speak(user_input, cameras.HIDDEN)
+        camera = cameras.asked_to_see(user_input.text, names)
+        if camera is None:
+            return None
+        if self._listener(user_input) or not screens.has_screen(area_id):
+            return self._speak(user_input, ROOM_REFUSAL)
+        name = self.hass.states.get(camera).name
+        if await screens.show(camera, area_id):
+            return self._speak(user_input, cameras.showing(name, screens.minutes))
+        return self._speak(user_input, cameras.no_picture(name))
 
     async def _answer_about_tv(self, user_input: ConversationInput) -> ConversationResult | None:
         """Apps and films, going by what this home's own TVs say they have."""
