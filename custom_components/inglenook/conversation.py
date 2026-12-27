@@ -68,16 +68,21 @@ class InglenookConversationEntity(ConversationEntity):
         band = (float(low), float(high)) if low is not None and high is not None else None
         return Config(climate_band=band)
 
-    def _resolve_domain(self, name: str) -> str | None:
-        """Resolve a named entity ("the kitchen lamp") to its domain, so the
-        guard can judge it. A miss returns None, and the guard then denies
-        anything that needs a known domain (safe)."""
-        target = name.strip().casefold()
-        for state in self.hass.states.async_all():
-            friendly = state.attributes.get("friendly_name")
-            if friendly and str(friendly).casefold() == target:
-                return state.domain
-        return None
+    def _resolve_domains(self, name: str) -> set[str]:
+        """The domain of every exposed device that answers to this name.
+
+        This uses Home Assistant's own matcher, aliases included, so the guard
+        judges the same devices the intent could act on. No match gives an empty
+        set, which the guard denies."""
+        match = intent.async_match_targets(
+            self.hass,
+            intent.MatchTargetsConstraints(
+                name=name,
+                assistant=conversation.DOMAIN,
+                allow_duplicate_names=True,
+            ),
+        )
+        return {state.domain for state in match.states} if match.is_match else set()
 
     async def _async_handle_message(
         self,
@@ -88,7 +93,7 @@ class InglenookConversationEntity(ConversationEntity):
         guard = RoomGuard(
             place=Place.ROOM,
             config=config,
-            resolve_domain=self._resolve_domain,
+            resolve_domains=self._resolve_domains,
         )
 
         response = await conversation.async_handle_intents(
