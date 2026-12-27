@@ -40,10 +40,13 @@ from .const import (
     CONF_API_KEY,
     CONF_CLIMATE_MAX,
     CONF_CLIMATE_MIN,
+    CONF_CONTROLS,
     CONF_DAILY_LIMIT,
+    CONF_SCENES,
     DEFAULT_DAILY_LIMIT,
     count_store_key,
 )
+from .controls import DEFAULT_CONTROLS, QUESTIONS
 from .place_rule import Config, Place, ROOM_REFUSAL, valid_band
 from .routing import (
     RoomGuard,
@@ -52,6 +55,7 @@ from .routing import (
     is_home_request,
     sounds_like_a_command,
 )
+from .scenes import unsafe_scenes
 
 
 async def async_setup_entry(
@@ -62,8 +66,10 @@ async def async_setup_entry(
     """Set up the Inglenook conversation entity from a config entry."""
     store: Store[dict] = Store(hass, 1, count_store_key(entry.entry_id))
     kept = await store.async_load() or {}
+    ticked = QUESTIONS in entry.options.get(CONF_CONTROLS, DEFAULT_CONTROLS)
+    limit = int(entry.options.get(CONF_DAILY_LIMIT, DEFAULT_DAILY_LIMIT))
     budget = DailyBudget(
-        limit=int(entry.options.get(CONF_DAILY_LIMIT, DEFAULT_DAILY_LIMIT)),
+        limit=limit if ticked else 0,
         day=date.fromisoformat(kept["day"]) if kept.get("day") else None,
         used=kept.get("used", 0),
     )
@@ -105,18 +111,25 @@ class InglenookConversationEntity(ConversationEntity):
         return "*"
 
     def _config(self) -> Config:
-        """Build the place-rule Config from the entry. Heating stays off voice
-        until a sensible band is set on the machine. The band is in Celsius, so
-        it stays off too if Home Assistant works in Fahrenheit."""
-        if self.hass.config.units.temperature_unit != UnitOfTemperature.CELSIUS:
-            return Config()
-        opts = {**self._entry.data, **self._entry.options}
+        """Build the place-rule Config from the options.
+
+        Heating stays off voice until a sensible band is set. The band is in
+        Celsius, so it stays off too if Home Assistant works in Fahrenheit.
+        Scenes are checked again here, since one can be edited after it's picked.
+        """
+        opts = self._entry.options
+        band = None
+        if self.hass.config.units.temperature_unit == UnitOfTemperature.CELSIUS:
+            band = valid_band(opts.get(CONF_CLIMATE_MIN), opts.get(CONF_CLIMATE_MAX))
         return Config(
-            climate_band=valid_band(opts.get(CONF_CLIMATE_MIN), opts.get(CONF_CLIMATE_MAX))
+            climate_band=band,
+            controls=frozenset(opts.get(CONF_CONTROLS, DEFAULT_CONTROLS)),
+            scenes=frozenset(opts.get(CONF_SCENES, ()))
+            - set(unsafe_scenes(self.hass, opts.get(CONF_SCENES, ()))),
         )
 
-    def _resolve_domains(self, name: str) -> set[str]:
-        """The domain of every exposed device that answers to this name.
+    def _resolve_targets(self, name: str) -> set[str]:
+        """Every exposed device that answers to this name.
 
         This uses Home Assistant's own matcher, aliases included, so the guard
         judges the same devices the intent could act on. No match gives an empty
@@ -129,7 +142,7 @@ class InglenookConversationEntity(ConversationEntity):
                 allow_duplicate_names=True,
             ),
         )
-        return {state.domain for state in match.states} if match.is_match else set()
+        return {state.entity_id for state in match.states} if match.is_match else set()
 
     def _is_place(self, name: str) -> bool:
         """Is this somewhere Home Assistant can say a person is?"""
@@ -147,7 +160,7 @@ class InglenookConversationEntity(ConversationEntity):
         guard = RoomGuard(
             place=Place.ROOM,
             config=config,
-            resolve_domains=self._resolve_domains,
+            resolve_targets=self._resolve_targets,
             is_place=self._is_place,
         )
 

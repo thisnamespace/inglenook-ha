@@ -6,7 +6,7 @@ filter returns True** (it keeps `result for result in results if not
 intent_filter(result)`). So the filter answers "should this be dropped?".
 
 For a room this is **default-deny**: a room's request is kept only when it is on
-an explicit allow-list of (intent, target domain); everything else, and anything
+the allow-list in controls.py and its box is ticked; everything else, and anything
 new, is dropped. An incomplete allow-list can therefore only ever be too strict
 (a light command dropped), never too loose (a lock command kept).
 
@@ -26,89 +26,42 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from math import isfinite
 
+from .controls import allowed_domains
 from .place_rule import Config, Place, clamp_temperature
 
 _SET_TEMPERATURE = "HassClimateSetTemperature"
-
-# Allow-list for a room: intent name -> allowed target domains, or None when the
-# target doesn't need checking: either there isn't one (timers, weather), or Home
-# Assistant's own handler can only ever reach media players (music). Verify names
-# against the home-assistant-intents installed on the machine; any name not here
-# stays denied, which is safe.
-_ROOM_ALLOW: dict[str, frozenset[str] | None] = {
-    # Lights
-    "HassTurnOn": frozenset({"light", "media_player"}),
-    "HassTurnOff": frozenset({"light", "media_player"}),
-    "HassToggle": frozenset({"light"}),
-    "HassLightSet": frozenset({"light"}),
-    # Music. No domain check, so "pause" works without naming a player.
-    "HassMediaPause": None,
-    "HassMediaUnpause": None,
-    "HassMediaNext": None,
-    "HassMediaPrevious": None,
-    "HassSetVolume": None,
-    # Heating. The handler reaches only climate devices, and _hold_to_limit sets
-    # the number. Refused until a band is set.
-    _SET_TEMPERATURE: None,
-    # Timers (no target domain)
-    "HassStartTimer": None,
-    "HassCancelTimer": None,
-    "HassCancelAllTimers": None,
-    "HassPauseTimer": None,
-    "HassUnpauseTimer": None,
-    "HassIncreaseTimer": None,
-    "HassDecreaseTimer": None,
-    "HassTimerStatus": None,
-    # Weather
-    "HassGetWeather": None,
-    # Shopping list / the fridge
-    "HassListAddItem": None,
-    "HassShoppingListAddItem": None,
-    "HassShoppingListLastItems": None,
-    # Harmless, and answered at home with no model
-    "HassGetCurrentTime": None,
-    "HassGetCurrentDate": None,
-    "HassNevermind": None,
-    "HassRespond": None,  # "hello"
-}
+_TURN_ON = "HassTurnOn"
 
 
-def _domains_of(
-    result: object, resolve_domains: Callable[[str], Collection[str]] | None
-) -> frozenset[str]:
-    """Every domain a recognised intent could act on.
-
-    An explicit `domain` slot ("turn off the lights") settles it. Otherwise the
-    name is resolved, and one name can belong to several devices: a light and a
-    lock may both be called "Side". Home Assistant picks between them by area
-    after this guard has run, so all of them count. Empty means unknown.
-    """
-    entities = getattr(result, "entities", {}) or {}
-    slot = entities.get("domain")
-    if slot is not None and getattr(slot, "value", None):
-        return frozenset({str(slot.value)})
-    name_slot = entities.get("name")
-    if resolve_domains is not None and name_slot is not None and getattr(name_slot, "value", None):
-        return frozenset(resolve_domains(str(name_slot.value)))
-    return frozenset()
+def _value(result: object, slot_name: str) -> str:
+    slot = (getattr(result, "entities", {}) or {}).get(slot_name)
+    return str(getattr(slot, "value", None) or "")
 
 
-def intent_allowed_for_room(
-    intent_name: str,
-    domains: Collection[str],
-    config: Config,
+def _targets_allowed(
+    result: object,
+    domains: frozenset[str],
+    scenes: frozenset[str],
+    resolve_targets: Callable[[str], Collection[str]] | None,
 ) -> bool:
-    """Is this recognised intent allowed from a room? Every domain it could act
-    on must be allowed, and an unknown target is denied. Heating also
-    needs a band in the config."""
-    if intent_name not in _ROOM_ALLOW:
+    """Is everything this intent could act on allowed?
+
+    With no name ("turn off the lights"), the `domain` slot settles it. A name is
+    resolved, and one name can belong to several devices: a light and a lock may
+    both be called "Side". Home Assistant picks between them by area after this
+    guard has run, so all of them count. An unknown target isn't allowed.
+    """
+    domain, name = _value(result, "domain"), _value(result, "name")
+    if not name:
+        return domain in domains
+    if resolve_targets is None:
         return False
-    if intent_name == _SET_TEMPERATURE and config.climate_band is None:
-        return False
-    allowed_domains = _ROOM_ALLOW[intent_name]
-    if allowed_domains is None:
-        return True
-    return bool(domains) and allowed_domains.issuperset(domains)
+    targets = set(resolve_targets(name))
+    if domain:
+        targets = {target for target in targets if target.split(".")[0] == domain}
+    return bool(targets) and all(
+        target in scenes or target.split(".")[0] in domains for target in targets
+    )
 
 
 def _hold_to_limit(intent_name: str, result: object, config: Config) -> bool:
@@ -146,7 +99,7 @@ class RoomGuard:
 
     place: Place | None = None
     config: Config | None = None
-    resolve_domains: Callable[[str], Collection[str]] | None = None
+    resolve_targets: Callable[[str], Collection[str]] | None = None
     is_place: Callable[[str], bool] = lambda name: True
     denied_recognised_intent: bool = False
 
@@ -154,13 +107,24 @@ class RoomGuard:
         place = self.place or Place.ROOM
         config = self.config or Config()
         name = getattr(getattr(result, "intent", None), "name", "") or ""
-        domains = _domains_of(result, self.resolve_domains)
-        allowed = place is Place.ROOM and intent_allowed_for_room(name, domains, config)
-        allowed = allowed and _hold_to_limit(name, result, config)
+        allowed = (
+            place is Place.ROOM
+            and self._allowed(name, result, config)
+            and _hold_to_limit(name, result, config)
+        )
         drop = not allowed
         if drop and not _names_no_place(result, self.is_place):
             self.denied_recognised_intent = True
         return drop
+
+    def _allowed(self, name: str, result: object, config: Config) -> bool:
+        if name == _SET_TEMPERATURE and config.climate_band is None:
+            return False
+        domains = allowed_domains(name, config.controls)
+        if domains is None:
+            return True
+        scenes = config.scenes if name == _TURN_ON else frozenset()
+        return _targets_allowed(result, domains, scenes, self.resolve_targets)
 
 
 # Intents that only ask something. Everything else is a command.
