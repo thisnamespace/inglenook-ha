@@ -8,6 +8,7 @@ from test_entity import _add, _heating, _none_called, _setup, _speaker_in
 
 from custom_components.inglenook.brain import OFF
 from custom_components.inglenook.const import (
+    CONF_API_KEY,
     CONF_CONTROLS,
     CONF_DAILY_LIMIT,
     CONF_SCENES,
@@ -144,3 +145,54 @@ async def test_saving_the_form_takes_effect_at_once(hass, no_provider):
     await hass.async_block_till_done()
     assert await say("turn on the kitchen lamp") == ROOM_REFUSAL
     assert _none_called(calls)
+
+
+# --- the API key ------------------------------------------------------------
+
+async def _key_form(hass, source, **extra):
+    return await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": source, **extra}
+    )
+
+
+def _key_box(form):
+    (box,) = form["data_schema"].schema.values()
+    return box
+
+
+async def test_the_key_is_hidden_as_it_is_typed(hass, no_provider):
+    await _setup(hass)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    change = await _key_form(hass, "reconfigure", entry_id=entry.entry_id)
+    await hass.config_entries.async_remove(entry.entry_id)
+    first = await _key_form(hass, "user")
+    for form in (first, change):
+        assert _key_box(form).config["type"] == "password"
+
+
+async def test_the_key_can_be_changed_and_keeps_the_settings(hass, no_provider):
+    await _setup(hass, {CONF_CONTROLS: ["timers"]})
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    form = await _key_form(hass, "reconfigure", entry_id=entry.entry_id)
+    done = await hass.config_entries.flow.async_configure(
+        form["flow_id"], {CONF_API_KEY: " new-key "}
+    )
+    assert (done["type"], done["reason"]) == ("abort", "reconfigure_successful")
+    assert entry.data == {CONF_API_KEY: "new-key"}  # stray spaces from pasting go
+    assert entry.options[CONF_CONTROLS] == ["timers"]
+
+
+async def test_the_old_key_is_not_shown_when_changing_it(hass, no_provider):
+    await _setup(hass)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    form = await _key_form(hass, "reconfigure", entry_id=entry.entry_id)
+    (field,) = form["data_schema"].schema
+    assert field.description is None
+    assert entry.data[CONF_API_KEY] not in str(form)
+
+
+async def test_only_one_inglenook(hass, no_provider):
+    # Two would each have their own daily limit.
+    await _setup(hass)
+    form = await _key_form(hass, "user")
+    assert (form["type"], form["reason"]) == ("abort", "single_instance_allowed")

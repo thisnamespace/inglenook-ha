@@ -5,8 +5,21 @@
         "title": "Set up Inglenook",
         "data": {
           "api_key": "Anthropic API key"
+        },
+        "data_description": {
+          "api_key": "From console.anthropic.com. It's kept by Home Assistant on this machine. Use a key made just for Inglenook, with a monthly spending limit."
+        }
+      },
+      "reconfigure": {
+        "title": "Change the key",
+        "data": {
+          "api_key": "New Anthropic API key"
         }
       }
+    },
+    "abort": {
+      "reconfigure_successful": "The key has been changed.",
+      "single_instance_allowed": "Inglenook is already set up."
     }
   },
   "options": {
