@@ -189,11 +189,9 @@ async def test_options_reject_a_band_the_wrong_way_round(hass):
         flow["flow_id"], {CONF_CLIMATE_MIN: 15, CONF_CLIMATE_MAX: 25}
     )
     assert flow["type"] == "create_entry"
-    assert entry.options == {
-        CONF_CLIMATE_MIN: 15.0,
-        CONF_CLIMATE_MAX: 25.0,
-        CONF_DAILY_LIMIT: DEFAULT_DAILY_LIMIT,
-    }
+    assert entry.options[CONF_CLIMATE_MIN] == 15.0
+    assert entry.options[CONF_CLIMATE_MAX] == 25.0
+    assert entry.options[CONF_DAILY_LIMIT] == DEFAULT_DAILY_LIMIT
 
 
 def _add(hass, entity_id, name, state, area=None, aliases=(), **attrs):

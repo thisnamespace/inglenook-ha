@@ -4,11 +4,16 @@ when the result should be DROPPED. Default-deny. Invented names only."""
 import pytest
 
 from custom_components.inglenook.place_rule import Config, Place
+from custom_components.inglenook.controls import (
+    ALWAYS_ON,
+    CONTROLS,
+    DEFAULT_CONTROLS,
+    scene_is_safe,
+)
 from custom_components.inglenook.routing import (
     RoomGuard,
     asks_for_forbidden,
     decide_after_local,
-    intent_allowed_for_room,
     is_home_request,
     sounds_like_a_command,
 )
@@ -42,38 +47,6 @@ class FakeResult:
         self.entities_list = list(self.entities.values())
 
 
-# --- the allow-list predicate (True == allowed) ----------------------------
-
-def test_lights_allowed():
-    assert intent_allowed_for_room("HassTurnOn", {"light"}, Config()) is True
-
-
-def test_turn_on_without_a_domain_is_denied():
-    assert intent_allowed_for_room("HassTurnOn", set(), Config()) is False
-
-
-def test_lock_and_cover_and_camera_and_siren_denied():
-    assert intent_allowed_for_room("HassTurnOn", {"lock"}, Config()) is False
-    assert intent_allowed_for_room("HassTurnOn", {"cover"}, Config()) is False
-    assert intent_allowed_for_room("HassTurnOn", {"camera"}, Config()) is False
-    assert intent_allowed_for_room("HassTurnOn", {"switch"}, Config()) is False
-
-
-def test_timers_and_weather_allowed_without_a_domain():
-    assert intent_allowed_for_room("HassStartTimer", set(), Config()) is True
-    assert intent_allowed_for_room("HassGetWeather", set(), Config()) is True
-
-
-def test_unknown_intent_is_denied():
-    assert intent_allowed_for_room("HassSomethingNew", {"light"}, Config()) is False
-
-
-def test_heating_is_a_control_like_any_other_once_a_band_is_set():
-    band = Config(climate_band=(15.0, 25.0))
-    assert intent_allowed_for_room("HassClimateSetTemperature", set(), Config()) is False
-    assert intent_allowed_for_room("HassClimateSetTemperature", set(), band) is True
-
-
 # --- the guard: __call__ returns True to DROP ------------------------------
 
 def test_guard_keeps_a_light():
@@ -89,29 +62,121 @@ def test_guard_drops_a_lock_and_records_it():
 
 
 def test_guard_resolves_a_named_entitys_domain():
-    g = RoomGuard(place=Place.ROOM, resolve_domains=lambda name: {"lock"})
+    g = RoomGuard(place=Place.ROOM, resolve_targets=lambda name: {"lock.x"})
     assert g(FakeResult("HassTurnOff", entity_name="front door")) is True  # dropped
     assert g.denied_recognised_intent is True
 
-    g2 = RoomGuard(place=Place.ROOM, resolve_domains=lambda name: {"light"})
+    g2 = RoomGuard(place=Place.ROOM, resolve_targets=lambda name: {"light.x"})
     assert g2(FakeResult("HassTurnOn", entity_name="kitchen lamp")) is False  # kept
 
 
 def test_guard_drops_a_name_shared_by_a_light_and_a_lock():
     # Home Assistant chooses between them after the guard, so both must be fine.
-    g = RoomGuard(place=Place.ROOM, resolve_domains=lambda name: {"light", "lock"})
+    g = RoomGuard(place=Place.ROOM, resolve_targets=lambda name: {"light.x", "lock.x"})
     assert g(FakeResult("HassTurnOff", entity_name="side")) is True  # dropped
     assert g.denied_recognised_intent is True
 
 
 def test_guard_drops_a_name_nothing_answers_to():
-    g = RoomGuard(place=Place.ROOM, resolve_domains=lambda name: set())
+    g = RoomGuard(place=Place.ROOM, resolve_targets=lambda name: set())
     assert g(FakeResult("HassTurnOn", entity_name="nothing")) is True  # dropped
+
+
+def test_a_target_nobody_named_is_dropped():
+    assert RoomGuard(place=Place.ROOM)(FakeResult("HassTurnOn")) is True
+
+
+def test_an_unknown_intent_is_dropped():
+    assert RoomGuard(place=Place.ROOM)(FakeResult("HassSomethingNew", domain="light")) is True
 
 
 def test_music_needs_no_named_player():
     g = RoomGuard(place=Place.ROOM)
     assert g(FakeResult("HassMediaPause")) is False  # kept
+
+
+# --- what the owner has ticked ----------------------------------------------
+
+def _guard(*ticked, scenes=(), **kwargs):
+    config = Config(
+        climate_band=(15.0, 25.0), controls=frozenset(ticked), scenes=frozenset(scenes)
+    )
+    return RoomGuard(place=Place.ROOM, config=config, **kwargs)
+
+
+@pytest.mark.parametrize("control", CONTROLS)
+def test_a_control_works_only_when_ticked(control):
+    for intent, domains in CONTROLS[control].items():
+        result = lambda: FakeResult(  # noqa: E731
+            intent, domain=next(iter(domains), None) if domains else None, temperature=20
+        )
+        assert _guard(control)(result()) is False, intent  # kept
+        others = [name for name in CONTROLS if name != control]
+        assert _guard(*others)(result()) is True, intent  # dropped
+
+
+def test_nothing_ticked_leaves_only_the_harmless_ones():
+    g = _guard()
+    assert all(g(FakeResult(name)) is False for name in ALWAYS_ON)
+    assert g(FakeResult("HassTurnOn", domain="light")) is True
+
+
+def test_no_control_can_reach_a_forbidden_device():
+    # Whatever is ticked, there is no box for these.
+    everything = _guard(*CONTROLS)
+    for domain in ("lock", "cover", "camera", "siren", "switch", "alarm_control_panel"):
+        for intent in ("HassTurnOn", "HassTurnOff", "HassToggle", "HassGetState", "HassSetPosition"):
+            assert everything(FakeResult(intent, domain=domain)) is True
+
+
+def test_an_unknown_tick_does_nothing():
+    assert _guard("locks")(FakeResult("HassTurnOn", domain="lock")) is True
+
+
+def test_only_a_picked_scene_runs():
+    g = _guard(scenes=["scene.movie"], resolve_targets=lambda name: {f"scene.{name}"})
+    assert g(FakeResult("HassTurnOn", entity_name="movie")) is False  # kept
+    assert g(FakeResult("HassTurnOn", entity_name="goodbye")) is True  # dropped
+    assert g(FakeResult("HassTurnOff", entity_name="movie")) is True  # not a thing
+
+
+def test_a_picked_scene_sharing_a_name_with_another_is_refused():
+    g = _guard(
+        "lights",
+        scenes=["scene.movie"],
+        resolve_targets=lambda name: {"scene.movie", "scene.movie_and_lock_up"},
+    )
+    assert g(FakeResult("HassTurnOn", entity_name="movie")) is True
+
+
+def test_a_picked_scene_and_a_light_with_one_name():
+    g = _guard("lights", scenes=["scene.movie"], resolve_targets=lambda n: {"scene.movie", "light.movie"})
+    assert g(FakeResult("HassTurnOn", entity_name="movie")) is False
+
+
+def test_all_scenes_at_once_is_refused():
+    assert _guard(scenes=["scene.movie"])(FakeResult("HassTurnOn", domain="scene")) is True
+
+
+@pytest.mark.parametrize(
+    "members, safe",
+    [
+        (["light.a", "media_player.b"], True),
+        (["light.a", "lock.b"], False),
+        (["light.a", "switch.siren"], False),
+        (["climate.a"], False),
+        ([], False),
+        (None, False),
+    ],
+)
+def test_a_scene_is_judged_by_what_it_changes(members, safe):
+    assert scene_is_safe(members) is safe
+
+
+def test_new_kinds_start_unticked():
+    assert "play_by_name" not in DEFAULT_CONTROLS
+    assert "room_temperature" not in DEFAULT_CONTROLS
+    assert "tick_off" not in DEFAULT_CONTROLS
 
 
 # --- controls with a limit --------------------------------------------------

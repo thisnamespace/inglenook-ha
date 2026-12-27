@@ -49,3 +49,17 @@ and the model has no tools. Someone who says a name in a question sends that nam
 The daily limit is set in the options and starts at 50. A question counts before
 it is sent, even if it then fails. Nought switches this off. Only the date and the
 count are stored. Set a monthly spending limit at the provider as well.
+
+## Choosing what a room may use
+
+The integration's options have a box for each kind of control. `controls.py` holds
+the whole list. Locks, doors, alarms, cameras, sirens and plugs have no box, so
+ticking everything still leaves them out. Which lights, speakers and radiators can
+be used is set in Settings > Voice assistants > Expose.
+
+A new kind of control should start unticked. Leave it out of `DEFAULT_CONTROLS`.
+
+Scenes are picked one by one. A room runs a scene only if everything it changes is
+a light, speaker or TV. That's checked when it's picked and again each time it's
+asked for. A scene that doesn't list what it changes, such as one made in another
+maker's app, can't be used.
