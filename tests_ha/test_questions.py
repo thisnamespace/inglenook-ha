@@ -86,6 +86,7 @@ async def test_a_second_question_does_not_carry_the_first(hass, provider):
         "turn on the pond pump",
         "is the pond pump on",
         "turn on the machine in the shed",
+        "change the lounge to red",
     ],
 )
 async def test_nothing_forbidden_reaches_a_model(hass, provider, text, hidden):
@@ -115,6 +116,14 @@ async def test_asking_twice_does_not_get_past_the_second_look(hass, provider):
         "is it going to rain tomorrow",
         "who is the prime minister",
         "what's the time in Tokyo",
+        "convert 6 ounces to grams",
+        "change 5 feet to metres",
+        "350 fahrenheit in celsius",
+        "find me a recipe for pancakes",
+        "find the price of an iPhone",
+        "check the price of diesel",
+        "get me the football scores",
+        "give me the news",
     ],
 )
 async def test_ordinary_questions_are_answered(hass, provider, text):

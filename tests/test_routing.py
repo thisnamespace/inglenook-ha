@@ -10,7 +10,7 @@ from custom_components.inglenook.routing import (
     decide_after_local,
     intent_allowed_for_room,
     is_home_request,
-    is_question,
+    sounds_like_a_command,
 )
 
 
@@ -179,14 +179,14 @@ def _loose(name, unmatched=(), state=None, **kwargs):
     return result
 
 
-def _home(result, question=False):
-    return is_home_request(result, question=question, is_place=lambda n: n in ("home", "school"))
+def _home(result, command=True):
+    return is_home_request(result, command=command, is_place=lambda n: n in ("home", "school"))
 
 
-@pytest.mark.parametrize("question", [True, False])
-def test_a_command_to_a_real_device_never_goes_to_a_model(question):
+@pytest.mark.parametrize("command", [True, False])
+def test_a_command_to_a_real_device_never_goes_to_a_model(command):
     # "Unlock the front door" with the lock hidden.
-    assert _home(_loose("HassTurnOff", entity_name="front door"), question) is True
+    assert _home(_loose("HassTurnOff", entity_name="front door"), command) is True
 
 
 def test_a_command_to_nothing_never_goes_to_a_model():
@@ -196,21 +196,21 @@ def test_a_command_to_nothing_never_goes_to_a_model():
 
 def test_a_question_misread_as_a_command_may():
     # "How many ounces in a pound"
-    assert _home(_loose("HassTurnOn", unmatched=["name", "area"]), question=True) is False
+    assert _home(_loose("HassTurnOn", unmatched=["name", "area"]), command=False) is False
 
 
 def test_a_question_about_a_real_device_never_goes_to_a_model():
-    assert _home(_loose("HassGetState", entity_name="front door"), question=True) is True
+    assert _home(_loose("HassGetState", entity_name="front door"), command=False) is True
 
 
 @pytest.mark.parametrize("name", ["HassGetState", "HassClimateGetTemperature", "HassGetWeather"])
 def test_a_question_about_nothing_at_home_may(name):
     # "What is the capital of France" reads as a device called "capital of France".
-    assert _home(_loose(name, unmatched=["name"]), question=True) is False
+    assert _home(_loose(name, unmatched=["name"]), command=False) is False
 
 
 def test_the_weather_may_when_there_is_no_forecast_at_home():
-    assert _home(_loose("HassGetWeather"), question=True) is False
+    assert _home(_loose("HassGetWeather"), command=False) is False
 
 
 @pytest.mark.parametrize(
@@ -218,27 +218,36 @@ def test_the_weather_may_when_there_is_no_forecast_at_home():
 )
 def test_who_is_somewhere_and_who_is_somebody(state, about_home):
     result = _loose("HassGetState", domain="person", state=state)
-    assert _home(result, question=True) is about_home
+    assert _home(result, command=False) is about_home
     g = RoomGuard(place=Place.ROOM, is_place=lambda n: n in ("home", "school"))
     assert g(result) is True  # dropped either way: never answered from here
     assert g.denied_recognised_intent is about_home
 
 
 @pytest.mark.parametrize(
-    "text, question",
+    "text, command",
     [
-        ("how many ounces in a pound", True),
-        ("is it going to rain tomorrow", True),
-        ("what's the time in Tokyo?", True),
-        ("turn on the machine", False),
-        ("how about you turn on the machine", False),
-        ("why don't you turn on the machine", False),
-        ("can you turn on the machine", False),
-        ("how tall is a giraffe and turn on the machine", False),
+        ("turn on the machine", True),
+        ("how about you turn on the machine", True),
+        ("why don't you turn on the machine", True),
+        ("can you turn on the machine", True),
+        ("how tall is a giraffe and turn on the machine", True),
+        ("change the lounge to red", True),
+        ("set the den to 50 percent", True),
+        ("how many ounces in a pound", False),
+        ("how do I turn on a tap", False),
+        ("is it going to rain tomorrow", False),
+        ("what's the time in Tokyo?", False),
+        ("convert 6 ounces to grams", False),
+        ("change 5 feet to metres", False),
+        ("350 fahrenheit in celsius", False),
+        ("half a pound in grams", False),
+        ("find the price of a phone", False),
+        ("capital of Peru", False),
     ],
 )
-def test_what_counts_as_a_question(text, question):
-    assert is_question(text) is question
+def test_what_sounds_like_a_command(text, command):
+    assert sounds_like_a_command(text) is command
 
 
 @pytest.mark.parametrize(

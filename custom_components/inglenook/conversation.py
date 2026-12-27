@@ -50,7 +50,7 @@ from .routing import (
     asks_for_forbidden,
     decide_after_local,
     is_home_request,
-    is_question,
+    sounds_like_a_command,
 )
 
 
@@ -194,7 +194,7 @@ class InglenookConversationEntity(ConversationEntity):
         return any(
             is_home_request(
                 result,
-                question=is_question(user_input.text),
+                command=sounds_like_a_command(user_input.text),
                 is_place=self._is_place,
             )
             for result in results

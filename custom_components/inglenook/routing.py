@@ -186,7 +186,7 @@ def _names_no_place(result: object, is_place: Callable[[str], bool]) -> bool:
 
 
 def is_home_request(
-    result: object, *, question: bool, is_place: Callable[[str], bool]
+    result: object, *, command: bool, is_place: Callable[[str], bool]
 ) -> bool:
     """Is this about the home, going by Home Assistant's looser reading?
 
@@ -195,17 +195,17 @@ def is_home_request(
     recognised there. The looser reading knows hidden devices too, and spots a
     command even when the device doesn't exist.
 
-    It also sees commands and devices where there are none. "How many ounces in a
-    pound" reads as switching something on, and "what is the capital of France"
-    as asking after a device of that name. So a question that found nothing real
-    at home doesn't count. The weather never counts: a home with no forecast may
-    still ask.
+    It also sees commands and devices where there are none. "Convert 6 ounces to
+    grams" reads as setting a light's colour, and "what is the capital of France"
+    as asking after a device of that name. So when nothing real was found at home,
+    it counts only if the words sound like a command too. The weather never
+    counts: a home with no forecast may still ask.
     """
     name = getattr(getattr(result, "intent", None), "name", "") or ""
     if name == "HassGetWeather":
         return False
     if getattr(result, "unmatched_entities", None):
-        return name not in _QUESTIONS and not question
+        return name not in _QUESTIONS and command
     return not _names_no_place(result, is_place)
 
 
@@ -248,6 +248,19 @@ _ALWAYS = re.compile(
 
 
 _YES_OR_NO = re.compile(r"^(?:is|are|was|were|do|does|did)\b")
+# What you would say to make a device do something
+_DEVICE_VERB = re.compile(
+    r"\b(?:turn|switch|set|change|open|close|shut|lock|start|stop|run|activate"
+    r"|deactivate|enable|disable|dim|brighten|raise|lower|put)\b"
+)
+# "Change 5 feet to metres" is a sum
+_UNITS = re.compile(
+    r"\b(?:to|in|into) (?:grams?|kilos?|kilograms?|ounces?|pounds?|stones?"
+    r"|millimet(?:re|er)s?|centimet(?:re|er)s?|met(?:re|er)s?|kilomet(?:re|er)s?"
+    r"|inches|inch|feet|foot|yards?|miles?|millilit(?:re|er)s?|lit(?:re|er)s?"
+    r"|pints?|gallons?|cups?|tablespoons?|teaspoons?|celsius|centigrade"
+    r"|fahrenheit|mg|kg|mm|cm|km|ml|oz|lbs?)\b"
+)
 
 
 def _parts(text: str) -> list[str]:
@@ -258,9 +271,13 @@ def _parts(text: str) -> list[str]:
     return [part.strip() for part in parts if part.strip()]
 
 
-def is_question(text: str) -> bool:
-    """Is every part of this worded as a question?"""
-    return all(_ASKS_ABOUT.search(p) or _YES_OR_NO.search(p) for p in _parts(text))
+def sounds_like_a_command(text: str) -> bool:
+    """Does any part of this tell a device to do something?"""
+    return any(
+        _DEVICE_VERB.search(part)
+        and not (_ASKS_ABOUT.search(part) or _YES_OR_NO.search(part) or _UNITS.search(part))
+        for part in _parts(text)
+    )
 
 
 def asks_for_forbidden(text: str) -> bool:
