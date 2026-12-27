@@ -1,8 +1,8 @@
-"""Does the voice run at home?
+"""Voices and hearing that run at home, or nothing.
 
-Home Assistant hands the words of a reply to a text-to-speech engine. If that's a
-cloud service, a calendar read aloud has left the house, whatever this integration
-does. So the day ahead is read out only by a voice that says it runs locally.
+Home Assistant turns speech into text before this integration sees it, and text into
+speech after. If either is a cloud service, words have left the house whatever is
+done here. So a voice assistant with a cloud engine gets one fixed reply.
 """
 from __future__ import annotations
 
@@ -11,23 +11,25 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import async_get_integration
 
 NOT_AT_HOME = (
-    "I can't read that out, because my voice runs on someone else's computers. "
-    "Choose a voice that runs at home in Home Assistant's settings"
+    "I only work with a voice and speech recognition that run at home. One of mine "
+    "doesn't. Change it in Home Assistant, under Voice assistants"
 )
 
 
-async def async_voice_is_at_home(hass: HomeAssistant, agent_id: str) -> bool:
-    """True if every voice assistant that uses this agent speaks with a local
-    engine, or has no voice. A request doesn't say which assistant it came through,
-    so one with a cloud voice counts against them all."""
+async def async_speech_is_at_home(hass: HomeAssistant, agent_id: str) -> bool:
+    """True if every voice assistant that uses this agent hears and speaks with
+    local engines, or has none because it's typed. A request doesn't say which
+    assistant it came through, so one cloud engine counts against them all."""
     if "assist_pipeline" not in hass.config.components:
         return True
     from homeassistant.components.assist_pipeline import async_get_pipelines
 
     engines = {
-        pipeline.tts_engine
+        engine
         for pipeline in async_get_pipelines(hass)
-        if pipeline.conversation_engine == agent_id and pipeline.tts_engine
+        if pipeline.conversation_engine == agent_id
+        for engine in (pipeline.stt_engine, pipeline.tts_engine)
+        if engine
     }
     return all([await _is_local(hass, engine) for engine in engines])
 

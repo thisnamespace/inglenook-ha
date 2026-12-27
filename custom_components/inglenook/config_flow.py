@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 import voluptuous as vol
 
 from homeassistant import config_entries
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
     EntitySelector,
     EntitySelectorConfig,
@@ -64,13 +64,19 @@ def _site(typed: str) -> str:
     return host.removeprefix("www.")
 
 
-_KEY_FORM = vol.Schema(
-    {
-        vol.Required(CONF_API_KEY): TextSelector(
-            TextSelectorConfig(type=TextSelectorType.PASSWORD)
-        )
-    }
-)
+_KEY = {
+    vol.Required(CONF_API_KEY): TextSelector(
+        TextSelectorConfig(type=TextSelectorType.PASSWORD)
+    )
+}
+_KEY_FORM = vol.Schema(_KEY)
+
+
+def _tidy_name(hass: HomeAssistant, typed: str) -> str | None:
+    """The name this home has picked, or None if it can't be used."""
+    name = " ".join(typed.split())
+    people = [state.name for state in hass.states.async_all("person")]
+    return name if valid_name(name, people) else None
 
 
 def _typed(user_input: dict[str, Any]) -> dict[str, str]:
@@ -86,9 +92,19 @@ class InglenookConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
+        errors = {}
+        typed = (user_input or {}).get(CONF_NAME, DEFAULT_NAME)
         if user_input is not None:
-            return self.async_create_entry(title="Inglenook", data=_typed(user_input))
-        return self.async_show_form(step_id="user", data_schema=_KEY_FORM)
+            if name := _tidy_name(self.hass, typed):
+                return self.async_create_entry(
+                    title="Inglenook", data=_typed(user_input), options={CONF_NAME: name}
+                )
+            errors[CONF_NAME] = "bad_name"
+        return self.async_show_form(
+            step_id="user",
+            data_schema=vol.Schema({vol.Required(CONF_NAME, default=typed): TextSelector(), **_KEY}),
+            errors=errors,
+        )
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
@@ -119,9 +135,8 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             low, high = user_input.get(CONF_CLIMATE_MIN), user_input.get(CONF_CLIMATE_MAX)
             refused = unsafe_scenes(self.hass, user_input.get(CONF_SCENES, []))
-            name = " ".join(user_input.get(CONF_NAME, DEFAULT_NAME).split())
-            people = [state.name for state in self.hass.states.async_all("person")]
-            if not valid_name(name, people):
+            name = _tidy_name(self.hass, user_input.get(CONF_NAME, DEFAULT_NAME))
+            if name is None:
                 errors[CONF_NAME] = "bad_name"
             elif not ((low is None and high is None) or valid_band(low, high)):
                 errors["base"] = "bad_band"

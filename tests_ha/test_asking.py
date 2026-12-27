@@ -23,6 +23,7 @@ from custom_components.inglenook.const import (
 from custom_components.inglenook.controls import DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN
 from custom_components.inglenook.permission import DONT_ASK, EACH_TIME, LEARN, LEFT_IT, LOST_TRACK, WAS_THAT_A_YES
 from custom_components.inglenook.place_rule import ROOM_REFUSAL
+from custom_components.inglenook.voice import NOT_AT_HOME
 
 ASKS = {CONF_ASKING: LEARN, CONF_CONTROLS: [*DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN]}
 ANSWER = "About five metres."
@@ -253,4 +254,15 @@ async def test_an_emergency_never_waits_for_permission_or_a_model(hass, setup, p
     hass.config.country = "GB"
     say, _ = await setup({CONF_DAILY_LIMIT: 0})
     assert words in await say(text)
+    assert provider.requests == []
+
+
+async def test_an_emergency_is_answered_whatever_the_voice(hass, setup, provider):
+    from test_day import _voice_assistant
+
+    hass.config.country = "GB"
+    say, _ = await setup()
+    await _voice_assistant(hass, tts="google_translate", stt="wyoming")
+    assert "999" in await say("he's not breathing")
+    assert await say(RECIPE) == NOT_AT_HOME
     assert provider.requests == []
