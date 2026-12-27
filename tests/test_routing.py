@@ -15,6 +15,7 @@ from custom_components.inglenook.routing import (
     asks_for_forbidden,
     decide_after_local,
     is_home_request,
+    names_a_device,
     sounds_like_a_command,
     without_lead_in,
 )
@@ -381,3 +382,21 @@ def test_ordinary_questions_get_through(text):
 )
 def test_how_a_follow_up_starts_is_ignored(said, left):
     assert without_lead_in(said) == left
+
+
+THINGS = ["Pond pump", "Washing machine", "Oven", "Side gate light"]
+
+
+@pytest.mark.parametrize(
+    "said, ours",
+    [
+        ("the pond pump, is it on", True),
+        ("and what's our washing machine doing", True),
+        ("what is the best washing machine", False),
+        ("how do I clean the washing machine", False),
+        ("how long do potatoes take in the oven", False),
+        ("the side gate, is it lit", False),
+    ],
+)
+def test_talk_of_the_homes_own_things_stays_at_home(said, ours):
+    assert names_a_device(said, THINGS) is ours

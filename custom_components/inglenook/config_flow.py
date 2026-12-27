@@ -28,11 +28,14 @@ from homeassistant.helpers.selector import (
 from .const import (
     CONF_API_KEY,
     CONF_BLOCKED_SITES,
+    CONF_CALENDARS,
     CONF_CLIMATE_MAX,
     CONF_CLIMATE_MIN,
     CONF_CONTROLS,
     CONF_DAILY_LIMIT,
+    CONF_LISTS,
     CONF_MODEL,
+    CONF_NAME,
     CONF_PRIVATE_WORDS,
     CONF_SCENES,
     DEFAULT_DAILY_LIMIT,
@@ -40,11 +43,12 @@ from .const import (
     DOMAIN,
     MODELS,
 )
-from .controls import CONTROLS, DEFAULT_CONTROLS, FOLLOW_UPS, QUESTIONS, WEB_SEARCH
+from .controls import CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WEB_SEARCH
+from .persona import DEFAULT_NAME, valid_name
 from .place_rule import valid_band
 from .scenes import unsafe_scenes
 
-BOXES = [*CONTROLS, QUESTIONS, WEB_SEARCH, FOLLOW_UPS]
+BOXES = [*CONTROLS, DAY, QUESTIONS, WEB_SEARCH, FOLLOW_UPS, LISTEN]
 
 _SITE = re.compile(r"(?:[a-z0-9-]+\.)+[a-z]{2,}")
 
@@ -111,13 +115,18 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             low, high = user_input.get(CONF_CLIMATE_MIN), user_input.get(CONF_CLIMATE_MAX)
             refused = unsafe_scenes(self.hass, user_input.get(CONF_SCENES, []))
-            if not ((low is None and high is None) or valid_band(low, high)):
+            name = " ".join(user_input.get(CONF_NAME, DEFAULT_NAME).split())
+            people = [state.name for state in self.hass.states.async_all("person")]
+            if not valid_name(name, people):
+                errors[CONF_NAME] = "bad_name"
+            elif not ((low is None and high is None) or valid_band(low, high)):
                 errors["base"] = "bad_band"
             elif refused:
                 errors[CONF_SCENES] = "bad_scene"
             elif not all(_SITE.fullmatch(_site(s)) for s in user_input.get(CONF_BLOCKED_SITES, [])):
                 errors[CONF_BLOCKED_SITES] = "bad_site"
             else:
+                user_input[CONF_NAME] = name
                 user_input[CONF_BLOCKED_SITES] = [
                     _site(s) for s in user_input.get(CONF_BLOCKED_SITES, [])
                 ]
@@ -125,6 +134,9 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
         current = user_input or self.config_entry.options
         schema = vol.Schema(
             {
+                vol.Required(
+                    CONF_NAME, default=current.get(CONF_NAME, DEFAULT_NAME)
+                ): TextSelector(),
                 vol.Required(
                     CONF_CONTROLS,
                     default=[c for c in BOXES if c in current.get(CONF_CONTROLS, DEFAULT_CONTROLS)],
@@ -136,6 +148,12 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                         translation_key=CONF_CONTROLS,
                     )
                 ),
+                vol.Optional(
+                    CONF_CALENDARS, default=current.get(CONF_CALENDARS, [])
+                ): EntitySelector(EntitySelectorConfig(domain="calendar", multiple=True)),
+                vol.Optional(
+                    CONF_LISTS, default=current.get(CONF_LISTS, [])
+                ): EntitySelector(EntitySelectorConfig(domain="todo", multiple=True)),
                 vol.Optional(
                     CONF_SCENES, default=current.get(CONF_SCENES, [])
                 ): EntitySelector(EntitySelectorConfig(domain="scene", multiple=True)),
