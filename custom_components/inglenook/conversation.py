@@ -535,7 +535,8 @@ class InglenookConversationEntity(ConversationEntity):
         if asked.kind == "open":
             return await self._open_or_play(user_input, players, asked)
         if asked.kind == "suggest" and not self._listener(user_input):
-            films = {f.title: (p, f) for p in players for f in await self._tvs.films(p)}
+            having = self._tvs.with_films(asked.where, self._area_id(user_input))
+            films = {f.title: (p, f) for p in reversed(having) for f in await self._tvs.films(p)}
             chosen = random.sample(sorted(films), min(3, len(films)))
             if chosen:
                 return self._offer(user_input, watch.suggestion(chosen), {t: films[t] for t in chosen})
@@ -585,37 +586,86 @@ class InglenookConversationEntity(ConversationEntity):
         if having:
             return await self._start(user_input, *having[0])
 
-        known = any(self._tvs.knows_film(player, asked.what) for player in players)
+        libraries = self._tvs.with_films(asked.where, self._area_id(user_input))
+        known = any(self._tvs.knows_film(player, asked.what) for player in libraries)
         if child and (asked.a_film or known):
             # Players don't say a film's age rating, so none can be ruled in
             return self._speak(user_input, manner.ASK_A_GROWN_UP)
-        maybe = asked.maybe and any(player.is_a_screen for player in players)
+        maybe = asked.maybe and any(not player.is_a_speaker for player in players)
         if child or not (asked.a_film or known or maybe):
             return None  # not one of ours: a song, perhaps, or a door
-        for player in players:
-            if films := await self._tvs.find_film(player, asked.what):
-                if len(films) == 1:
-                    return await self._start(user_input, player, films[0])
-                titles = {film.title: (player, film) for film in films[:6]}
-                return self._offer(user_input, watch.which(list(titles)), titles)
+        if found := await self._find_film(user_input, libraries, asked):
+            return found
         if not asked.a_film:
             return None  # it may be music
-        if not players:
+        for player in libraries:
+            if not player.awake and not self._tvs.has_been_read(player):
+                if tried := await self._open_and_look(user_input, player, asked):
+                    return tried
+        if not players and not libraries:
             return self._speak(user_input, NO_TV)
-        apps = [name for name in dict.fromkeys(app.name for _, app in everything) if self._may_open(name)]
+        apps = [
+            name
+            for name in dict.fromkeys(app.name for _, app in everything)
+            if self._may_open(name) and not self._tvs.can_see_inside(name, libraries)
+        ]
         return self._speak(user_input, watch.cannot_find(asked.what, apps))
+
+    async def _find_film(
+        self, user_input: ConversationInput, libraries: list[Player], asked: watch.Asked
+    ) -> ConversationResult | None:
+        """Play it, or ask which film or which TV."""
+        by_tv: dict[str, tuple[Player, list[Film]]] = {}
+        for player in libraries:
+            if films := await self._tvs.find_film(player, asked.what):
+                by_tv.setdefault(self._tvs.spoken_name(player), (player, films))
+        if not by_tv:
+            return None
+        player, films = next(iter(by_tv.values()))
+        if len(films) > 1:
+            titles = {film.title: (player, film) for film in films[:6]}
+            return self._offer(user_input, watch.which(list(titles)), titles)
+        in_rooms = {having.area_id for having, _ in by_tv.values()}
+        if len(by_tv) > 1 and len(in_rooms) > 1:
+            tvs = {name: (having, found[0]) for name, (having, found) in by_tv.items()}
+            return self._offer(user_input, watch.which_tv(list(tvs)), tvs)
+        return await self._start(user_input, player, films[0])
+
+    async def _open_and_look(
+        self, user_input: ConversationInput, player: Player, asked: watch.Asked
+    ) -> ConversationResult | None:
+        """This library is away because its app is closed, and it has never been read.
+        Open the app, then look."""
+        way_in = await self._tvs.way_in(player)
+        if way_in is None or not self._may_open(way_in[1].name):
+            return None
+        tv, app = way_in
+        if not await self._tvs.open(tv, app):
+            return self._speak(user_input, watch.could_not(tv.name))
+        if not await self._tvs.appears(player):
+            return self._speak(user_input, watch.opened_only(app.name, tv.name))
+        return await self._find_film(user_input, [replace(player, awake=True)], asked)
+
+    async def _start_film(self, player: Player, film: Film) -> str:
+        """Play it, opening the library's app first if that's what it takes."""
+        name = self._tvs.spoken_name(player)
+        if not player.awake:
+            way_in = await self._tvs.way_in(player)
+            if way_in is None or not self._may_open(way_in[1].name) or not await self._tvs.open(*way_in):
+                return watch.could_not(name)
+            if not await self._tvs.appears(player):
+                return watch.opened_only(way_in[1].name, name)
+        done = await self._tvs.play(player, film)
+        return watch.playing(film.title, name) if done else watch.could_not(name)
 
     async def _start(
         self, user_input: ConversationInput, player: Player, thing: App | Film
     ) -> ConversationResult:
+        if isinstance(thing, Film):
+            return self._speak(user_input, await self._start_film(player, thing))
         child = bool(self._listener(user_input))
-        if isinstance(thing, App):
-            done = await self._tvs.open(player, thing)
-            words = watch.opening(thing.name, player.name, child=child)
-        else:
-            done = await self._tvs.play(player, thing)
-            words = watch.playing(thing.title, player.name)
-        if not done:
+        words = watch.opening(thing.name, player.name, child=child)
+        if not await self._tvs.open(player, thing):
             words = manner.COULD_NOT if child else watch.could_not(player.name)
         return self._speak(user_input, words)
 

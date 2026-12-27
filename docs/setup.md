@@ -171,6 +171,12 @@ code, and a test checks that. `watch.py` reads the words and `finding.py` asks t
 | A library to browse | Its films can be found and suggested |
 | None of these | It can still be paused or turned down, as before |
 
+- A library is often a player of its own, next to the TV. Show it to Assist and put it in
+  the TV's room. If it vanishes when its app is closed, the app is opened first, going by
+  the app having the same name as the integration, and the film played once it's back.
+- Some apps never let Home Assistant start anything. Then the app is left open, and it
+  says you'll need to pick the film.
+- Only films so far, not programmes.
 - Most apps don't say what's inside them, so it says "I can't see inside those".
 - It uses the TV in the same room. If that room has none and two others would do, it
   asks which.

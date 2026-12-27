@@ -194,8 +194,12 @@ def which_tv(tvs: Sequence[str]) -> str:
 def cannot_find(title: str, apps: Sequence[str]) -> str:
     """Honest about what it can't see: most apps don't say what's in them."""
     if not apps:
-        return f"I can't find {title} here."
-    return f"I can't find {title} here. It might be on {spoken_list(apps, 4, 'or')}, but I can't see inside those."
+        return f"I can't find a film called {title} here."
+    return f"I can't find a film called {title} here. It might be on {spoken_list(apps, 4, 'or')}, but I can't see inside {'those' if len(apps) > 1 else 'that'}."
+
+
+def opened_only(app: str, tv: str) -> str:
+    return f"I've opened {app} on {_the(tv)}, but I can't start a film in it from here. You'll need to pick it."
 
 
 def could_not(tv: str) -> str:
