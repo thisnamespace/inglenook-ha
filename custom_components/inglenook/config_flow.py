@@ -1,0 +1,65 @@
+"""Config and options flow for Inglenook.
+
+The API key is entered once at setup. The heating band is set later in options;
+while either end is unset, heating stays off voice. Nothing here is committed to
+the repo: Home Assistant stores the entry on the machine.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant import config_entries
+from homeassistant.core import callback
+
+from .const import CONF_API_KEY, CONF_CLIMATE_MAX, CONF_CLIMATE_MIN, DOMAIN
+
+
+class InglenookConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
+    """Set up Inglenook with the family's own API key."""
+
+    VERSION = 1
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(
+                title="Inglenook", data={CONF_API_KEY: user_input[CONF_API_KEY]}
+            )
+        return self.async_show_form(
+            step_id="user",
+            data_schema=vol.Schema({vol.Required(CONF_API_KEY): str}),
+        )
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(
+        entry: config_entries.ConfigEntry,
+    ) -> config_entries.OptionsFlow:
+        return InglenookOptionsFlow()
+
+
+class InglenookOptionsFlow(config_entries.OptionsFlow):
+    """Set the heating band. Leave both blank to keep heating off voice."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(title="", data=user_input)
+        current = self.config_entry.options
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    CONF_CLIMATE_MIN,
+                    description={"suggested_value": current.get(CONF_CLIMATE_MIN)},
+                ): vol.Coerce(float),
+                vol.Optional(
+                    CONF_CLIMATE_MAX,
+                    description={"suggested_value": current.get(CONF_CLIMATE_MAX)},
+                ): vol.Coerce(float),
+            }
+        )
+        return self.async_show_form(step_id="init", data_schema=schema)
