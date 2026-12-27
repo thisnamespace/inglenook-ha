@@ -56,7 +56,7 @@ class Category(Enum):
 
 # The categories a room may act on. Note CLIMATE is here but is removed at
 # evaluation time unless a temperature band has been configured, so heating
-# stays off voice until Michael sets the limits.
+# stays off voice until a band is set.
 ROOM_ALLOWED: frozenset[Category] = frozenset(
     {
         Category.LIGHT,
