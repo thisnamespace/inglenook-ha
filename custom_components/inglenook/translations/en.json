@@ -1,0 +1,27 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Inglenook",
+        "data": {
+          "api_key": "Anthropic API key"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Heating by voice",
+        "description": "A room can only set the heating between these two temperatures. Leave both blank to keep heating off voice.",
+        "data": {
+          "climate_min": "Lowest (°C)",
+          "climate_max": "Highest (°C)"
+        }
+      }
+    },
+    "error": {
+      "bad_band": "Enter both temperatures, with the lowest below the highest, or leave both blank."
+    }
+  }
+}
