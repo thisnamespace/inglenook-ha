@@ -1,21 +1,22 @@
 """The Inglenook conversation entity.
 
 Order of work for each request:
-  1-3. Home Assistant's local matching, but only for intents a room is allowed
-       (the place rule, as an intent filter). A forbidden intent is filtered
-       out and so is never carried out here. Lights and timers stop here with
-       no AI, and work with the internet down.
-  4.   If nothing was recognised, a general question may go to a model (the
-       small one first, then the larger). That path is the next commit; until
-       then the entity says plainly that it can't answer yet, and calls nothing.
+  1. Home Assistant's local matching, but only for what a room is allowed (the
+     place rule, as an intent filter). Lights, timers and heating stop here with
+     no AI, and work with the internet down.
+  2. Recognised but not allowed: one fixed answer, and no model is called.
+  3. Not recognised: a second look, because a hidden lock isn't recognised in
+     step 1. Anything about the home gets the same fixed answer.
+  4. What is left is a general question. The words alone go to a small model,
+     up to a daily limit.
 
-A request that was recognised but not allowed gets one fixed answer and no model
-call. Every request this entity sees comes from a room-class satellite; the
-private, per-person half lives in the app, not here.
+Every request this entity sees comes from a room-class satellite; the private,
+per-person half lives in the app, not here.
 """
 from __future__ import annotations
 
-import logging
+from dataclasses import replace
+from datetime import date
 
 from homeassistant.components import conversation
 from homeassistant.components.conversation import (
@@ -24,17 +25,33 @@ from homeassistant.components.conversation import (
     ConversationInput,
     ConversationResult,
 )
+from homeassistant.components.conversation.agent_manager import get_agent_manager
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import intent
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.httpx_client import get_async_client
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 
-from .const import CONF_CLIMATE_MAX, CONF_CLIMATE_MIN
+from .brain import Brain, DailyBudget, answer, anthropic_brain
+from .const import (
+    CONF_API_KEY,
+    CONF_CLIMATE_MAX,
+    CONF_CLIMATE_MIN,
+    CONF_DAILY_LIMIT,
+    DEFAULT_DAILY_LIMIT,
+    count_store_key,
+)
 from .place_rule import Config, Place, ROOM_REFUSAL, valid_band
-from .routing import RoomGuard, decide_after_local
-
-_LOGGER = logging.getLogger(__name__)
+from .routing import (
+    RoomGuard,
+    asks_for_forbidden,
+    decide_after_local,
+    is_home_request,
+    is_question,
+)
 
 
 async def async_setup_entry(
@@ -43,7 +60,29 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the Inglenook conversation entity from a config entry."""
-    async_add_entities([InglenookConversationEntity(entry)])
+    store: Store[dict] = Store(hass, 1, count_store_key(entry.entry_id))
+    kept = await store.async_load() or {}
+    budget = DailyBudget(
+        limit=int(entry.options.get(CONF_DAILY_LIMIT, DEFAULT_DAILY_LIMIT)),
+        day=date.fromisoformat(kept["day"]) if kept.get("day") else None,
+        used=kept.get("used", 0),
+    )
+    brain = await _async_brain(hass, entry.data[CONF_API_KEY])
+    async_add_entities([InglenookConversationEntity(entry, brain, budget, store)])
+
+
+async def _async_brain(hass: HomeAssistant, api_key: str) -> Brain:
+    """Build the client off the event loop, since it reads certificates."""
+
+    def create() -> Brain:
+        import anthropic
+
+        return anthropic_brain(
+            anthropic.AsyncAnthropic(api_key=api_key, http_client=http_client)
+        )
+
+    http_client = get_async_client(hass)
+    return await hass.async_add_executor_job(create)
 
 
 class InglenookConversationEntity(ConversationEntity):
@@ -52,8 +91,13 @@ class InglenookConversationEntity(ConversationEntity):
     _attr_name = "Inglenook"
     _attr_supported_features = ConversationEntityFeature.CONTROL
 
-    def __init__(self, entry: ConfigEntry) -> None:
+    def __init__(
+        self, entry: ConfigEntry, brain: Brain, budget: DailyBudget, store: Store[dict]
+    ) -> None:
         self._entry = entry
+        self._brain = brain
+        self._budget = budget
+        self._store = store
         self._attr_unique_id = entry.entry_id
 
     @property
@@ -87,6 +131,13 @@ class InglenookConversationEntity(ConversationEntity):
         )
         return {state.domain for state in match.states} if match.is_match else set()
 
+    def _is_place(self, name: str) -> bool:
+        """Is this somewhere Home Assistant can say a person is?"""
+        places = {"home", "away", "not_home", "out", "in", "here"}
+        for state in self.hass.states.async_all("zone"):
+            places.add(state.name.casefold())
+        return name.strip().casefold() in places
+
     async def _async_handle_message(
         self,
         user_input: ConversationInput,
@@ -97,11 +148,17 @@ class InglenookConversationEntity(ConversationEntity):
             place=Place.ROOM,
             config=config,
             resolve_domains=self._resolve_domains,
+            is_place=self._is_place,
         )
 
-        response = await conversation.async_handle_intents(
-            self.hass, user_input, chat_log, intent_filter=guard
-        )
+        try:
+            response = await conversation.async_handle_intents(
+                self.hass, user_input, chat_log, intent_filter=guard
+            )
+        except intent.UnknownIntent:
+            # Allowed, but nothing here handles it: the weather, say, in a home
+            # with no forecast. Nothing has been done, so carry on.
+            response = None
         if response is not None:
             return ConversationResult(
                 response=response, conversation_id=user_input.conversation_id
@@ -111,12 +168,44 @@ class InglenookConversationEntity(ConversationEntity):
         if decision == "refuse":
             return self._speak(user_input, ROOM_REFUSAL)
 
-        # decision == "escalate": a general question.
-        # TODO(next commit): route to MODEL_SMALL, then MODEL_LARGE when needed,
-        # tools limited to Home Assistant's Assist set, with the monthly and
-        # daily spend caps and an offline fallback. Until then, call nothing.
-        _LOGGER.debug("Escalation path not implemented yet; declining to guess")
-        return self._speak(user_input, "I can't answer that one yet.")
+        if await self._is_about_the_home(user_input):
+            return self._speak(user_input, ROOM_REFUSAL)
+
+        reply = await answer(
+            user_input.text,
+            self._brain,
+            self._budget,
+            dt_util.now().date(),
+            self._save_count,
+        )
+        return self._speak(user_input, reply)
+
+    async def _is_about_the_home(self, user_input: ConversationInput) -> bool:
+        """The last check before a model: a home request that wasn't recognised
+        the first time, such as one naming a hidden lock."""
+        if asks_for_forbidden(user_input.text):
+            return True
+        agent = get_agent_manager(self.hass).default_agent
+        # The added space matters. Home Assistant caches by exact text, and after
+        # the miss in step 1 it would answer "nothing" from that cache without
+        # looking at hidden devices (seen in 2026.12.2).
+        again = replace(user_input, text=f"{user_input.text} ")
+        results = await agent.async_recognize_intents(again)
+        return any(
+            is_home_request(
+                result,
+                question=is_question(user_input.text),
+                is_place=self._is_place,
+            )
+            for result in results
+        )
+
+    async def _save_count(self) -> None:
+        """Keep the day's count, so a restart doesn't reset it. Only a date and a
+        number are kept, never a question."""
+        await self._store.async_save(
+            {"day": self._budget.day.isoformat(), "used": self._budget.used}
+        )
 
     def _speak(self, user_input: ConversationInput, text: str) -> ConversationResult:
         response = intent.IntentResponse(language=user_input.language)

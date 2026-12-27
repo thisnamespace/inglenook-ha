@@ -31,3 +31,21 @@ things in a voice pipeline run first, checked against 2026.12.2:
 If a light and a lock answer to the same name, or one has the other's name as an
 alias, a room is refused both. Home Assistant picks between them by area after
 the guard has run, so the guard can't tell which it will be. Rename one of them.
+
+## General questions
+
+A question goes to a model only when it isn't about the home. Three checks come
+first, and any of them stops it:
+
+1. Home Assistant recognised a request that a room may not make.
+2. The words ask for something a room never gets ("disarm the alarm").
+3. Home Assistant's looser reading finds a command, or a real device or place,
+   including ones hidden from Assist.
+
+What is sent to Anthropic is the fixed prompt in `brain.py` and the words of that
+one question. No room, device, name, location or earlier question goes with it,
+and the model has no tools. Someone who says a name in a question sends that name.
+
+The daily limit is set in the options and starts at 50. A question counts before
+it is sent, even if it then fails. Nought switches this off. Only the date and the
+count are stored. Set a monthly spending limit at the provider as well.
