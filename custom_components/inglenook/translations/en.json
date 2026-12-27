@@ -4,9 +4,11 @@
       "user": {
         "title": "Set up Inglenook",
         "data": {
+          "name": "What to call your assistant",
           "api_key": "Anthropic API key"
         },
         "data_description": {
+          "name": "Your home's own name for it. You can change this at any time.",
           "api_key": "From console.anthropic.com. It's kept by Home Assistant on this machine. Use a key made just for Inglenook, with a monthly spending limit."
         }
       },
@@ -16,6 +18,9 @@
           "api_key": "New Anthropic API key"
         }
       }
+    },
+    "error": {
+      "bad_name": "Use letters only, and not the name of someone at home or of another company's assistant."
     },
     "abort": {
       "reconfigure_successful": "The key has been changed.",
@@ -28,6 +33,7 @@
         "title": "What a room may use",
         "description": "Anyone in the room can use what you tick. Choose which lights, speakers and radiators in Settings > Voice assistants > Expose. Locks, doors, alarms and cameras are never available from a room.",
         "data": {
+          "name": "What to call your assistant",
           "controls": "A room may use",
           "scenes": "Scenes a room may run",
           "climate_min": "Lowest heating (°C)",
@@ -35,23 +41,29 @@
           "model": "Model for questions and web search",
           "daily_limit": "General questions a day",
           "private_words": "Words to keep private",
-          "blocked_sites": "Websites never to use"
+          "blocked_sites": "Websites never to use",
+          "calendars": "Calendars to read out",
+          "lists": "Lists to read out with good morning"
         },
         "data_description": {
-          "controls": "With follow-up questions ticked, you can say \"next step\" or \"what about tomorrow?\" to the same speaker. Each one sends up to 6 earlier questions and answers from that speaker to Anthropic again, with private words hidden. They're forgotten after 5 quiet minutes, or when you say \"never mind\".",
+          "controls": "With follow-up questions ticked, you can say \"next step\" or \"what about tomorrow?\" to the same speaker. Each one sends up to 6 earlier questions and answers from that speaker to Anthropic again, with private words hidden. They're forgotten after 5 quiet minutes, or when you say \"never mind\". With listening ticked, anything heard in those few seconds is treated as a request, so a TV in the background could set it off.",
           "scenes": "Only scenes that change nothing but lights, speakers and TVs.",
           "climate_min": "A room can only set the heating between these two. Leave both blank to keep heating off voice.",
           "daily_limit": "Each one sends the words of the question to Anthropic, with private words hidden. 0 turns this off. With web search ticked, each question can also use up to 2 searches, which Anthropic charges for.",
           "private_words": "Your surname or street, for example. They're always swapped for an alias before a question is sent, and so are the names of people in Home Assistant. Leave towns out, or \"weather in\" your town can't be looked up.",
           "blocked_sites": "For example, example.com",
-          "model": "Haiku suits most household questions. Prices are Anthropic's for the model itself. Web searches cost the same with any of them."
+          "model": "Haiku suits most household questions. Prices are Anthropic's for the model itself. Web searches cost the same with any of them.",
+          "name": "Any name you like, unless someone at home has it. Choose the voice in Settings > Voice assistants, under text-to-speech. It has to be one that runs at home, such as Piper, and so does speech-to-text.",
+          "calendars": "For the day ahead. Anyone in the room will hear these. They're read out at home and never sent to an AI. Trips are left out, because they say when the house is empty.",
+          "lists": "Also read out at home and never sent."
         }
       }
     },
     "error": {
       "bad_band": "Enter both temperatures, with the lowest below the highest, or leave both blank.",
       "bad_scene": "A room can't run these, because they change something else or don't say what they change: {scenes}",
-      "bad_site": "Enter each website like example.com."
+      "bad_site": "Enter each website like example.com.",
+      "bad_name": "Use letters only, and not the name of someone at home or of another company's assistant."
     }
   },
   "selector": {
@@ -68,7 +80,9 @@
         "room_temperature": "Say how warm a room is",
         "questions": "General questions (sends the question to Anthropic)",
         "web_search": "Web search, for general questions",
-        "follow_ups": "Follow-up questions (sends the last few questions again)"
+        "follow_ups": "Follow-up questions (sends the last few questions again)",
+        "day": "The day ahead: \"good morning\" and \"what's on today\" (stays at home)",
+        "listen": "Listen for a reply after asking something, with no wake word"
       }
     },
     "model": {

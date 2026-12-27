@@ -92,6 +92,48 @@ outside service. Each question may use 2 searches, and the only location sent is
 the country set in Home Assistant. Websites can be blocked in the options. The
 model has no other tool, so the most a bad page can do is spoil an answer.
 
+## Local voices only
+
+Home Assistant turns speech into text before this agent, and text into speech after
+it. `voice.py` checks both. If any voice assistant that uses Inglenook has an engine
+whose integration doesn't say it is local, every request gets one fixed reply, lights
+included. Piper and Whisper through Wyoming are fine. Google Translate, which Home
+Assistant may set up by itself, isn't.
+
+It goes by the `iot_class` each integration declares, so one that is mislabelled is
+judged wrongly.
+
+## Its name, greetings and the day ahead
+
+Each home names its own assistant, at setup or later in the options. It is Nook until
+then, and no other name is in the code. `persona.py` takes it off the front or end of
+a request and leaves it alone inside one ("who was Queen Mary"). Greetings, thanks
+and goodbyes are answered there, with nothing sent. The name isn't a wake word: a
+speaker needs its own model for that. The voice is picked in Settings > Voice
+assistants, under text-to-speech.
+
+With its box ticked, "good morning" and "what's on today" read out the weather and
+the calendars and lists that were picked. `household.py` reads them live and `day.py`
+puts them into words.
+
+- **None of it can reach a model.** The code that sends imports neither file, and a
+  test checks that. The report never joins a follow-up talk.
+- **Trips are left out**, going by words such as "flight" and by events longer than a
+  day. Words can be missed, so don't pick a calendar kept for travel.
+- Only an event's title and times are used, never its place, notes or guests.
+- A calendar that can't be read is said to have failed, so it isn't taken for a free
+  day.
+
+"Listen for a reply" has its own box. For a few seconds after a question, anything
+the speaker hears counts as a request, including a TV.
+
+## What stays at home
+
+Commands, refusals, conversions, greetings and the day ahead. So does talk of one of
+the home's own things in words Home Assistant has no sentence for, such as "the pond
+pump, is it on". That goes by names of two words or more, after "the", "my" or "our",
+because "the oven" is in too many recipes.
+
 ## Follow-up questions
 
 Off until its box is ticked. Then "next step" or "what about tomorrow?" works,

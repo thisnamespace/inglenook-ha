@@ -7,6 +7,9 @@
   "dependencies": [
     "conversation"
   ],
+  "after_dependencies": [
+    "assist_pipeline"
+  ],
   "codeowners": [],
   "iot_class": "cloud_polling",
   "integration_type": "service",

@@ -1,6 +1,11 @@
 """The Inglenook conversation entity.
 
-Order of work for each request:
+Nothing is done at all if the voice assistant hears or speaks through a cloud
+service (voice.py).
+
+Order of work for each request, once its name has been taken off the front:
+  0. A greeting, or a question about the day ahead: answered by plain code, from
+     what the owner picked. A model never sees any of it.
   1. Home Assistant's local matching, but only for what a room is allowed (the
      place rule, as an intent filter). Lights, timers and heating stop here with
      no AI, and work with the internet down.
@@ -31,7 +36,7 @@ from homeassistant.components.conversation.agent_manager import get_agent_manage
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.helpers import intent
+from homeassistant.helpers import area_registry as ar, intent
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.httpx_client import get_async_client
@@ -42,11 +47,14 @@ from .brain import Brain, DailyBudget, Reply, Search, answer, anthropic_brain
 from .const import (
     CONF_API_KEY,
     CONF_BLOCKED_SITES,
+    CONF_CALENDARS,
     CONF_CLIMATE_MAX,
     CONF_CLIMATE_MIN,
     CONF_CONTROLS,
     CONF_DAILY_LIMIT,
+    CONF_LISTS,
     CONF_MODEL,
+    CONF_NAME,
     CONF_PRIVATE_WORDS,
     CONF_SCENES,
     DEFAULT_DAILY_LIMIT,
@@ -54,20 +62,35 @@ from .const import (
     MODELS,
     count_store_key,
 )
-from .controls import DEFAULT_CONTROLS, FOLLOW_UPS, QUESTIONS, WEB_SEARCH
+from .controls import DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WEB_SEARCH
 from .convert import convert
+from .day import anything_else, day_report
 from .follow_ups import KEEP_SECONDS, FollowUps, Turn
+from .household import async_read
+from .persona import DEFAULT_NAME, asks_for_the_day, courtesy, without_name
 from .place_rule import Config, Place, ROOM_REFUSAL, valid_band
 from .routing import (
     RoomGuard,
     asks_for_forbidden,
     decide_after_local,
     is_home_request,
+    names_a_device,
     sounds_like_a_command,
     without_lead_in,
 )
 from .scenes import unsafe_scenes
 from .shield import Shield
+from .voice import NOT_AT_HOME, async_speech_is_at_home
+
+
+DAY_OFF = "I can't see the calendar from here. It can be switched on in Inglenook's settings"
+
+# People and places are the shield's job. The rest aren't things in the home.
+_NOT_THINGS = frozenset({"person", "zone", "weather", "sun", "conversation"})
+
+
+def _origin(user_input: ConversationInput) -> str:
+    return user_input.satellite_id or user_input.device_id or ""
 
 
 async def async_setup_entry(
@@ -108,6 +131,7 @@ async def _async_brain(hass: HomeAssistant, entry: ConfigEntry) -> Brain:
             ),
             search,
             model if model in MODELS else DEFAULT_MODEL,
+            entry.options.get(CONF_NAME) or DEFAULT_NAME,
         )
 
     http_client = get_async_client(hass)
@@ -117,7 +141,6 @@ async def _async_brain(hass: HomeAssistant, entry: ConfigEntry) -> Brain:
 class InglenookConversationEntity(ConversationEntity):
     """A conversation agent that enforces the place rule in code."""
 
-    _attr_name = "Inglenook"
     _attr_supported_features = ConversationEntityFeature.CONTROL
 
     def __init__(
@@ -128,6 +151,10 @@ class InglenookConversationEntity(ConversationEntity):
         self._budget = budget
         self._store = store
         self._attr_unique_id = entry.entry_id
+        self._attr_name = entry.options.get(CONF_NAME) or DEFAULT_NAME
+        # The same whatever the home calls it, so voice assistants keep working
+        self.entity_id = "conversation.inglenook"
+        self._asked_the_day: dict[str, float] = {}
         self._talks = FollowUps()
         self._forget_later: dict[str, CALLBACK_TYPE] = {}
 
@@ -185,6 +212,12 @@ class InglenookConversationEntity(ConversationEntity):
         user_input: ConversationInput,
         chat_log: conversation.ChatLog,
     ) -> ConversationResult:
+        user_input = replace(user_input, text=without_name(user_input.text, self._attr_name))
+        if not await async_speech_is_at_home(self.hass, self.entity_id):
+            return self._speak(user_input, NOT_AT_HOME)
+        if at_home := await self._answer_at_home(user_input):
+            return at_home
+
         config = self._config()
         guard = RoomGuard(
             place=Place.ROOM,
@@ -219,6 +252,7 @@ class InglenookConversationEntity(ConversationEntity):
         if await self._is_about_the_home(user_input):
             return self._speak(user_input, ROOM_REFUSAL)
 
+        self._asked_the_day.pop(_origin(user_input), None)
         speaker = self._speaker(user_input)
         shield = self._shield(speaker)
         question = shield.hide(user_input.text)
@@ -232,14 +266,49 @@ class InglenookConversationEntity(ConversationEntity):
         )
         if speaker and reply.answered:
             self._remember(speaker, shield, question, reply)
-        return self._speak(user_input, shield.reveal(reply.spoken))
+        asks = bool(speaker) and reply.answered and reply.spoken.endswith("?")
+        return self._speak(
+            user_input, shield.reveal(reply.spoken), listen=asks and self._ticked(LISTEN)
+        )
+
+    def _ticked(self, box: str) -> bool:
+        return box in self._entry.options.get(CONF_CONTROLS, DEFAULT_CONTROLS)
+
+    async def _answer_at_home(self, user_input: ConversationInput) -> ConversationResult | None:
+        """Greetings and the day ahead. This returns before any model is reached,
+        and what it says never joins a talk."""
+        now, origin = self.hass.loop.time(), _origin(user_input)
+        asked = asks_for_the_day(
+            user_input.text,
+            just_asked=now - self._asked_the_day.get(origin, -KEEP_SECONDS) < KEEP_SECONDS,
+        )
+        if asked and self._ticked(DAY):
+            today = dt_util.now()
+            household = await async_read(
+                self.hass,
+                today,
+                self._entry.options.get(CONF_CALENDARS, ()),
+                self._entry.options.get(CONF_LISTS, ()),
+                tomorrow=asked.tomorrow,
+            )
+            if origin:
+                self._asked_the_day[origin] = now
+            report = day_report(household, today, tomorrow=asked.tomorrow, greeting=asked.greeting)
+            return self._speak(user_input, report, ask=anything_else(today.date()))
+        if asked and not asked.greeting:
+            return self._speak(user_input, DAY_OFF)
+        if said := courtesy(user_input.text, self._attr_name):
+            if said.goodbye:
+                self._forget(self._speaker(user_input))
+            return self._speak(user_input, said.text, ask=said.ask)
+        return None
 
     def _speaker(self, user_input: ConversationInput) -> str | None:
         """Which speaker this came from, if it may have follow-up questions. With
         no way to tell, every question stands alone."""
-        if FOLLOW_UPS not in self._entry.options.get(CONF_CONTROLS, DEFAULT_CONTROLS):
+        if not self._ticked(FOLLOW_UPS):
             return None
-        return user_input.satellite_id or user_input.device_id
+        return _origin(user_input) or None
 
     def _remember(self, speaker: str, shield: Shield, question: str, reply: Reply) -> None:
         """Keep this for a follow-up, and forget the talk once it goes quiet."""
@@ -277,6 +346,14 @@ class InglenookConversationEntity(ConversationEntity):
         the first time, such as one naming a hidden lock."""
         if asks_for_forbidden(user_input.text):
             return True
+        areas = {area.name.casefold() for area in ar.async_get(self.hass).async_list_areas()}
+        things = {
+            state.name
+            for state in self.hass.states.async_all()
+            if state.domain not in _NOT_THINGS and state.name.casefold() not in areas
+        }
+        if names_a_device(user_input.text, things):
+            return True
         agent = get_agent_manager(self.hass).default_agent
         # The added space matters. Home Assistant caches by exact text, and after
         # the miss in step 1 it would answer "nothing" from that cache without
@@ -299,9 +376,17 @@ class InglenookConversationEntity(ConversationEntity):
             {"day": self._budget.day.isoformat(), "used": self._budget.used}
         )
 
-    def _speak(self, user_input: ConversationInput, text: str) -> ConversationResult:
+    def _speak(
+        self, user_input: ConversationInput, text: str, *, ask: str = "", listen: bool = False
+    ) -> ConversationResult:
+        """Say this. `ask` is added, and answered without a wake word, only if the
+        owner has ticked the box for listening on."""
+        if ask and self._ticked(LISTEN):
+            text, listen = f"{text} {ask}", True
         response = intent.IntentResponse(language=user_input.language)
         response.async_set_speech(text)
         return ConversationResult(
-            response=response, conversation_id=user_input.conversation_id
+            response=response,
+            conversation_id=user_input.conversation_id,
+            continue_conversation=listen,
         )

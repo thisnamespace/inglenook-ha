@@ -1,0 +1,87 @@
+"""Reads the calendars, lists and weather for the day ahead, live, through Home
+Assistant. Nothing is stored, and nothing read here may reach a model."""
+from __future__ import annotations
+
+import logging
+from collections.abc import Sequence
+from datetime import datetime, timedelta
+from typing import Any
+
+from homeassistant.components import conversation
+from homeassistant.components.homeassistant.exposed_entities import async_should_expose
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+
+from .day import Household, Weather, parse_events
+
+_LOGGER = logging.getLogger(__name__)
+
+
+async def async_read(
+    hass: HomeAssistant, now: datetime, calendars: Sequence[str], lists: Sequence[str], *, tomorrow: bool
+) -> Household:
+    """Read what the owner picked, and only that."""
+    start = dt_util.start_of_local_day(now.date() + timedelta(days=tomorrow))
+    end = dt_util.start_of_local_day(start.date() + timedelta(days=1))
+    household = Household(
+        weather=await _weather(hass, start, tomorrow), has_calendars=bool(calendars)
+    )
+    for calendar in calendars:
+        found = await _ask(
+            hass, "calendar", "get_events", calendar,
+            start_date_time=start.isoformat(), end_date_time=end.isoformat(),
+        )
+        if found is None:
+            household.events = None
+            break
+        household.events += parse_events(found["events"], dt_util.as_local)
+    for entity_id in [] if tomorrow else lists:
+        state = hass.states.get(entity_id)
+        found = await _ask(hass, "todo", "get_items", entity_id, status=["needs_action"])
+        household.lists[state.name if state else "a list"] = found and [
+            item["summary"]
+            for item in found["items"]
+            if not item.get("due") or item["due"][:10] <= now.date().isoformat()
+        ]
+    return household
+
+
+async def _ask(
+    hass: HomeAssistant, domain: str, service: str, entity_id: str, **data: Any
+) -> dict[str, Any] | None:
+    """One read. None if it didn't work, with no detail in the log but its name."""
+    try:
+        reply = await hass.services.async_call(
+            domain, service, {"entity_id": entity_id, **data}, blocking=True, return_response=True
+        )
+        return reply[entity_id]
+    except Exception:  # noqa: BLE001  any integration can fail in its own way
+        _LOGGER.warning("Couldn't read %s for the day ahead", entity_id)
+        return None
+
+
+async def _weather(hass: HomeAssistant, start: datetime, tomorrow: bool) -> Weather | None:
+    """From the first weather entity shown to Assist."""
+    for state in hass.states.async_all("weather"):
+        if not async_should_expose(hass, conversation.DOMAIN, state.entity_id):
+            continue
+        if state.state in ("unavailable", "unknown"):
+            continue
+        found = await _ask(hass, "weather", "get_forecasts", state.entity_id, type="daily") or {}
+        day = next(
+            (
+                f
+                for f in found.get("forecast") or []
+                if dt_util.as_local(datetime.fromisoformat(f["datetime"])).date() == start.date()
+            ),
+            {},
+        )
+        return Weather(
+            now=state.state,
+            degrees=state.attributes.get("temperature"),
+            later=day.get("condition"),
+            high=day.get("temperature"),
+            low=day.get("templow"),
+            rain=day.get("precipitation_probability"),
+        )
+    return None
