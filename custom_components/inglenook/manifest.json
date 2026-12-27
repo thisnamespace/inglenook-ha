@@ -1,0 +1,10 @@
+{
+  "domain": "inglenook",
+  "name": "Inglenook",
+  "version": "0.0.0",
+  "documentation": "https://github.com/thisnamespace/inglenook-ha",
+  "dependencies": ["conversation"],
+  "codeowners": [],
+  "iot_class": "local_push",
+  "integration_type": "service"
+}
