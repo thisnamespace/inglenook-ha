@@ -1,7 +1,8 @@
 """General questions: one model the owner picks, on the family's own key.
 
-It gets one question, with private words hidden (shield.py), and nothing else: no
-device, no room and no earlier questions. The only tool it can have is web search,
+It gets one question, with private words hidden (shield.py), and nothing about the
+home: no device and no room. If the owner has ticked follow-up questions, the last
+few from the same speaker go with it (follow_ups.py). The only tool it can have is web search,
 which is off until the owner ticks it. So whatever it is asked, and whatever a web
 page tells it, all it can do is answer.
 
@@ -11,13 +12,14 @@ testable with no network, no key and no Home Assistant.
 from __future__ import annotations
 
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
 from urllib.parse import urlsplit
 
 from .const import DEFAULT_MODEL, MAX_TOKENS, SEARCH_TIMEOUT_SECONDS, TIMEOUT_SECONDS
+from .follow_ups import Turn
 
 OFF = "Looking things up is switched off"
 CAPPED = "That's all the questions I can look up today. Lights and timers still work"
@@ -35,6 +37,11 @@ _PROMPT = (
     "this home or the people in it. Never say you have done something. Person A, "
     "Place A and the like stand for private names. Use them as they are, and don't "
     "guess who or where they are."
+)
+_FOLLOWS_ON = (
+    " The earlier messages were said in this room in the last few minutes, perhaps by "
+    "someone else. Use them only if the new question follows on from them. Asked for "
+    "the next step of a recipe, give just that step."
 )
 _NO_SEARCH = (
     " You can't look anything up. If a question needs news, prices, scores or "
@@ -56,7 +63,25 @@ class Search:
     country: str | None = None
     blocked: tuple[str, ...] = ()
 
-Brain = Callable[[str], Awaitable[str | None]]
+
+@dataclass(frozen=True)
+class Reply:
+    """What to say. `answered` is False when it's only why there is no answer."""
+
+    text: str
+    sites: tuple[str, ...] = ()
+    answered: bool = True
+
+    @property
+    def spoken(self) -> str:
+        """The answer with its sources. They're left out of what is sent back for
+        a follow-up, or the model would name them again without looking."""
+        if not self.sites:
+            return self.text
+        return f"{self.text} That's from {' and '.join(self.sites)}."
+
+
+Brain = Callable[[str, Sequence[Turn]], Awaitable[Reply | None]]
 
 
 class BrainOffline(Exception):
@@ -91,22 +116,25 @@ async def answer(
     budget: DailyBudget,
     today: date,
     save: Callable[[], Awaitable[None]],
-) -> str:
+    earlier: Sequence[Turn] = (),
+) -> Reply:
     """What to say to a general question. The question is counted, and the count
     saved, before the call, so failures and restarts can't be used to get past
     the limit."""
     if budget.limit <= 0:
-        return OFF
+        return Reply(OFF, answered=False)
     if not budget.take(today):
-        return CAPPED
+        return Reply(CAPPED, answered=False)
     await save()
     try:
-        reply = await brain(question)
+        reply = await brain(question, earlier)
     except BrainOffline:
-        return OFFLINE
+        return Reply(OFFLINE, answered=False)
     except BrainRejected:
-        return NOT_WORKING
-    return (reply or "").strip() or NO_ANSWER
+        return Reply(NOT_WORKING, answered=False)
+    if reply is None or not reply.text.strip():
+        return Reply(NO_ANSWER, answered=False)
+    return reply
 
 
 def whole_sentences(text: str) -> str:
@@ -116,15 +144,28 @@ def whole_sentences(text: str) -> str:
 
 
 def request_for(
-    question: str, search: Search | None, model: str = DEFAULT_MODEL
+    question: str,
+    search: Search | None,
+    model: str = DEFAULT_MODEL,
+    earlier: Sequence[Turn] = (),
 ) -> dict[str, Any]:
     """Everything that is sent for one question."""
+    messages = [
+        message
+        for turn in earlier
+        for message in (
+            {"role": "user", "content": turn.question},
+            {"role": "assistant", "content": turn.answer},
+        )
+    ]
     request: dict[str, Any] = {
         "model": model,
         "max_tokens": MAX_TOKENS,
-        "system": _PROMPT + (_NO_SEARCH if search is None else _SEARCH),
+        "system": _PROMPT
+        + (_NO_SEARCH if search is None else _SEARCH)
+        + (_FOLLOWS_ON if earlier else ""),
         "output_config": {"effort": "low"},
-        "messages": [{"role": "user", "content": question}],
+        "messages": [*messages, {"role": "user", "content": question}],
     }
     if search is not None:
         tool: dict[str, Any] = {
@@ -140,8 +181,8 @@ def request_for(
     return request
 
 
-def spoken_reply(message: Any) -> str | None:
-    """What to read out, or None if there is no answer. Anything said before a
+def read_reply(message: Any) -> Reply | None:
+    """The answer in a message, or None if there isn't one. Anything said before a
     search is dropped ("I'll look that up"), and the sources are named."""
     if message.stop_reason in ("refusal", "pause_turn"):
         return None
@@ -154,8 +195,7 @@ def spoken_reply(message: Any) -> str | None:
     text = _plain("".join(block.text for block in texts))
     if message.stop_reason == "max_tokens":
         text = whole_sentences(text)
-    sites = _sites(texts)
-    return f"{text} That's from {' and '.join(sites)}." if text and sites else text
+    return Reply(text, tuple(_sites(texts)))
 
 
 def _plain(text: str) -> str:
@@ -183,11 +223,13 @@ def anthropic_brain(
         max_retries=0, timeout=TIMEOUT_SECONDS if search is None else SEARCH_TIMEOUT_SECONDS
     )
 
-    async def ask(question: str) -> str | None:
+    async def ask(question: str, earlier: Sequence[Turn]) -> Reply | None:
         import anthropic  # here, so the fast tests don't need it installed
 
         try:
-            message = await client.messages.create(**request_for(question, search, model))
+            message = await client.messages.create(
+                **request_for(question, search, model, earlier)
+            )
         except anthropic.APIConnectionError as err:  # timeouts included
             raise BrainOffline from err
         except anthropic.APIStatusError as err:
@@ -197,6 +239,6 @@ def anthropic_brain(
         except anthropic.APIError as err:
             raise BrainRejected from err
 
-        return spoken_reply(message)
+        return read_reply(message)
 
     return ask
