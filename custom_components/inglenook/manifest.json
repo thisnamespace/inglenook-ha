@@ -12,5 +12,6 @@
   "integration_type": "service",
   "requirements": [
     "anthropic>=2.3.0"
-  ]
+  ],
+  "single_config_entry": true
 }

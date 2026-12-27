@@ -1,6 +1,6 @@
 """Config and options flow for Inglenook.
 
-The API key is entered once at setup. What a room may use, the heating band and the
+The API key is entered at setup and can be changed later. What a room may use, the heating band and the
 daily limit on general questions are set later in options. Nothing here is committed to
 the repo: Home Assistant stores the entry on the machine.
 """
@@ -22,6 +22,7 @@ from homeassistant.helpers.selector import (
     SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
+    TextSelectorType,
 )
 
 from .const import (
@@ -55,6 +56,20 @@ def _site(typed: str) -> str:
     return host.removeprefix("www.")
 
 
+_KEY_FORM = vol.Schema(
+    {
+        vol.Required(CONF_API_KEY): TextSelector(
+            TextSelectorConfig(type=TextSelectorType.PASSWORD)
+        )
+    }
+)
+
+
+def _typed(user_input: dict[str, Any]) -> dict[str, str]:
+    """The key, without stray spaces from pasting it."""
+    return {CONF_API_KEY: user_input[CONF_API_KEY].strip()}
+
+
 class InglenookConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Set up Inglenook with the family's own API key."""
 
@@ -64,13 +79,18 @@ class InglenookConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(
-                title="Inglenook", data={CONF_API_KEY: user_input[CONF_API_KEY]}
+            return self.async_create_entry(title="Inglenook", data=_typed(user_input))
+        return self.async_show_form(step_id="user", data_schema=_KEY_FORM)
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Change the key and keep everything else."""
+        if user_input is not None:
+            return self.async_update_reload_and_abort(
+                self._get_reconfigure_entry(), data=_typed(user_input)
             )
-        return self.async_show_form(
-            step_id="user",
-            data_schema=vol.Schema({vol.Required(CONF_API_KEY): str}),
-        )
+        return self.async_show_form(step_id="reconfigure", data_schema=_KEY_FORM)
 
     @staticmethod
     @callback
