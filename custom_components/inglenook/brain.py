@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 
 from .const import DEFAULT_MODEL, MAX_TOKENS, SEARCH_TIMEOUT_SECONDS, TIMEOUT_SECONDS
 from .follow_ups import Turn
+from .persona import DEFAULT_NAME
 
 OFF = "Looking things up is switched off"
 CAPPED = "That's all the questions I can look up today. Lights and timers still work"
@@ -28,7 +29,9 @@ NOT_WORKING = "I can't look that up. Something needs fixing in Inglenook's setti
 NO_ANSWER = "I can't help with that one"
 
 _PROMPT = (
-    "You answer general questions asked aloud at home. Your reply is read out by "
+    "You are {name}, a home's assistant, answering general questions asked aloud. "
+    "Speak like a good personal assistant: warm, calm and to the point, with no "
+    "flattery. If anyone asks, say plainly that you are an AI. Your reply is read out by "
     "a speaker, so use one to three short plain sentences, with no lists, symbols, "
     "links or formatting. For a conversion, give just the result. For a recipe, say "
     "the ingredients with metric amounts and then the steps, briefly and in your own "
@@ -148,6 +151,7 @@ def request_for(
     search: Search | None,
     model: str = DEFAULT_MODEL,
     earlier: Sequence[Turn] = (),
+    name: str = DEFAULT_NAME,
 ) -> dict[str, Any]:
     """Everything that is sent for one question."""
     messages = [
@@ -161,7 +165,7 @@ def request_for(
     request: dict[str, Any] = {
         "model": model,
         "max_tokens": MAX_TOKENS,
-        "system": _PROMPT
+        "system": _PROMPT.format(name=name)
         + (_NO_SEARCH if search is None else _SEARCH)
         + (_FOLLOWS_ON if earlier else ""),
         "output_config": {"effort": "low"},
@@ -216,7 +220,10 @@ def _sites(texts: list[Any]) -> list[str]:
 
 
 def anthropic_brain(
-    client: Any, search: Search | None = None, model: str = DEFAULT_MODEL
+    client: Any,
+    search: Search | None = None,
+    model: str = DEFAULT_MODEL,
+    name: str = DEFAULT_NAME,
 ) -> Brain:
     """The real call. No retries, so one question is one call at most."""
     client = client.with_options(
@@ -228,7 +235,7 @@ def anthropic_brain(
 
         try:
             message = await client.messages.create(
-                **request_for(question, search, model, earlier)
+                **request_for(question, search, model, earlier, name)
             )
         except anthropic.APIConnectionError as err:  # timeouts included
             raise BrainOffline from err
