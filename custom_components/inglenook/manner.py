@@ -18,7 +18,7 @@ from collections.abc import Collection
 
 from . import brain, permission, persona
 from .place_rule import ROOM_REFUSAL
-from .voice_words import DAY_OFF, KEEP_ASKING, NOT_AT_HOME
+from .voice_words import DAY_OFF, KEEP_ASKING, NO_TV, NOT_AT_HOME
 
 YOUNGER, OLDER, SOME_CHILD = "younger", "older", "child"  # the last is a child of any age
 ADULT = "adult"
@@ -31,6 +31,7 @@ _CHILD: dict[str, str] = {
     ROOM_REFUSAL: ASK_A_GROWN_UP,
     DAY_OFF: "I can't see the calendar. A grown-up can switch it on for you.",
     NOT_AT_HOME: "I'm not working properly just now. Please tell a grown-up.",
+    NO_TV: "I can't find the TV. A grown-up can help with that.",
     KEEP_ASKING: "Okay, I'll keep asking.",
     brain.OFF: "I can't look things up here. Try asking a grown-up.",
     brain.CAPPED: "I've answered lots of questions today, so I'm having a rest. Ask me again tomorrow!",

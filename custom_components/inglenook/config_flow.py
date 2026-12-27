@@ -36,6 +36,7 @@ from .const import (
     CONF_ASKING,
     CONF_BLOCKED_SITES,
     CONF_CALENDARS,
+    CONF_CHILD_APPS,
     CONF_CHILD_MUSIC,
     CONF_CHILDREN,
     CONF_CLIMATE_MAX,
@@ -61,13 +62,15 @@ from .const import (
 )
 from . import safety
 from .alerts import phones
-from .controls import CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WEB_SEARCH
+from .controls import CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
+from .finding import every_app
 from .permission import LEARN, MODES, TOPICS
 from .persona import DEFAULT_NAME, valid_name
 from .place_rule import valid_band
 from .scenes import unsafe_scenes
+from .watch import allowed_from_a_room
 
-BOXES = [*CONTROLS, DAY, QUESTIONS, WEB_SEARCH, FOLLOW_UPS, LISTEN]
+BOXES = [*CONTROLS, WATCH, DAY, QUESTIONS, WEB_SEARCH, FOLLOW_UPS, LISTEN]
 
 _SITE = re.compile(r"(?:[a-z0-9-]+\.)+[a-z]{2,}")
 
@@ -99,7 +102,7 @@ def _typed(user_input: dict[str, Any]) -> dict[str, str]:
     return {CONF_API_KEY: user_input[CONF_API_KEY].strip()}
 
 
-def _children_form(kept: dict[str, Any]) -> section:
+def _children_form(hass: HomeAssistant, kept: dict[str, Any]) -> section:
     """The children's rooms. Everywhere else, it speaks so as to suit anyone."""
     return section(
         vol.Schema(
@@ -119,6 +122,22 @@ def _children_form(kept: dict[str, Any]) -> section:
                     )
                     for key in (CONF_YOUNGER_NAMES, CONF_OLDER_NAMES)
                 },
+                vol.Optional(
+                    CONF_CHILD_APPS, default=kept.get(CONF_CHILD_APPS, [])
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        # What the TVs list now, and what was picked before. Another can
+                        # be typed, since some list nothing while they're off
+                        options=[
+                            app
+                            for app in dict.fromkeys([*kept.get(CONF_CHILD_APPS, []), *every_app(hass)])
+                            if allowed_from_a_room(app)
+                        ],
+                        multiple=True,
+                        custom_value=True,
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
                 vol.Required(
                     CONF_CHILD_MUSIC, default=kept.get(CONF_CHILD_MUSIC, False)
                 ): BooleanSelector(),
@@ -307,7 +326,9 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(
                     CONF_BLOCKED_SITES, default=current.get(CONF_BLOCKED_SITES, [])
                 ): TextSelector(TextSelectorConfig(multiple=True)),
-                vol.Optional(CONF_CHILDREN): _children_form(current.get(CONF_CHILDREN, {})),
+                vol.Optional(CONF_CHILDREN): _children_form(
+                    self.hass, current.get(CONF_CHILDREN, {})
+                ),
                 vol.Optional(CONF_SAFETY): _safety_form(self.hass, current.get(CONF_SAFETY, {})),
             }
         )

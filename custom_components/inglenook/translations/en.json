@@ -73,13 +73,15 @@
               "music_by_name": "Let them play music by name",
               "voice_sensors": "Sensors that hear who is speaking",
               "younger_names": "Younger children's names, as the sensor gives them",
-              "older_names": "Older children's names, as the sensor gives them"
+              "older_names": "Older children's names, as the sensor gives them",
+              "apps": "Apps a child may open on a TV"
             },
             "data_description": {
               "younger_rooms": "Leave out shared rooms, such as the kitchen, unless you want it to speak to everyone there as a child.",
-              "music_by_name": "It plays the first match and can't tell if a song is explicit. Only switch this on if the music account blocks explicit songs.",
+              "music_by_name": "It plays music only, never a film, but it can't tell if a song is explicit. Only switch this on if the music account blocks explicit songs.",
               "voice_sensors": "From a voice recognition service on your own machine. It should give a name, or just \"child\" or \"adult\". A wrong guess can only make your assistant gentler. Tell guests if you use one.",
-              "younger_names": "Kept in Home Assistant and never sent."
+              "younger_names": "Kept in Home Assistant and never sent.",
+              "apps": "The list comes from your own TVs. An app opens as it is, so set up its own child profile first. Your assistant can't see what's playing inside it."
             }
           },
           "safety": {
@@ -126,6 +128,7 @@
         "questions": "General questions (sends the question to Anthropic)",
         "web_search": "Web search, for general questions",
         "follow_ups": "Follow-up questions (sends the last few questions again)",
+        "watch": "TVs: open an app, find and play a film",
         "day": "The day ahead: \"good morning\" and \"what's on today\" (stays at home)",
         "listen": "Listen for a reply after asking something, with no wake word"
       }
