@@ -12,11 +12,15 @@
   "options": {
     "step": {
       "init": {
-        "title": "Heating by voice",
-        "description": "A room can only set the heating between these two temperatures. Leave both blank to keep heating off voice.",
+        "title": "Inglenook",
+        "description": "A room can only set the heating between the two temperatures. Leave both blank to keep heating off voice.",
         "data": {
-          "climate_min": "Lowest (°C)",
-          "climate_max": "Highest (°C)"
+          "climate_min": "Lowest heating (°C)",
+          "climate_max": "Highest heating (°C)",
+          "daily_limit": "General questions a day"
+        },
+        "data_description": {
+          "daily_limit": "Each one sends the words of the question to Anthropic. 0 turns this off. Lights, timers and heating never use it."
         }
       }
     },
