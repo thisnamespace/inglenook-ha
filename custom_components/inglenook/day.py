@@ -40,6 +40,7 @@ _SKIES = {
     "windy-variant": "windy and cloudy",
 }
 _HELLO = ("Good morning.", "Morning! I hope you slept well.", "Good morning to you.")
+_HELLO_CHILD = ("Good morning!", "Good morning! Did you sleep well?", "Morning! Ready for a new day?")
 _ANYTHING = (
     "Is there anything you need?",
     "Can I do anything for you?",
@@ -86,26 +87,36 @@ def gives_away_an_empty_house(event: Event) -> bool:
 
 
 def day_report(
-    household: Household, now: datetime, *, tomorrow: bool = False, greeting: bool = False
+    household: Household,
+    now: datetime,
+    *,
+    tomorrow: bool = False,
+    greeting: bool = False,
+    child: bool = False,
 ) -> str:
     """What to say."""
     day = now.date() + timedelta(days=tomorrow)
     turn = day.toordinal()
-    parts = [_HELLO[turn % len(_HELLO)]] if greeting else []
+    hello = _HELLO_CHILD if child else _HELLO
+    parts = [hello[turn % len(hello)]] if greeting else []
     if greeting:
         parts.append(f"It's {day:%A} the {_ordinal(day.day)} of {day:%B}.")
-    parts += _weather(household.weather, tomorrow)
+    parts += _weather(household.weather, tomorrow, child)
     parts += _events(household, now, day, "tomorrow" if tomorrow else "today")
     if not tomorrow:
         parts += _lists(household.lists)
-    return " ".join(parts) or f"I have nothing for {'tomorrow' if tomorrow else 'today'}."
+    when = "tomorrow" if tomorrow else "today"
+    nothing = f"I can't see anything for {when}." if child else f"I have nothing for {when}."
+    return " ".join(parts) or nothing
 
 
-def anything_else(day: date) -> str:
+def anything_else(day: date, *, child: bool = False) -> str:
+    if child:
+        return "What shall we do first?"
     return _ANYTHING[day.toordinal() % len(_ANYTHING)]
 
 
-def _weather(weather: Weather | None, tomorrow: bool) -> list[str]:
+def _weather(weather: Weather | None, tomorrow: bool, child: bool) -> list[str]:
     if weather is None:
         return []
     said = []
@@ -123,7 +134,9 @@ def _weather(weather: Weather | None, tomorrow: bool) -> list[str]:
         with_ = f"{', with ' if later else ' has '}{' and '.join(range_)}" if range_ else ""
         said.append(f"{when}{looks}{with_}.")
     if (weather.rain or 0) >= 50:
-        said.append("Rain is likely, so take a coat.")
+        said.append(
+            "It might rain, so you'll need your coat." if child else "Rain is likely, so take a coat."
+        )
     return said
 
 

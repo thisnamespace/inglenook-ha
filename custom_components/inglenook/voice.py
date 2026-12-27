@@ -10,10 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import async_get_integration
 
-NOT_AT_HOME = (
-    "I only work with a voice and speech recognition that run at home. One of mine "
-    "doesn't. Change it in Home Assistant, under Voice assistants"
-)
+from .voice_words import NOT_AT_HOME  # noqa: F401  (said by the entity)
 
 
 async def async_speech_is_at_home(hass: HomeAssistant, agent_id: str) -> bool:

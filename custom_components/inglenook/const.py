@@ -25,6 +25,12 @@ LEARNED = (CONF_ALWAYS, CONF_NEVER)
 # Who to call and who to alert (safety.py)
 CONF_SAFETY = "safety"
 
+# The children's rooms, by area (manner.py)
+CONF_CHILDREN = "children"
+CONF_YOUNGER = "younger_rooms"
+CONF_OLDER = "older_rooms"
+CONF_CHILD_MUSIC = "music_by_name"
+
 # How many general questions a day may go to the model. Nought turns it off.
 CONF_DAILY_LIMIT = "daily_limit"
 DEFAULT_DAILY_LIMIT = 50

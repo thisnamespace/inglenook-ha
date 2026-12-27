@@ -35,7 +35,7 @@ class FakeBrain:
         self.reply = reply
         self.asked = []
 
-    async def __call__(self, question, earlier):
+    async def __call__(self, question, earlier, listener):
         self.asked.append(question)
         if isinstance(self.reply, Exception):
             raise self.reply
@@ -112,7 +112,7 @@ def test_it_is_counted_and_saved_before_the_call():
     async def save():
         order.append("saved")
 
-    async def brain(question, earlier):
+    async def brain(question, earlier, listener):
         order.append("called")
         return Reply("Yes.")
 
