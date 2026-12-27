@@ -92,6 +92,41 @@ outside service. Each question may use 2 searches, and the only location sent is
 the country set in Home Assistant. Websites can be blocked in the options. The
 model has no other tool, so the most a bad page can do is spoil an answer.
 
+## Its name, greetings and the day ahead
+
+The options hold a name, such as Mary. `persona.py` takes it off the front or end of
+a request and leaves it alone inside one ("who was Queen Mary"). Greetings, thanks
+and goodbyes are answered there, with nothing sent. The name isn't a wake word: a
+speaker needs its own model for that. The voice is picked in Settings > Voice
+assistants, under text-to-speech.
+
+With its box ticked, "good morning" and "what's on today" read out the weather and
+the calendars and lists that were picked. `household.py` reads them live and `day.py`
+puts them into words.
+
+- **None of it can reach a model.** The code that sends imports neither file, and a
+  test checks that. The report never joins a follow-up talk.
+- **Only a local voice reads it out.** Home Assistant gives the words to a
+  text-to-speech engine, which may be a cloud service. `voice.py` refuses unless
+  every voice assistant using Inglenook has an engine whose integration says it is
+  local. Speech-to-text isn't checked. A cloud one hears everything said to it, so
+  use a local one.
+- **Trips are left out**, going by words such as "flight" and by events longer than a
+  day. Words can be missed, so don't pick a calendar kept for travel.
+- Only an event's title and times are used, never its place, notes or guests.
+- A calendar that can't be read is said to have failed, so it isn't taken for a free
+  day.
+
+"Listen for a reply" has its own box. For a few seconds after a question, anything
+the speaker hears counts as a request, including a TV.
+
+## What stays at home
+
+Commands, refusals, conversions, greetings and the day ahead. So does talk of one of
+the home's own things in words Home Assistant has no sentence for, such as "the pond
+pump, is it on". That goes by names of two words or more, after "the", "my" or "our",
+because "the oven" is in too many recipes.
+
 ## Follow-up questions
 
 Off until its box is ticked. Then "next step" or "what about tomorrow?" works,

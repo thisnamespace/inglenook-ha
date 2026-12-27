@@ -69,11 +69,15 @@ ALWAYS_ON = frozenset(
     {"HassGetCurrentTime", "HassGetCurrentDate", "HassNevermind", "HassRespond"}
 )
 
-# Not Home Assistant controls, but ticked in the same place. The last two are part
-# of answering, so they do nothing unless questions are ticked too.
+# Not Home Assistant controls, but ticked in the same place. Searching and
+# follow-ups are part of answering, so they do nothing unless questions are ticked.
 QUESTIONS = "questions"
 WEB_SEARCH = "web_search"
 FOLLOW_UPS = "follow_ups"
+# "Good morning" and "what's on today", put together at home and never sent
+DAY = "day"
+# After it asks something, hear the answer without a wake word
+LISTEN = "listen"
 
 # What was already allowed before there were boxes. Anything added since starts
 # unticked, and so should anything added next.

@@ -65,8 +65,7 @@ async def _setup(hass, options=None):
         "switch": async_mock_service(hass, "switch", "turn_on"),
         "heat": async_mock_service(hass, "climate", "set_temperature"),
     }
-    agent = hass.states.async_entity_ids("conversation")
-    agent = next(a for a in agent if "inglenook" in a)
+    agent = er.async_get(hass).async_get_entity_id("conversation", DOMAIN, entry.entry_id)
 
     async def say(text, device_id=None):
         result = await conversation.async_converse(

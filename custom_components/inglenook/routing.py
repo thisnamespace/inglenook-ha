@@ -263,6 +263,25 @@ def asks_for_forbidden(text: str) -> bool:
     )
 
 
+_GENERAL = re.compile(r"^(?:how (?:do|to|long|often|much|many)|why do)\b")
+
+
+def names_a_device(text: str, names: Collection[str]) -> bool:
+    """Does this speak of one of the home's own things, in words Home Assistant has
+    no sentence for? "The pond pump, is it on" stays here. "What's the best washing
+    machine" isn't about ours, and nor is "how do I clean the washing machine".
+
+    Only names of two words or more count. "The oven" is in too many recipes."""
+    if _GENERAL.search(without_lead_in(text.casefold())):
+        return False
+    said = " ".join(re.sub(r"[^\w' ]+", " ", text.casefold().replace("\u2019", "'")).split())
+    return any(
+        re.search(rf"\b(?:the|my|our) {re.escape(name)}\b", said)
+        for name in map(str.casefold, names)
+        if " " in name and name in said
+    )
+
+
 def decide_after_local(local_handled: bool, guard: RoomGuard) -> str:
     """What to do once Home Assistant's local matching has run.
 
