@@ -9,6 +9,8 @@ CONF_CLIMATE_MIN = "climate_min"
 CONF_CLIMATE_MAX = "climate_max"
 CONF_CONTROLS = "controls"
 CONF_SCENES = "scenes"
+CONF_BLOCKED_SITES = "blocked_sites"
+CONF_PRIVATE_WORDS = "private_words"
 
 # How many general questions a day may go to the model. Nought turns it off.
 CONF_DAILY_LIMIT = "daily_limit"
@@ -19,6 +21,7 @@ MODEL_SMALL = "claude-haiku-5-5"
 MODEL_LARGE = "claude-sonnet-5-6"
 MAX_TOKENS = 1024  # its thinking counts towards this too
 TIMEOUT_SECONDS = 20.0
+SEARCH_TIMEOUT_SECONDS = 40.0
 
 
 def count_store_key(entry_id: str) -> str:

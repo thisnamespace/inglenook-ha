@@ -19,6 +19,7 @@ class Provider:
         self.status = 200
         self.offline = False
         self.reply = {"text": "About five metres.", "stop_reason": "end_turn"}
+        self.content = None  # the whole content, in place of the reply's text
 
     def __call__(self, request):
         self.requests.append(json.loads(request.content))
@@ -35,7 +36,8 @@ class Provider:
                 "type": "message",
                 "role": "assistant",
                 "model": "claude-haiku-5-5",
-                "content": [
+                "content": self.content
+                or [
                     {"type": "thinking", "thinking": "", "signature": "x"},
                     {"type": "text", "text": self.reply["text"]},
                 ],
