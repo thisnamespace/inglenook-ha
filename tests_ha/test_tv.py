@@ -4,6 +4,8 @@ Every TV, app and film here is invented, and each TV can do something different,
 ones can: one lists its apps, one has them to browse, one has a library that can only be
 browsed, one can be searched, and one can do nothing.
 """
+from dataclasses import replace
+
 import pytest
 from homeassistant.components import conversation
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
@@ -18,6 +20,7 @@ from homeassistant.components.media_player import (
 )
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.helpers.entity_component import DATA_INSTANCES
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_children import EVERYTHING
 from test_day import MARY, home  # noqa: F401  (a fixture)
 from test_entity import _speaker_in
@@ -243,7 +246,7 @@ async def test_a_search_plays_the_one_asked_for_and_not_the_first(tvs, no_provid
 async def test_it_says_what_it_cannot_see(tvs, no_provider):
     say, _ = await tvs((tv := _apps(), "Lounge"))
     assert await say("watch The Tin Robot") == (
-        "I can't find the tin robot here. It might be on Moonflix, Zed iPlay or Zed Sounds, but I can't see inside those."
+        "I can't find a film called the tin robot here. It might be on Moonflix, Zed iPlay or Zed Sounds, but I can't see inside those."
     )
     assert tv.did == []
 
@@ -267,7 +270,7 @@ async def test_an_endless_library_is_given_up_on(tvs, no_provider):
             ])
 
     say, _ = await tvs((tv := Endless("Lounge TV", LIBRARY), "Lounge"))
-    assert await say("watch the tin robot") == "I can't find the tin robot here."
+    assert await say("watch the tin robot") == "I can't find a film called the tin robot here."
     assert tv.browsed <= finding.MOST_LOOKS + 1
 
 
@@ -287,6 +290,146 @@ async def test_music_is_left_alone(tvs, no_provider):
     say, _ = await tvs((speaker, "Kitchen"))
     await say("play jazz", "Kitchen")
     assert speaker.did == [("play", "id-Jazz")]
+
+
+# --- a library that is a player of its own ----------------------------------
+
+class Beside(Invented):
+    """A library's own player, next to the TV. It's only there while its app is open."""
+
+    _attr_device_class = None
+
+    def __init__(self, name="Tinflix (Tinflix for TV - A1)", library=FILMS, awake=False):
+        super().__init__(name, LIBRARY, MediaPlayerState.IDLE, library=library)
+        self._attr_available = awake
+
+    def comes_and_goes(self, here):
+        self._attr_available = here
+        self.async_write_ha_state()
+
+
+class Opens(Invented):
+    """A TV whose app brings the library's player back, or doesn't."""
+
+    def __init__(self, name="Lounge TV", brings=None):
+        super().__init__(name, LISTS, sources=["Moonflix", "Tinflix"])
+        self.brings = brings
+
+    async def async_select_source(self, source):
+        await super().async_select_source(source)
+        if self.brings and source == "Tinflix":
+            self.brings.comes_and_goes(True)
+
+
+async def test_the_library_beside_the_tv_is_used(tvs, no_provider):
+    say, _ = await tvs((tv := Opens(), "Lounge"), (library := Beside(awake=True), "Lounge"))
+    assert await say("watch the tin robot") == "Playing The Tin Robot (2011) on the Lounge TV."
+    assert library.did == [("play", "id-The Tin Robot (2011)")] and tv.did == []
+    assert (await say("suggest a film")).startswith("How about ")
+
+
+@pytest.fixture
+def closed(hass, tvs, no_provider, monkeypatch):
+    """The library's app is closed, so its player isn't there."""
+    monkeypatch.setattr(finding, "APPEAR_SECONDS", 1)
+
+    async def start(opens=True, maker="tinflix"):
+        library = Beside()
+        tv = Opens(brings=library if opens else None)
+        say, _ = await tvs((tv, "Lounge"), (library, "Lounge"))
+        monkeypatch.setattr(
+            finding.Finder, "_player",
+            lambda self, state, real=finding.Finder._player: replace(
+                real(self, state), maker=maker if state.entity_id == library.entity_id else "invented"
+            ),
+        )
+        return say, tv, library
+
+    return start
+
+
+async def test_a_closed_app_is_opened_and_then_the_film_played(closed):
+    say, tv, library = await closed()
+    assert await say("watch the tin robot") == "Playing The Tin Robot (2011) on the Lounge TV."
+    assert tv.did == [("open", "Tinflix")]
+    assert library.did == [("play", "id-The Tin Robot (2011)")]
+
+
+async def test_the_library_is_remembered_while_its_app_is_closed(closed):
+    say, tv, library = await closed()
+    await say("watch the tin robot")
+    library.comes_and_goes(False)
+    tv.did.clear()
+    assert await say("watch something quite different") == (
+        "I can't find a film called something quite different here. It might be on Moonflix, but I can't see inside that."
+    )
+    assert tv.did == []  # it knows it isn't there, so nothing is opened
+    assert (await say("suggest a film")).startswith("How about ")
+    assert await say("up there") == "Playing Up There on the Lounge TV."
+    assert tv.did == [("open", "Tinflix")]
+
+
+async def test_it_is_remembered_for_as_long_as_the_app_is_closed(hass, closed, monkeypatch):
+    say, tv, library = await closed()
+    await say("watch the tin robot")
+    library.comes_and_goes(False)
+    now = hass.loop.time()
+    monkeypatch.setattr(hass.loop, "time", lambda: now + 5 * finding.KEEP_FILMS_SECONDS)
+    assert (await say("suggest a film")).startswith("How about ")
+
+
+async def test_it_asks_the_library_to_look_again(hass, closed, monkeypatch):
+    """Some don't notice their app has opened until a button is pressed."""
+    monkeypatch.setattr(finding, "APPEAR_SECONDS", 6)
+    say, tv, library = await closed(opens=False)
+    registry = er.async_get(hass)
+    entry = MockConfigEntry(domain="tinflix")
+    entry.add_to_hass(hass)
+    registry.async_update_entity(library.entity_id, config_entry_id=entry.entry_id)
+    for name in ("restart_server", "scan_clients"):
+        registry.async_get_or_create("button", "tinflix", f"tinflix-{name}", config_entry=entry)
+    pressed = []
+
+    async def press(call):
+        pressed.append(call.data["entity_id"])
+        library.comes_and_goes(True)
+
+    hass.services.async_register("button", "press", press)
+    assert await say("watch the tin robot") == "Playing The Tin Robot (2011) on the Lounge TV."
+    assert len(pressed) == 1 and "scan_clients" in str(pressed)
+
+
+async def test_an_app_that_never_lets_us_in_is_left_open_and_said_so(closed):
+    say, tv, library = await closed(opens=False)
+    assert await say("watch the tin robot") == (
+        "I've opened Tinflix on the Lounge TV, but I can't start a film in it from here. You'll need to pick it."
+    )
+    assert tv.did == [("open", "Tinflix")] and library.did == []
+
+
+async def test_no_app_is_opened_for_a_library_it_does_not_belong_to(closed):
+    say, tv, library = await closed(maker="something_else")
+    assert (await say("watch the tin robot")).startswith("I can't find")
+    assert tv.did == []
+
+
+async def test_a_child_does_not_open_it_this_way(closed):
+    say, tv, library = await closed()
+    assert await say("watch the tin robot", "Pips room") == manner.ASK_A_GROWN_UP
+    assert tv.did == library.did == []
+
+
+async def test_the_same_library_in_two_rooms(tvs, no_provider):
+    lounge, bedroom = Beside("Tinflix A", awake=True), Beside("Tinflix B", awake=True)
+    say, _ = await tvs(
+        (Opens(), "Lounge"), (lounge, "Lounge"), (Opens("Bedroom TV"), "Bedroom"), (bedroom, "Bedroom")
+    )
+    said = await say("watch the tin robot", "Kitchen")
+    assert said in ("Which one, the Lounge TV or the Bedroom TV?", "Which one, the Bedroom TV or the Lounge TV?")
+    assert await say("the bedroom tv", "Kitchen") == "Playing The Tin Robot (2011) on the Bedroom TV."
+    assert bedroom.did and not lounge.did
+    await say("watch robot summer on the lounge tv", "Kitchen")
+    assert lounge.did == [("play", "id-Robot Summer")]
 
 
 # --- children ---------------------------------------------------------------
