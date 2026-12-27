@@ -46,6 +46,10 @@ What is sent to Anthropic is the fixed prompt in `brain.py` and the words of tha
 one question, with private words swapped for aliases. No room, device or earlier
 question goes with it.
 
+The model is picked from a list in the options. `MODELS` in `const.py` holds it. To
+add one, check it accepts the request in `brain.py`, then name it in
+`translations/en.json`. The same model answers and searches, in one call.
+
 The daily limit is set in the options and starts at 50. A question counts before
 it is sent, even if it then fails. Nought switches this off. Only the date and the
 count are stored. Set a monthly spending limit at the provider as well.
@@ -87,3 +91,10 @@ Off until its box is ticked. Anthropic runs the search, so there is still only o
 outside service. Each question may use 2 searches, and the only location sent is
 the country set in Home Assistant. Websites can be blocked in the options. The
 model has no other tool, so the most a bad page can do is spoil an answer.
+
+## Conversions
+
+`convert.py` answers "6 ounces in grams" at home. Nothing is sent and it doesn't
+count towards the daily limit. Pints, gallons and fluid ounces are the UK's, so those
+are left to the model if Home Assistant's country is the United States. Cups are
+always left to it.

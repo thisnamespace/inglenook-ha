@@ -16,10 +16,13 @@ CONF_PRIVATE_WORDS = "private_words"
 CONF_DAILY_LIMIT = "daily_limit"
 DEFAULT_DAILY_LIMIT = 50
 
-# One small model answers general questions. The larger one is reserved, unused.
-MODEL_SMALL = "claude-haiku-5-5"
-MODEL_LARGE = "claude-sonnet-5-6"
-MAX_TOKENS = 1024  # its thinking counts towards this too
+# The models the owner can pick from. One model answers every general question and
+# does its own searching. Check a new one accepts what brain.py sends before adding
+# it, and add its name to translations/en.json.
+CONF_MODEL = "model"
+DEFAULT_MODEL = "claude-haiku-5-5"
+MODELS = (DEFAULT_MODEL, "claude-sonnet-5-6", "claude-opus-5-6")
+MAX_TOKENS = 2048  # its thinking counts towards this too
 TIMEOUT_SECONDS = 20.0
 SEARCH_TIMEOUT_SECONDS = 40.0
 
