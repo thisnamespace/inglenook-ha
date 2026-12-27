@@ -67,16 +67,19 @@ maker's app, can't be used.
 ## Private words
 
 `shield.py` turns "what should Sam cook" into "what should Person A cook" before it
-is sent, and puts the name back in the answer. It hides:
+is sent, and puts the name back in the answer. It always hides:
 
-- people and places Home Assistant knows, apart from everyday zone names such as Work
-- words typed into the options: a surname, a street, a town
+- people Home Assistant knows
+- words typed into the options, such as a surname or a street
 - any full UK postcode, phone number or email address
 
+A place is sent as it is: "weather in Brighton" has to say Brighton. A place that is
+a zone in Home Assistant is hidden only when the question ties it to someone, as in
+"what can Sam do in Brighton" or "we live in Brighton".
+
 It can't hide what nobody has told it. A name that is also a word, such as Will, is
-hidden only with a capital in mid-sentence or an apostrophe. A place someone asks
-about goes as it is unless it's on the list, and a place on the list can't be
-looked up.
+hidden only with a capital in mid-sentence or an apostrophe. Don't type a town into
+the options, because words there are hidden every time.
 
 ## Web search
 
