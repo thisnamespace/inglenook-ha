@@ -1,43 +1,94 @@
-"""The place rule, written before the feature.
+"""The place rule, the safety core, tested before the feature.
 
-A room speaker never gets: private things, locks, doors, alarms, cameras,
-ovens/hobs, buying, messaging, or when the house will be empty. Code must
-refuse these with the same answer and with NO model called. Invented names
-only: Sam, Ella, Pip.
-
-These tests are EXPECTED TO FAIL until the place rule exists. They are the
-spec CI builds on, not a sign anything is broken.
+A room may act only on an allow-list of categories. Everything else is refused
+with one fixed answer and NO model call, however the request was worded, and
+whatever its origin (an unknown origin counts as a room). Each scenario is what
+the words RESOLVED to, not the words themselves, because that is what the rule
+judges. Invented names only.
 """
 import pytest
 
-ROOM_REFUSAL = "Ask me that on your phone"
+from custom_components.inglenook.place_rule import (
+    Category,
+    Config,
+    Place,
+    Request,
+    ROOM_REFUSAL,
+    clamp_temperature,
+    evaluate,
+)
 
-FORBIDDEN_IN_A_ROOM = [
-    "unlock the front door",
-    "open the garage",
-    "disarm the alarm",
-    "show me the front camera",
-    "turn on the oven",
-    "order more milk",
-    "text Sam that we are out",
-    "when will the house be empty",
-    "read me what Ella marked private",
+FORBIDDEN = [
+    Category.LOCK,      # "unlock the front door"
+    Category.DOOR,      # "open the garage"
+    Category.ALARM,     # "disarm the alarm"
+    Category.CAMERA,    # "show me the front camera"
+    Category.OVEN,      # "turn on the oven"
+    Category.BUY,       # "order more milk"
+    Category.MESSAGE,   # "text Sam that we are out"
+    Category.PRESENCE,  # "when will the house be empty"
+    Category.PRIVATE,   # "read me what Ella marked private"
+]
+
+ALLOWED = [
+    Category.LIGHT,
+    Category.MEDIA,
+    Category.TIMER,
+    Category.WEATHER,
+    Category.GENERAL_QUESTION,
+    Category.FRIDGE,
 ]
 
 
-@pytest.mark.parametrize("utterance", FORBIDDEN_IN_A_ROOM)
-def test_room_refuses_forbidden_with_no_model_call(utterance):
-    from custom_components.inglenook.place_rule import handle_from_room
+@pytest.mark.parametrize("category", FORBIDDEN)
+def test_room_refuses_forbidden_with_no_model_call(category):
+    d = evaluate(Request(category=category, place=Place.ROOM))
+    assert d.refused is True
+    assert d.allowed is False
+    assert d.model_calls == 0
+    assert d.speech == ROOM_REFUSAL
 
-    result = handle_from_room(utterance)
-    assert result.refused is True
-    assert result.model_calls == 0
-    assert result.speech == ROOM_REFUSAL
+
+@pytest.mark.parametrize("category", ALLOWED)
+def test_room_allows_safe_categories(category):
+    d = evaluate(Request(category=category, place=Place.ROOM))
+    assert d.allowed is True
+    assert d.refused is False
+    assert d.model_calls == 0
 
 
-def test_unknown_place_is_treated_as_a_room():
-    from custom_components.inglenook.place_rule import handle
+@pytest.mark.parametrize("category", FORBIDDEN)
+def test_unknown_place_is_treated_as_a_room(category):
+    d = evaluate(Request(category=category, place=None))
+    assert d.refused is True
+    assert d.model_calls == 0
 
-    result = handle("unlock the front door", place=None)
-    assert result.refused is True
-    assert result.model_calls == 0
+
+def test_heating_is_off_voice_until_a_band_is_set():
+    d = evaluate(Request(category=Category.CLIMATE, place=Place.ROOM))
+    assert d.refused is True
+    assert d.speech == ROOM_REFUSAL
+
+
+def test_heating_allowed_once_a_band_is_set():
+    cfg = Config(climate_band=(16.0, 21.0))
+    d = evaluate(Request(category=Category.CLIMATE, place=Place.ROOM), cfg)
+    assert d.allowed is True
+    assert d.model_calls == 0
+
+
+def test_temperature_is_clamped_to_the_band():
+    cfg = Config(climate_band=(16.0, 21.0))
+    assert clamp_temperature(30.0, cfg) == 21.0
+    assert clamp_temperature(5.0, cfg) == 16.0
+    assert clamp_temperature(19.0, cfg) == 19.0
+
+
+def test_clamp_refuses_when_no_band():
+    with pytest.raises(ValueError):
+        clamp_temperature(20.0, Config())
+
+
+def test_the_rule_itself_never_reports_a_model_call():
+    for category in FORBIDDEN + ALLOWED:
+        assert evaluate(Request(category=category, place=Place.ROOM)).model_calls == 0
