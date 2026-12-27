@@ -8,7 +8,8 @@ These rules do not bend.
    product plans belong in this repo, only code, tests and neutral dev notes.
 2. **A room never gets:** private things, locks, doors, alarms, cameras, ovens
    or hobs, buying, sending messages, or when the house will be empty. The
-   answer is always "Ask me that on your phone".
+   answer is always "Ask me that on your phone". In a child's room it is always
+   "That's one to ask a grown-up".
 3. **Code enforces this, never a prompt.** Never give the model a tool or fact
    it must not use. If you can't tell where a request came from, treat it as a
    room.

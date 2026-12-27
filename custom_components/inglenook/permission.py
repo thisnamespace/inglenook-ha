@@ -66,6 +66,7 @@ _KINDS = (
     (PERSONAL, re.compile(
         r"\b(?:my|our|mine|ours|we|we're|we've|we'll|i'm|i've|i'd|i'll)\b"
         r"|(?<!\bcan )(?<!\bcould )(?<!\bdo )(?<!\bshould )(?<!\bshall )(?<!\bdid )(?<!\bmust )\bi\b"
+        r"|\b(?:nobody|no one|no-one|everyone|everybody|they|he|she|people|kids|someone)\b.*\b(?:me|us)\b"
     )),
     ("recipes", _any(r"recipes?|cook(?:ed|ing)?|bak(?:e|ed|ing)|roast\w*|boil\w*|fry|grill|ingredients?|marinade|dough|batter")),
     ("sport", _any(
@@ -85,10 +86,19 @@ _KINDS = (
     )),
     ("words", _any(r"spell|spelt|meaning of|mean|means|synonyms?|translate|rhymes?|in (?:french|spanish|german|italian|welsh|latin|polish|urdu|arabic)")),
     ("fun", _any(r"jokes?|riddles?|stor(?:y|ies)|fun fact|poem|quiz")),
-    ("facts", re.compile(r"^(?:who|what|when|where|why|how|which|is|are|was|were|do|does|did|can|could|tell me (?:about|why|how|what))\b")),
+    ("facts", re.compile(r"^(?:who|what|when|where|why|how|which|is|are|was|were|do|does|did|can|could|tell me (?:about|why|how|what))\b|\b(?:homework|maths|times tables)\b")),
 )
 # "We" is how families ask these, and nothing private comes with it
 _FAMILY_PLANS = re.compile(r"\bwhat (?:can|could|shall|should) we (?:do in|cook|have for|eat|watch)\b|\bcan we (?:freeze|cook|eat)\b")
+
+# "I want to watch a film" says nothing private. What follows is still looked at, so
+# "I need a divorce" does.
+_ASKING_NICELY = re.compile(
+    r"^(?:please )?(?:(?:(?:i|we) (?:want|need|fancy|would like|wanna)|(?:i|we)'d (?:like|love)|(?:i'm|we're) looking for|let's)"
+    r"(?: to)?(?: (?:know|hear|watch|make|cook|find|play|see|have|listen to|learn|read|do))?"
+    r"|can (?:i|we) (?:hear|watch|make|have|listen to|play))\b ?"
+)
+_HARMLESS_MY = _any(r"(?:my|our) (?=(?:homework|favourites?|maths|spellings?|project|times tables|playlists?|tea|lunch|dinner|breakfast)\b)")
 
 _POINTS_BACK = _any(r"it|that|this|them|they|those|these|he|she|him|her|his|there|instead|one")
 _STARTS = re.compile(
@@ -106,6 +116,8 @@ def kind_of(text: str, *, names_someone: bool = False) -> str | None:
     said = _plain(text)
     if names_someone:
         return PERSONAL
+    said = _ASKING_NICELY.sub("", said)
+    said = _HARMLESS_MY.sub("", said)
     said = _FAMILY_PLANS.sub(lambda m: m.group().replace(" we ", " you "), said)
     return next((kind for kind, words in _KINDS if words.search(said)), None)
 

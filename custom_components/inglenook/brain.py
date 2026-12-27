@@ -41,6 +41,21 @@ _PROMPT = (
     "Place A and the like stand for private names. Use them as they are, and don't "
     "guess who or where they are."
 )
+_CHILD = {
+    "younger": " You are talking to a young child, about five to seven years old.",
+    "older": " You are talking to a child of about eight to twelve.",
+    "child": " You are talking to a child under thirteen. You don't know their exact age.",
+}
+_TO_A_CHILD = (
+    " Use short sentences and everyday words, one idea at a time. Be cheerful and "
+    "encouraging, and never babyish or sarcastic. This goes for everything: homework, "
+    "music, meals, films, games, anything. Suggest only what suits that age. For films "
+    "and programmes that means the gentlest age ratings, such as U or PG in the UK, "
+    "and say the rating. For songs, only clean versions. For cooking, say which steps "
+    "need a grown-up. Never ask for their name, age, school or where they are. If a "
+    "question isn't suitable for a child, kindly say it's one to ask a grown-up, and "
+    "say no more about it."
+)
 _FOLLOWS_ON = (
     " The earlier messages were said in this room in the last few minutes, perhaps by "
     "someone else. Use them only if the new question follows on from them. Asked for "
@@ -84,7 +99,7 @@ class Reply:
         return f"{self.text} That's from {' and '.join(self.sites)}."
 
 
-Brain = Callable[[str, Sequence[Turn]], Awaitable[Reply | None]]
+Brain = Callable[[str, Sequence[Turn], str | None], Awaitable[Reply | None]]
 
 
 class BrainOffline(Exception):
@@ -123,6 +138,7 @@ async def answer(
     today: date,
     save: Callable[[], Awaitable[None]],
     earlier: Sequence[Turn] = (),
+    listener: str | None = None,
 ) -> Reply:
     """What to say to a general question. The question is counted, and the count
     saved, before the call, so failures and restarts can't be used to get past
@@ -133,7 +149,7 @@ async def answer(
         return Reply(CAPPED, answered=False)
     await save()
     try:
-        reply = await brain(question, earlier)
+        reply = await brain(question, earlier, listener)
     except BrainOffline:
         return Reply(OFFLINE, answered=False)
     except BrainRejected:
@@ -155,6 +171,7 @@ def request_for(
     model: str = DEFAULT_MODEL,
     earlier: Sequence[Turn] = (),
     name: str = DEFAULT_NAME,
+    listener: str | None = None,
 ) -> dict[str, Any]:
     """Everything that is sent for one question."""
     messages = [
@@ -170,7 +187,8 @@ def request_for(
         "max_tokens": MAX_TOKENS,
         "system": _PROMPT.format(name=name)
         + (_NO_SEARCH if search is None else _SEARCH)
-        + (_FOLLOWS_ON if earlier else ""),
+        + (_FOLLOWS_ON if earlier else "")
+        + (_CHILD[listener] + _TO_A_CHILD if listener else ""),
         "output_config": {"effort": "low"},
         "messages": [*messages, {"role": "user", "content": question}],
     }
@@ -233,12 +251,14 @@ def anthropic_brain(
         max_retries=0, timeout=TIMEOUT_SECONDS if search is None else SEARCH_TIMEOUT_SECONDS
     )
 
-    async def ask(question: str, earlier: Sequence[Turn]) -> Reply | None:
+    async def ask(
+        question: str, earlier: Sequence[Turn], listener: str | None
+    ) -> Reply | None:
         import anthropic  # here, so the fast tests don't need it installed
 
         try:
             message = await client.messages.create(
-                **request_for(question, search, model, earlier, name)
+                **request_for(question, search, model, earlier, name, listener)
             )
         except anthropic.APIConnectionError as err:  # timeouts included
             raise BrainOffline from err

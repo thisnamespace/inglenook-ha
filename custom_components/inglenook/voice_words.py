@@ -1,0 +1,9 @@
+"""Fixed lines said by the conversation entity itself. They live here, away from
+Home Assistant, so that manner.py and the fast tests can read them."""
+
+DAY_OFF = "I can't see the calendar from here. It can be switched on in Inglenook's settings"
+KEEP_ASKING = "All right, I'll keep asking."
+NOT_AT_HOME = (
+    "I only work with a voice and speech recognition that run at home. One of mine "
+    "doesn't. Change it in Home Assistant, under Voice assistants"
+)
