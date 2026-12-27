@@ -31,10 +31,13 @@ from .const import (
     CONF_CLIMATE_MIN,
     CONF_CONTROLS,
     CONF_DAILY_LIMIT,
+    CONF_MODEL,
     CONF_PRIVATE_WORDS,
     CONF_SCENES,
     DEFAULT_DAILY_LIMIT,
+    DEFAULT_MODEL,
     DOMAIN,
+    MODELS,
 )
 from .controls import CONTROLS, DEFAULT_CONTROLS, QUESTIONS, WEB_SEARCH
 from .place_rule import valid_band
@@ -124,6 +127,16 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                     CONF_CLIMATE_MAX,
                     description={"suggested_value": current.get(CONF_CLIMATE_MAX)},
                 ): vol.Coerce(float),
+                vol.Required(
+                    CONF_MODEL,
+                    default=model if (model := current.get(CONF_MODEL)) in MODELS else DEFAULT_MODEL,
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=list(MODELS),
+                        mode=SelectSelectorMode.DROPDOWN,
+                        translation_key=CONF_MODEL,
+                    )
+                ),
                 vol.Required(
                     CONF_DAILY_LIMIT,
                     default=current.get(CONF_DAILY_LIMIT, DEFAULT_DAILY_LIMIT),

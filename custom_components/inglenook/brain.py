@@ -1,4 +1,4 @@
-"""General questions: one small model, on the family's own key.
+"""General questions: one model the owner picks, on the family's own key.
 
 It gets one question, with private words hidden (shield.py), and nothing else: no
 device, no room and no earlier questions. The only tool it can have is web search,
@@ -17,7 +17,7 @@ from datetime import date
 from typing import Any
 from urllib.parse import urlsplit
 
-from .const import MAX_TOKENS, MODEL_SMALL, SEARCH_TIMEOUT_SECONDS, TIMEOUT_SECONDS
+from .const import DEFAULT_MODEL, MAX_TOKENS, SEARCH_TIMEOUT_SECONDS, TIMEOUT_SECONDS
 
 OFF = "Looking things up is switched off"
 CAPPED = "That's all the questions I can look up today. Lights and timers still work"
@@ -115,10 +115,12 @@ def whole_sentences(text: str) -> str:
     return match.group(1) if match else text
 
 
-def request_for(question: str, search: Search | None) -> dict[str, Any]:
+def request_for(
+    question: str, search: Search | None, model: str = DEFAULT_MODEL
+) -> dict[str, Any]:
     """Everything that is sent for one question."""
     request: dict[str, Any] = {
-        "model": MODEL_SMALL,
+        "model": model,
         "max_tokens": MAX_TOKENS,
         "system": _PROMPT + (_NO_SEARCH if search is None else _SEARCH),
         "output_config": {"effort": "low"},
@@ -173,7 +175,9 @@ def _sites(texts: list[Any]) -> list[str]:
     return sites[:2]
 
 
-def anthropic_brain(client: Any, search: Search | None = None) -> Brain:
+def anthropic_brain(
+    client: Any, search: Search | None = None, model: str = DEFAULT_MODEL
+) -> Brain:
     """The real call. No retries, so one question is one call at most."""
     client = client.with_options(
         max_retries=0, timeout=TIMEOUT_SECONDS if search is None else SEARCH_TIMEOUT_SECONDS
@@ -183,7 +187,7 @@ def anthropic_brain(client: Any, search: Search | None = None) -> Brain:
         import anthropic  # here, so the fast tests don't need it installed
 
         try:
-            message = await client.messages.create(**request_for(question, search))
+            message = await client.messages.create(**request_for(question, search, model))
         except anthropic.APIConnectionError as err:  # timeouts included
             raise BrainOffline from err
         except anthropic.APIStatusError as err:
