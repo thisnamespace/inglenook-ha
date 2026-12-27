@@ -25,12 +25,13 @@ from homeassistant.components.conversation import (
     ConversationResult,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import intent
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CONF_CLIMATE_MAX, CONF_CLIMATE_MIN
-from .place_rule import Config, Place, ROOM_REFUSAL
+from .place_rule import Config, Place, ROOM_REFUSAL, valid_band
 from .routing import RoomGuard, decide_after_local
 
 _LOGGER = logging.getLogger(__name__)
@@ -61,12 +62,14 @@ class InglenookConversationEntity(ConversationEntity):
 
     def _config(self) -> Config:
         """Build the place-rule Config from the entry. Heating stays off voice
-        until both band ends are set on the machine."""
+        until a sensible band is set on the machine. The band is in Celsius, so
+        it stays off too if Home Assistant works in Fahrenheit."""
+        if self.hass.config.units.temperature_unit != UnitOfTemperature.CELSIUS:
+            return Config()
         opts = {**self._entry.data, **self._entry.options}
-        low = opts.get(CONF_CLIMATE_MIN)
-        high = opts.get(CONF_CLIMATE_MAX)
-        band = (float(low), float(high)) if low is not None and high is not None else None
-        return Config(climate_band=band)
+        return Config(
+            climate_band=valid_band(opts.get(CONF_CLIMATE_MIN), opts.get(CONF_CLIMATE_MAX))
+        )
 
     def _resolve_domains(self, name: str) -> set[str]:
         """The domain of every exposed device that answers to this name.

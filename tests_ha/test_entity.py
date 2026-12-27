@@ -13,6 +13,7 @@ from homeassistant.helpers import (
     entity_registry as er,
 )
 from homeassistant.setup import async_setup_component
+from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_mock_service,
@@ -101,11 +102,89 @@ async def test_heating_is_refused_without_a_band(hass):
 BAND = {CONF_CLIMATE_MIN: 16, CONF_CLIMATE_MAX: 21}
 
 
-async def test_heating_is_refused_even_with_a_band_for_now(hass):
-    # Climate by voice is descoped until the clamp handler exists.
+@pytest.mark.parametrize("asked, applied", [("20", 20), ("30", 21), ("100", 21), ("5", 16), ("0", 16)])
+async def test_heating_is_held_to_the_band(hass, asked, applied):
     say, calls = await _setup(hass, BAND)
-    assert await say("set the kitchen heating to 20 degrees") == ROOM_REFUSAL
+    _heating(hass, "climate.hall", "Hall radiator", "Hall")
+    # Twice, because Home Assistant caches what it recognised.
+    for _ in range(2):
+        reply = await say(f"set the hall radiator to {asked} degrees")
+        assert reply == f"Temperature set to {applied} degrees"
+    assert [c.data["temperature"] for c in calls["heat"]] == [applied, applied]
+    assert calls["heat"][0].data["entity_id"] == "climate.hall"
+
+
+async def test_heating_for_a_whole_area_and_for_here(hass):
+    say, calls = await _setup(hass, BAND)
+    _heating(hass, "climate.hall", "Hall radiator", "Hall")
+    _heating(hass, "climate.den", "Den radiator", "Den")
+    await say("set the temperature in the den to 30 degrees")
+    await say("set the temperature to 30 degrees", _speaker_in(hass, "Hall"))
+    assert [(c.data["entity_id"], c.data["temperature"]) for c in calls["heat"]] == [
+        ("climate.den", 21),
+        ("climate.hall", 21),
+    ]
+
+
+async def test_two_radiators_with_one_name_uses_the_speakers_area(hass):
+    say, calls = await _setup(hass, BAND)
+    _heating(hass, "climate.hall", "Radiator", "Hall")
+    _heating(hass, "climate.den", "Radiator", "Den")
+    await say("set the radiator to 30 degrees", _speaker_in(hass, "Den"))
+    assert [(c.data["entity_id"], c.data["temperature"]) for c in calls["heat"]] == [
+        ("climate.den", 21)
+    ]
+
+
+async def test_delayed_heating_is_held_to_the_band_too(hass):
+    say, calls = await _setup(hass, BAND)
+    _heating(hass, "climate.hall", "Hall radiator", "Hall")
+    await say("set the hall radiator to 30 degrees in 1 second", _speaker_in(hass, "Hall"))
+    await asyncio.sleep(1.5)
+    await hass.async_block_till_done()
+    assert [c.data["temperature"] for c in calls["heat"]] == [21]
+
+
+async def test_an_area_with_no_heating_moves_nothing(hass):
+    say, calls = await _setup(hass, BAND)
+    ar.async_get(hass).async_get_or_create("Den")
+    await say("set the temperature in the den to 20 degrees")
     assert _none_called(calls)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{CONF_CLIMATE_MIN: 21, CONF_CLIMATE_MAX: 16}, {CONF_CLIMATE_MAX: 21}],
+)
+async def test_a_bad_band_keeps_heating_off_voice(hass, options):
+    say, calls = await _setup(hass, options)
+    _heating(hass, "climate.hall", "Hall radiator", "Hall")
+    assert await say("set the hall radiator to 20 degrees") == ROOM_REFUSAL
+    assert _none_called(calls)
+
+
+async def test_heating_stays_off_voice_in_fahrenheit(hass):
+    # The band is in Celsius. Applied to Fahrenheit it would ask for 21F.
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    say, calls = await _setup(hass, BAND)
+    _heating(hass, "climate.hall", "Hall radiator", "Hall")
+    assert await say("set the hall radiator to 70 degrees") == ROOM_REFUSAL
+    assert _none_called(calls)
+
+
+async def test_options_reject_a_band_the_wrong_way_round(hass):
+    await _setup(hass)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {CONF_CLIMATE_MIN: 25, CONF_CLIMATE_MAX: 15}
+    )
+    assert flow["errors"] == {"base": "bad_band"}
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {CONF_CLIMATE_MIN: 15, CONF_CLIMATE_MAX: 25}
+    )
+    assert flow["type"] == "create_entry"
+    assert entry.options == {CONF_CLIMATE_MIN: 15.0, CONF_CLIMATE_MAX: 25.0}
 
 
 def _add(hass, entity_id, name, state, area=None, aliases=(), **attrs):
@@ -122,6 +201,11 @@ def _add(hass, entity_id, name, state, area=None, aliases=(), **attrs):
         registry.async_update_entity(entity_id, aliases=[er.COMPUTED_NAME, *aliases])
     hass.states.async_set(entity_id, state, {"friendly_name": name, **attrs})
     async_expose_entity(hass, conversation.DOMAIN, entity_id, True)
+
+
+def _heating(hass, entity_id, name, area):
+    _add(hass, entity_id, name, "heat", area, min_temp=5, max_temp=35, supported_features=1)
+    er.async_get(hass).async_update_entity(entity_id, supported_features=1)
 
 
 def _speaker_in(hass, area):

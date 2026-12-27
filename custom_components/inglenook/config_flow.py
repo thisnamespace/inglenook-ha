@@ -14,6 +14,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 
 from .const import CONF_API_KEY, CONF_CLIMATE_MAX, CONF_CLIMATE_MIN, DOMAIN
+from .place_rule import valid_band
 
 
 class InglenookConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -47,9 +48,13 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
-        current = self.config_entry.options
+            low, high = user_input.get(CONF_CLIMATE_MIN), user_input.get(CONF_CLIMATE_MAX)
+            if (low is None and high is None) or valid_band(low, high):
+                return self.async_create_entry(title="", data=user_input)
+            errors["base"] = "bad_band"
+        current = user_input or self.config_entry.options
         schema = vol.Schema(
             {
                 vol.Optional(
@@ -62,4 +67,4 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 ): vol.Coerce(float),
             }
         )
-        return self.async_show_form(step_id="init", data_schema=schema)
+        return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

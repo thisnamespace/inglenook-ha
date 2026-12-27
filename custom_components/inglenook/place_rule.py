@@ -16,8 +16,9 @@ here. Everything this integration sees arrives from a room-class satellite.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
+from math import isfinite
 
 # The one answer a room ever gives to a forbidden request, whether or not there
 # is anything to tell, so it gives nothing away.
@@ -128,6 +129,19 @@ def evaluate(request: Request, config: Config | None = None) -> Decision:
         model_calls=0,
         reason=f"{request.category.value} is not allowed from {place.value}",
     )
+
+
+def valid_band(low: object, high: object) -> tuple[float, float] | None:
+    """The heating band as typed on the machine, or None if it makes no sense:
+    an end missing, not a number, or the ends the wrong way round. No band means
+    heating stays off voice."""
+    try:
+        band = (float(low), float(high))  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    if not all(map(isfinite, band)) or band[0] >= band[1]:
+        return None
+    return band
 
 
 def clamp_temperature(celsius: float, config: Config) -> float:
