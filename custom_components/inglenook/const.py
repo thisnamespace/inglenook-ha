@@ -7,6 +7,8 @@ DOMAIN = "inglenook"
 CONF_API_KEY = "api_key"
 CONF_CLIMATE_MIN = "climate_min"
 CONF_CLIMATE_MAX = "climate_max"
+CONF_CONTROLS = "controls"
+CONF_SCENES = "scenes"
 
 # How many general questions a day may go to the model. Nought turns it off.
 CONF_DAILY_LIMIT = "daily_limit"

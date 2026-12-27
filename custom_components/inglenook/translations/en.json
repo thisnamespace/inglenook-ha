@@ -12,20 +12,41 @@
   "options": {
     "step": {
       "init": {
-        "title": "Inglenook",
-        "description": "A room can only set the heating between the two temperatures. Leave both blank to keep heating off voice.",
+        "title": "What a room may use",
+        "description": "Anyone in the room can use what you tick. Choose which lights, speakers and radiators in Settings > Voice assistants > Expose. Locks, doors, alarms and cameras are never available from a room.",
         "data": {
+          "controls": "A room may use",
+          "scenes": "Scenes a room may run",
           "climate_min": "Lowest heating (°C)",
           "climate_max": "Highest heating (°C)",
           "daily_limit": "General questions a day"
         },
         "data_description": {
+          "scenes": "Only scenes that change nothing but lights, speakers and TVs.",
+          "climate_min": "A room can only set the heating between these two. Leave both blank to keep heating off voice.",
           "daily_limit": "Each one sends the words of the question to Anthropic. 0 turns this off. Lights, timers and heating never use it."
         }
       }
     },
     "error": {
-      "bad_band": "Enter both temperatures, with the lowest below the highest, or leave both blank."
+      "bad_band": "Enter both temperatures, with the lowest below the highest, or leave both blank.",
+      "bad_scene": "A room can't run these, because they change something else or don't say what they change: {scenes}"
+    }
+  },
+  "selector": {
+    "controls": {
+      "options": {
+        "lights": "Lights",
+        "music": "Speakers and TVs: on, off, pause, skip, volume",
+        "play_by_name": "Play music by name",
+        "timers": "Timers",
+        "weather": "Weather",
+        "lists": "Lists: add and read",
+        "tick_off": "Lists: tick things off",
+        "heating": "Heating, between the limits below",
+        "room_temperature": "Say how warm a room is",
+        "questions": "General questions (sends the question to Anthropic)"
+      }
     }
   }
 }
