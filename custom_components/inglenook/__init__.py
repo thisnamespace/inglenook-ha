@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .const import DOMAIN, count_store_key  # noqa: F401  (re-exported for Home Assistant)
+from .const import DOMAIN, LEARNED, count_store_key  # noqa: F401  (DOMAIN is for Home Assistant)
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -20,6 +20,7 @@ async def async_setup_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool
     from homeassistant.const import Platform
 
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.CONVERSATION])
+    entry.runtime_data = _settings(entry)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
 
@@ -39,5 +40,14 @@ async def async_remove_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> Non
     await Store(hass, 1, count_store_key(entry.entry_id)).async_remove()
 
 
+def _settings(entry: "ConfigEntry") -> tuple[dict, dict]:
+    options = {key: value for key, value in entry.options.items() if key not in LEARNED}
+    return dict(entry.data), options
+
+
 async def _async_reload(hass: "HomeAssistant", entry: "ConfigEntry") -> None:
+    """Start again with the new settings. Not when it has only learned something,
+    which would end the talk it learned it in."""
+    if entry.runtime_data == _settings(entry):
+        return
     await hass.config_entries.async_reload(entry.entry_id)

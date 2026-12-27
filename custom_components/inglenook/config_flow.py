@@ -26,7 +26,9 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CONF_ALWAYS,
     CONF_API_KEY,
+    CONF_ASKING,
     CONF_BLOCKED_SITES,
     CONF_CALENDARS,
     CONF_CLIMATE_MAX,
@@ -36,6 +38,7 @@ from .const import (
     CONF_LISTS,
     CONF_MODEL,
     CONF_NAME,
+    CONF_NEVER,
     CONF_PRIVATE_WORDS,
     CONF_SCENES,
     DEFAULT_DAILY_LIMIT,
@@ -44,6 +47,7 @@ from .const import (
     MODELS,
 )
 from .controls import CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WEB_SEARCH
+from .permission import LEARN, MODES, TOPICS
 from .persona import DEFAULT_NAME, valid_name
 from .place_rule import valid_band
 from .scenes import unsafe_scenes
@@ -148,6 +152,26 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                         translation_key=CONF_CONTROLS,
                     )
                 ),
+                vol.Required(
+                    CONF_ASKING, default=current.get(CONF_ASKING, LEARN)
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=list(MODES),
+                        mode=SelectSelectorMode.DROPDOWN,
+                        translation_key=CONF_ASKING,
+                    )
+                ),
+                **{
+                    vol.Optional(key, default=current.get(key, [])): SelectSelector(
+                        SelectSelectorConfig(
+                            options=list(TOPICS),
+                            multiple=True,
+                            mode=SelectSelectorMode.DROPDOWN,
+                            translation_key="topics",
+                        )
+                    )
+                    for key in (CONF_ALWAYS, CONF_NEVER)
+                },
                 vol.Optional(
                     CONF_CALENDARS, default=current.get(CONF_CALENDARS, [])
                 ): EntitySelector(EntitySelectorConfig(domain="calendar", multiple=True)),

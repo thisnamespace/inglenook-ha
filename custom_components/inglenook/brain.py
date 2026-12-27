@@ -103,6 +103,9 @@ class DailyBudget:
     day: date | None = None
     used: int = 0
 
+    def any_left(self, today: date) -> bool:
+        return self.limit > 0 and (self.day != today or self.used < self.limit)
+
     def take(self, today: date) -> bool:
         """Use one of today's questions, if there is one left."""
         if self.day != today:

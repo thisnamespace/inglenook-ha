@@ -49,7 +49,8 @@ def without_name(text: str, name: str) -> str:
     called = re.escape(name)
     text = text.strip()
     if match := re.match(rf"({_HAIL}),? {called}(?!\w|['\u2019])[\s,.!?]*(.*)", text, re.IGNORECASE):
-        return match.group(2) or match.group(1)
+        hail = match.group(1)
+        return match.group(2) or ("" if hail.casefold() in ("ok", "okay") else hail)
     for pattern, left in (
         (rf"^{called}(?:\s*[,.!?]\s*|\s+(?={_ASKING})|$)", ""),
         (rf",\s*{called}\s*([.!?]*)$", r"\1"),
@@ -77,7 +78,7 @@ def courtesy(text: str, name: str) -> Courtesy | None:
     """The reply to a greeting or a thank you, or None if this is neither. `text`
     has had the name taken off, so calling the name alone leaves nothing."""
     said = " ".join(_plain(text).split())
-    if re.fullmatch(r"|hi|hey|hello|hiya|ok|okay|(?:are )?you there", said):
+    if re.fullmatch(r"|hi|hey|hello|hiya|(?:are )?you there", said):
         return Courtesy("Hello.", HELP)
     if match := re.fullmatch(r"good (morning|afternoon|evening)", said):
         return Courtesy(f"Good {match.group(1)}.", HELP)
