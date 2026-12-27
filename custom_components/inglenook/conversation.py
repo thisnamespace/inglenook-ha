@@ -61,6 +61,7 @@ from .routing import (
     decide_after_local,
     is_home_request,
     sounds_like_a_command,
+    without_lead_in,
 )
 from .scenes import unsafe_scenes
 from .shield import Shield
@@ -233,7 +234,7 @@ class InglenookConversationEntity(ConversationEntity):
         # The added space matters. Home Assistant caches by exact text, and after
         # the miss in step 1 it would answer "nothing" from that cache without
         # looking at hidden devices (seen in 2026.12.2).
-        again = replace(user_input, text=f"{user_input.text} ")
+        again = replace(user_input, text=f"{without_lead_in(user_input.text)} ")
         results = await agent.async_recognize_intents(again)
         return any(
             is_home_request(

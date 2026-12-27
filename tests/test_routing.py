@@ -16,6 +16,7 @@ from custom_components.inglenook.routing import (
     decide_after_local,
     is_home_request,
     sounds_like_a_command,
+    without_lead_in,
 )
 
 
@@ -367,3 +368,16 @@ def test_forbidden_words_never_go_to_a_model(text):
 )
 def test_ordinary_questions_get_through(text):
     assert asks_for_forbidden(text) is False
+
+
+@pytest.mark.parametrize(
+    "said, left",
+    [
+        ("and is the front door locked", "is the front door locked"),
+        ("OK, so who is home", "who is home"),
+        ("then", "then"),  # nothing would be left
+        ("android phones", "android phones"),
+    ],
+)
+def test_how_a_follow_up_starts_is_ignored(said, left):
+    assert without_lead_in(said) == left
