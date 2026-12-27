@@ -40,11 +40,11 @@ from .const import (
     DOMAIN,
     MODELS,
 )
-from .controls import CONTROLS, DEFAULT_CONTROLS, QUESTIONS, WEB_SEARCH
+from .controls import CONTROLS, DEFAULT_CONTROLS, FOLLOW_UPS, QUESTIONS, WEB_SEARCH
 from .place_rule import valid_band
 from .scenes import unsafe_scenes
 
-BOXES = [*CONTROLS, QUESTIONS, WEB_SEARCH]
+BOXES = [*CONTROLS, QUESTIONS, WEB_SEARCH, FOLLOW_UPS]
 
 _SITE = re.compile(r"(?:[a-z0-9-]+\.)+[a-z]{2,}")
 

@@ -38,6 +38,7 @@
           "blocked_sites": "Websites never to use"
         },
         "data_description": {
+          "controls": "With follow-up questions ticked, you can say \"next step\" or \"what about tomorrow?\" to the same speaker. Each one sends up to 6 earlier questions and answers from that speaker to Anthropic again, with private words hidden. They're forgotten after 5 quiet minutes, or when you say \"never mind\".",
           "scenes": "Only scenes that change nothing but lights, speakers and TVs.",
           "climate_min": "A room can only set the heating between these two. Leave both blank to keep heating off voice.",
           "daily_limit": "Each one sends the words of the question to Anthropic, with private words hidden. 0 turns this off. With web search ticked, each question can also use up to 2 searches, which Anthropic charges for.",
@@ -66,7 +67,8 @@
         "heating": "Heating, between the limits below",
         "room_temperature": "Say how warm a room is",
         "questions": "General questions (sends the question to Anthropic)",
-        "web_search": "Web search, for general questions"
+        "web_search": "Web search, for general questions",
+        "follow_ups": "Follow-up questions (sends the last few questions again)"
       }
     },
     "model": {
