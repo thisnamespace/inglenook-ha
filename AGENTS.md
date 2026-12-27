@@ -4,7 +4,8 @@ These rules do not bend.
 
 1. **Place decides, not voice.** A room speaker may do lights, music, heating
    within limits, timers, general questions and what is "on the fridge".
-   Recognising a voice never unlocks anything.
+   Recognising a voice never unlocks anything. No personal information and no
+   product plans belong in this repo, only code, tests and neutral dev notes.
 2. **A room never gets:** private things, locks, doors, alarms, cameras, ovens
    or hobs, buying, sending messages, or when the house will be empty. The
    answer is always "Ask me that on your phone".
@@ -15,7 +16,7 @@ These rules do not bend.
    only outside call is to the AI provider, on the family's own key.
 5. **Urgent alerts never wait for an AI** (smoke, CO, leaks, alarms).
 6. **The owner says yes** before anything is bought, cancelled, deleted,
-   restarted while the family is using it, or opened to the internet.
+   restarted while the household is using it, or opened to the internet.
 7. **No secrets in git:** no tokens, keys, addresses or real family names. Use
    invented names in tests: Sam, Ella, Pip.
 
