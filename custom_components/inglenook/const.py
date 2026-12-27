@@ -22,6 +22,9 @@ CONF_ALWAYS = "always_look_up"
 CONF_NEVER = "never_look_up"
 LEARNED = (CONF_ALWAYS, CONF_NEVER)
 
+# Who to call and who to alert (safety.py)
+CONF_SAFETY = "safety"
+
 # How many general questions a day may go to the model. Nought turns it off.
 CONF_DAILY_LIMIT = "daily_limit"
 DEFAULT_DAILY_LIMIT = 50

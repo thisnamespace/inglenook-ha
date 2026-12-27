@@ -50,9 +50,30 @@ plain code, since asking a model whether a question is private would send it.
 The kinds are lists of English words, so they can be wrong. If none fits, it asks.
 The options can also make it ask every time, or not at all.
 
-Emergencies come before all of this. "He's not breathing" gets the emergency number,
-and "I want to die" gets a helpline, with nothing sent and no model. The numbers go
-by Home Assistant's country. Check them for any country you add.
+## Safety
+
+`safety.py` runs before everything else, even the check for a local voice.
+
+| What was said | What it says | Phones alerted |
+| --- | --- | --- |
+| "He's not breathing" | Call the emergency number | Yes, if switched on |
+| "What are the signs of a heart attack" | Call that number if it ever happens | No |
+| "I want to die" | Who will listen, and the emergency number | Yes, if switched on, and it says so |
+| "He hits me" | Who will help, and the emergency number | Never |
+
+The phones, the number and the helplines belong to the home, in the options. They are
+filled in for the UK only. The numbers were checked on 27 December 2026
+against childline.org.uk, gov.uk and NHS pages.
+
+- An alert gives the room and never what was said, because notifications pass through
+  Apple's or Google's servers and show on a locked screen.
+- It waits up to 3 seconds to learn whether an alert went, and never claims one did
+  when it didn't.
+- A room still can't send a message. Nobody can choose the words or who gets it.
+- Harm can't be made to alert anyone, in the options or in code. A test checks that.
+- It can't tell who is speaking, so its words suit anyone. `words(child=True)` is
+  ready for when it can.
+- The phrases are English and will miss some. It's no substitute for an alarm.
 
 ## General questions
 
