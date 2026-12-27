@@ -196,6 +196,22 @@ async def test_a_delayed_command_meets_the_guard_when_it_runs(hass):
     assert _none_called(calls)
 
 
+async def test_pause_without_naming_a_player(hass):
+    say, calls = await _setup(hass)
+    _add(hass, "media_player.speaker", "Speaker", "playing", "Kitchen", supported_features=1)
+    er.async_get(hass).async_update_entity("media_player.speaker", supported_features=1)
+    paused = async_mock_service(hass, "media_player", "media_pause")
+    assert await say("pause the music", _speaker_in(hass, "Kitchen")) != ROOM_REFUSAL
+    assert len(paused) == 1
+
+
+@pytest.mark.parametrize("text", ["what time is it", "what's the date", "never mind"])
+async def test_harmless_built_ins_are_not_refused(hass, text):
+    say, calls = await _setup(hass)
+    assert await say(text) != ROOM_REFUSAL
+    assert _none_called(calls)
+
+
 async def test_a_general_question_does_nothing(hass):
     say, calls = await _setup(hass)
     assert await say("how tall is a giraffe") != ROOM_REFUSAL
