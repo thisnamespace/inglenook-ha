@@ -2,6 +2,7 @@
 The model is a stand-in here, so these need no network and no key."""
 import asyncio
 from datetime import date
+from types import SimpleNamespace as Block
 
 import pytest
 
@@ -14,7 +15,10 @@ from custom_components.inglenook.brain import (
     BrainOffline,
     BrainRejected,
     DailyBudget,
+    Search,
     answer,
+    request_for,
+    spoken_reply,
     whole_sentences,
 )
 
@@ -124,3 +128,62 @@ def test_two_questions_at_once_cannot_both_take_the_last_one():
 )
 def test_a_reply_cut_short_ends_on_a_whole_sentence(cut, spoken):
     assert whole_sentences(cut) == spoken
+
+
+# --- web search -------------------------------------------------------------
+
+def test_no_search_tool_unless_it_is_switched_on():
+    assert "tools" not in request_for("q", search=None)
+
+
+def test_what_a_search_may_do():
+    (tool,) = request_for("q", search=Search(country="GB", blocked=("example.com",)))["tools"]
+    assert tool == {
+        "type": "web_search_20250305",
+        "name": "web_search",
+        "max_uses": 2,
+        "user_location": {"type": "approximate", "country": "GB"},
+        "blocked_domains": ["example.com"],
+    }
+
+
+def test_no_country_and_nothing_blocked():
+    (tool,) = request_for("q", search=Search())["tools"]
+    assert "user_location" not in tool and "blocked_domains" not in tool
+
+
+def _text(text, *urls):
+    return Block(type="text", text=text, citations=[Block(url=url) for url in urls] or None)
+
+
+def _reply(*content, stop_reason="end_turn"):
+    return spoken_reply(Block(content=list(content), stop_reason=stop_reason))
+
+
+FOUND = Block(type="web_search_tool_result", content=[])
+
+
+def test_only_what_follows_the_search_is_spoken_with_its_source():
+    assert _reply(
+        _text("I'll look that up."),
+        FOUND,
+        _text("They won "),
+        _text("3-2", "https://www.sport.example/a"),
+        _text("."),
+    ) == "They won 3-2. That's from sport.example."
+
+
+def test_two_sources_at_most_and_none_twice():
+    reply = _reply(
+        FOUND,
+        _text("Yes.", "https://a.example/1", "https://a.example/2", "https://b.example", "https://c.example"),
+    )
+    assert reply == "Yes. That's from a.example and b.example."
+
+
+def test_a_search_that_never_finished_has_no_answer():
+    assert _reply(_text("I'll look that up."), FOUND, stop_reason="pause_turn") is None
+
+
+def test_formatting_is_not_read_aloud():
+    assert _reply(_text("**Flour** and *eggs*.\n- 2 eggs\n# Method")) == "Flour and eggs. 2 eggs Method"

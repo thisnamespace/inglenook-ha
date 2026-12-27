@@ -6,7 +6,9 @@ the repo: Home Assistant stores the entry on the machine.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
+from urllib.parse import urlsplit
 
 import voluptuous as vol
 
@@ -18,23 +20,36 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
 )
 
 from .const import (
     CONF_API_KEY,
+    CONF_BLOCKED_SITES,
     CONF_CLIMATE_MAX,
     CONF_CLIMATE_MIN,
     CONF_CONTROLS,
     CONF_DAILY_LIMIT,
+    CONF_PRIVATE_WORDS,
     CONF_SCENES,
     DEFAULT_DAILY_LIMIT,
     DOMAIN,
 )
-from .controls import CONTROLS, DEFAULT_CONTROLS, QUESTIONS
+from .controls import CONTROLS, DEFAULT_CONTROLS, QUESTIONS, WEB_SEARCH
 from .place_rule import valid_band
 from .scenes import unsafe_scenes
 
-BOXES = [*CONTROLS, QUESTIONS]
+BOXES = [*CONTROLS, QUESTIONS, WEB_SEARCH]
+
+_SITE = re.compile(r"(?:[a-z0-9-]+\.)+[a-z]{2,}")
+
+
+def _site(typed: str) -> str:
+    """"https://www.example.com/page" as "example.com"."""
+    typed = typed.strip().casefold()
+    host = urlsplit(typed if "//" in typed else f"//{typed}").hostname or ""
+    return host.removeprefix("www.")
 
 
 class InglenookConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -77,7 +92,12 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 errors["base"] = "bad_band"
             elif refused:
                 errors[CONF_SCENES] = "bad_scene"
+            elif not all(_SITE.fullmatch(_site(s)) for s in user_input.get(CONF_BLOCKED_SITES, [])):
+                errors[CONF_BLOCKED_SITES] = "bad_site"
             else:
+                user_input[CONF_BLOCKED_SITES] = [
+                    _site(s) for s in user_input.get(CONF_BLOCKED_SITES, [])
+                ]
                 return self.async_create_entry(title="", data=user_input)
         current = user_input or self.config_entry.options
         schema = vol.Schema(
@@ -108,6 +128,12 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                     CONF_DAILY_LIMIT,
                     default=current.get(CONF_DAILY_LIMIT, DEFAULT_DAILY_LIMIT),
                 ): vol.All(vol.Coerce(int), vol.Range(min=0, max=500)),
+                vol.Optional(
+                    CONF_PRIVATE_WORDS, default=current.get(CONF_PRIVATE_WORDS, [])
+                ): TextSelector(TextSelectorConfig(multiple=True)),
+                vol.Optional(
+                    CONF_BLOCKED_SITES, default=current.get(CONF_BLOCKED_SITES, [])
+                ): TextSelector(TextSelectorConfig(multiple=True)),
             }
         )
         return self.async_show_form(
