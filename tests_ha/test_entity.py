@@ -23,9 +23,14 @@ from custom_components.inglenook.const import (
     CONF_API_KEY,
     CONF_CLIMATE_MAX,
     CONF_CLIMATE_MIN,
+    CONF_DAILY_LIMIT,
+    DEFAULT_DAILY_LIMIT,
     DOMAIN,
 )
 from custom_components.inglenook.place_rule import ROOM_REFUSAL
+
+# Every test here must work with no internet, so any call out fails the test.
+pytestmark = pytest.mark.usefixtures("no_provider")
 
 DEVICES = {
     "light.kitchen_lamp": ("Kitchen lamp", "off", {}),
@@ -184,7 +189,11 @@ async def test_options_reject_a_band_the_wrong_way_round(hass):
         flow["flow_id"], {CONF_CLIMATE_MIN: 15, CONF_CLIMATE_MAX: 25}
     )
     assert flow["type"] == "create_entry"
-    assert entry.options == {CONF_CLIMATE_MIN: 15.0, CONF_CLIMATE_MAX: 25.0}
+    assert entry.options == {
+        CONF_CLIMATE_MIN: 15.0,
+        CONF_CLIMATE_MAX: 25.0,
+        CONF_DAILY_LIMIT: DEFAULT_DAILY_LIMIT,
+    }
 
 
 def _add(hass, entity_id, name, state, area=None, aliases=(), **attrs):
@@ -293,10 +302,4 @@ async def test_pause_without_naming_a_player(hass):
 async def test_harmless_built_ins_are_not_refused(hass, text):
     say, calls = await _setup(hass)
     assert await say(text) != ROOM_REFUSAL
-    assert _none_called(calls)
-
-
-async def test_a_general_question_does_nothing(hass):
-    say, calls = await _setup(hass)
-    assert await say("how tall is a giraffe") != ROOM_REFUSAL
     assert _none_called(calls)

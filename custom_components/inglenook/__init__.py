@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .const import DOMAIN  # noqa: F401  (re-exported for Home Assistant)
+from .const import DOMAIN, count_store_key  # noqa: F401  (re-exported for Home Assistant)
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -30,6 +30,13 @@ async def async_unload_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> boo
     return await hass.config_entries.async_unload_platforms(
         entry, [Platform.CONVERSATION]
     )
+
+
+async def async_remove_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> None:
+    """Removing Inglenook removes everything it kept."""
+    from homeassistant.helpers.storage import Store
+
+    await Store(hass, 1, count_store_key(entry.entry_id)).async_remove()
 
 
 async def _async_reload(hass: "HomeAssistant", entry: "ConfigEntry") -> None:
