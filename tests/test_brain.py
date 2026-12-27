@@ -17,10 +17,11 @@ from custom_components.inglenook.brain import (
     BrainOffline,
     BrainRejected,
     DailyBudget,
+    Reply,
     Search,
     answer,
+    read_reply,
     request_for,
-    spoken_reply,
     whole_sentences,
 )
 from custom_components.inglenook.const import DEFAULT_MODEL, MODELS
@@ -34,11 +35,11 @@ class FakeBrain:
         self.reply = reply
         self.asked = []
 
-    async def __call__(self, question):
+    async def __call__(self, question, earlier):
         self.asked.append(question)
         if isinstance(self.reply, Exception):
             raise self.reply
-        return self.reply
+        return None if self.reply is None else Reply(self.reply)
 
 
 def ask(brain, budget, today=TODAY, question="how tall is a giraffe"):
@@ -48,7 +49,7 @@ def ask(brain, budget, today=TODAY, question="how tall is a giraffe"):
         saved.append((budget.day, budget.used))
 
     reply = asyncio.run(answer(question, brain, budget, today, save))
-    return reply, saved
+    return reply.spoken, saved
 
 
 def test_a_question_is_answered_and_counted():
@@ -92,6 +93,18 @@ def test_an_empty_reply_is_not_spoken_as_silence(empty):
     assert ask(FakeBrain(empty), DailyBudget(limit=5))[0] == NO_ANSWER
 
 
+@pytest.mark.parametrize(
+    "said, limit, worth_keeping",
+    [("Yes.", 5, True), ("", 5, False), (BrainOffline(), 5, False), (BrainRejected(), 5, False), ("Yes.", 0, False)],
+)
+def test_only_a_real_answer_is_worth_a_follow_up(said, limit, worth_keeping):
+    async def save():
+        pass
+
+    reply = asyncio.run(answer("q", FakeBrain(said), DailyBudget(limit=limit), TODAY, save))
+    assert reply.answered is worth_keeping
+
+
 def test_it_is_counted_and_saved_before_the_call():
     # Otherwise a restart halfway through would lose the count.
     budget, order = DailyBudget(limit=5), []
@@ -99,9 +112,9 @@ def test_it_is_counted_and_saved_before_the_call():
     async def save():
         order.append("saved")
 
-    async def brain(question):
+    async def brain(question, earlier):
         order.append("called")
-        return "Yes."
+        return Reply("Yes.")
 
     asyncio.run(answer("q", brain, budget, TODAY, save))
     assert order == ["saved", "called"]
@@ -118,7 +131,7 @@ def test_two_questions_at_once_cannot_both_take_the_last_one():
             *(answer("q", brain, budget, TODAY, save) for _ in range(2))
         )
 
-    assert sorted(asyncio.run(both())) == sorted(["About five metres.", CAPPED])
+    assert sorted(reply.spoken for reply in asyncio.run(both())) == sorted(["About five metres.", CAPPED])
 
 
 @pytest.mark.parametrize(
@@ -173,7 +186,8 @@ def _text(text, *urls):
 
 
 def _reply(*content, stop_reason="end_turn"):
-    return spoken_reply(Block(content=list(content), stop_reason=stop_reason))
+    reply = read_reply(Block(content=list(content), stop_reason=stop_reason))
+    return reply and reply.spoken
 
 
 FOUND = Block(type="web_search_tool_result", content=[])
