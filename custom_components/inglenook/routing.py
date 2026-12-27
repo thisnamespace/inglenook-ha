@@ -22,7 +22,7 @@ the allow-list, so a room request for heating is refused.
 """
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 
 from .place_rule import Config, Place
@@ -61,37 +61,40 @@ _ROOM_ALLOW: dict[str, frozenset[str] | None] = {
 }
 
 
-def _domain_of(result: object, resolve_domain: Callable[[str], str | None] | None) -> str | None:
-    """Best-effort target domain of a recognised intent.
+def _domains_of(
+    result: object, resolve_domains: Callable[[str], Collection[str]] | None
+) -> frozenset[str]:
+    """Every domain a recognised intent could act on.
 
-    Prefer an explicit `domain` slot ("turn off the lights"); otherwise resolve a
-    named entity ("the kitchen lamp") to its domain via the supplied resolver.
-    If neither gives a domain, return None, and the allow-list then denies
-    anything that needs a known domain (safe).
+    An explicit `domain` slot ("turn off the lights") settles it. Otherwise the
+    name is resolved, and one name can belong to several devices: a light and a
+    lock may both be called "Side". Home Assistant picks between them by area
+    after this guard has run, so all of them count. Empty means unknown.
     """
     entities = getattr(result, "entities", {}) or {}
     slot = entities.get("domain")
     if slot is not None and getattr(slot, "value", None):
-        return str(slot.value)
+        return frozenset({str(slot.value)})
     name_slot = entities.get("name")
-    if resolve_domain is not None and name_slot is not None and getattr(name_slot, "value", None):
-        return resolve_domain(str(name_slot.value))
-    return None
+    if resolve_domains is not None and name_slot is not None and getattr(name_slot, "value", None):
+        return frozenset(resolve_domains(str(name_slot.value)))
+    return frozenset()
 
 
 def intent_allowed_for_room(
     intent_name: str,
-    domain: str | None,
+    domains: Collection[str],
     config: Config,
 ) -> bool:
-    """Is this recognised intent + target allowed from a room? (config is
-    reserved for the coming climate handler.)"""
+    """Is this recognised intent allowed from a room? Every domain it could act
+    on must be allowed, and an unknown target is denied. (config is reserved for
+    the coming climate handler.)"""
     if intent_name not in _ROOM_ALLOW:
         return False
     allowed_domains = _ROOM_ALLOW[intent_name]
     if allowed_domains is None:
         return True
-    return domain is not None and domain in allowed_domains
+    return bool(domains) and allowed_domains.issuperset(domains)
 
 
 @dataclass
@@ -102,15 +105,15 @@ class RoomGuard:
 
     place: Place | None = None
     config: Config | None = None
-    resolve_domain: Callable[[str], str | None] | None = None
+    resolve_domains: Callable[[str], Collection[str]] | None = None
     denied_recognised_intent: bool = False
 
     def __call__(self, result: object) -> bool:
         place = self.place or Place.ROOM
         config = self.config or Config()
         name = getattr(getattr(result, "intent", None), "name", "") or ""
-        domain = _domain_of(result, self.resolve_domain)
-        allowed = place is Place.ROOM and intent_allowed_for_room(name, domain, config)
+        domains = _domains_of(result, self.resolve_domains)
+        allowed = place is Place.ROOM and intent_allowed_for_room(name, domains, config)
         drop = not allowed
         if drop:
             self.denied_recognised_intent = True

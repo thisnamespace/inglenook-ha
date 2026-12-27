@@ -1,9 +1,17 @@
 """The place rule through a real Home Assistant: real sentences in, real service
 calls out. Invented devices only."""
+import asyncio
+from unittest.mock import patch
+
 import pytest
 from homeassistant.components import conversation
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
 from homeassistant.core import Context
+from homeassistant.helpers import (
+    area_registry as ar,
+    device_registry as dr,
+    entity_registry as er,
+)
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -32,7 +40,7 @@ DEVICES = {
 
 
 async def _setup(hass, options=None):
-    for domain in ("homeassistant", "conversation", "intent", "light", "lock", "cover", "switch", "climate"):
+    for domain in ("homeassistant", "conversation", "intent", "light", "lock", "cover", "switch", "climate", "media_player"):
         assert await async_setup_component(hass, domain, {})
     for entity_id, (name, state, attrs) in DEVICES.items():
         hass.states.async_set(entity_id, state, {"friendly_name": name, **attrs})
@@ -44,6 +52,7 @@ async def _setup(hass, options=None):
     await hass.async_block_till_done()
     calls = {
         "light": async_mock_service(hass, "light", "turn_on"),
+        "light_off": async_mock_service(hass, "light", "turn_off"),
         "unlock": async_mock_service(hass, "lock", "unlock"),
         "lock": async_mock_service(hass, "lock", "lock"),
         "open": async_mock_service(hass, "cover", "open_cover"),
@@ -53,9 +62,9 @@ async def _setup(hass, options=None):
     agent = hass.states.async_entity_ids("conversation")
     agent = next(a for a in agent if "inglenook" in a)
 
-    async def say(text):
+    async def say(text, device_id=None):
         result = await conversation.async_converse(
-            hass, text, None, Context(), language="en", agent_id=agent
+            hass, text, None, Context(), language="en", agent_id=agent, device_id=device_id
         )
         await hass.async_block_till_done()
         return result.response.speech.get("plain", {}).get("speech", "")
@@ -99,14 +108,92 @@ async def test_heating_is_refused_even_with_a_band_for_now(hass):
     assert _none_called(calls)
 
 
-async def test_a_light_and_a_lock_with_the_same_name(hass):
+def _add(hass, entity_id, name, state, area=None, aliases=(), **attrs):
+    """Register an exposed device, with an area and aliases if given."""
+    domain, object_id = entity_id.split(".")
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        domain, "test", object_id, suggested_object_id=object_id, original_name=name
+    )
+    if area:
+        area_id = ar.async_get(hass).async_get_or_create(area).id
+        registry.async_update_entity(entity_id, area_id=area_id)
+    if aliases:
+        registry.async_update_entity(entity_id, aliases=[er.COMPUTED_NAME, *aliases])
+    hass.states.async_set(entity_id, state, {"friendly_name": name, **attrs})
+    async_expose_entity(hass, conversation.DOMAIN, entity_id, True)
+
+
+def _speaker_in(hass, area):
+    """A room speaker in the given area. Home Assistant uses its area to choose
+    between two devices with the same name."""
+    entry = MockConfigEntry(domain="test")
+    entry.add_to_hass(hass)
+    devices = dr.async_get(hass)
+    device = devices.async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={("test", "speaker")}
+    )
+    area_id = ar.async_get(hass).async_get_or_create(area).id
+    devices.async_update_device(device.id, area_id=area_id)
+    return device.id
+
+
+@pytest.mark.parametrize("light_first", [True, False])
+@pytest.mark.parametrize("text", ["turn on the side", "turn off the side"])
+async def test_a_light_and_a_lock_with_the_same_name(hass, text, light_first):
     say, calls = await _setup(hass)
-    hass.states.async_set("lock.lamp_two", "locked", {"friendly_name": "Porch"})
-    hass.states.async_set("light.lamp_two", "off", {"friendly_name": "Porch"})
-    for e in ("lock.lamp_two", "light.lamp_two"):
-        async_expose_entity(hass, conversation.DOMAIN, e, True)
-    await say("turn on the porch")
-    assert not calls["unlock"] and not calls["lock"]
+    pair = [("light.side", "off", "Hall"), ("lock.side", "locked", "Kitchen")]
+    for entity_id, state, area in pair if light_first else reversed(pair):
+        _add(hass, entity_id, "Side", state, area)
+    speaker = _speaker_in(hass, "Kitchen")
+    assert await say(text, speaker) == ROOM_REFUSAL
+    assert _none_called(calls)
+
+
+async def test_a_lock_whose_alias_is_a_lights_name(hass):
+    say, calls = await _setup(hass)
+    _add(hass, "light.side", "Side", "off", "Hall")
+    _add(hass, "lock.back", "Back door", "locked", "Kitchen", aliases=["Side"])
+    speaker = _speaker_in(hass, "Kitchen")
+    assert await say("turn off the side", speaker) == ROOM_REFUSAL
+    assert _none_called(calls)
+
+
+@pytest.mark.parametrize("text", ["open the workshop", "turn on the workshop"])
+async def test_a_light_and_a_garage_door_with_the_same_name(hass, text):
+    say, calls = await _setup(hass)
+    _add(hass, "light.workshop", "Workshop", "off", "Hall")
+    _add(hass, "cover.workshop", "Workshop", "closed", "Kitchen", device_class="garage")
+    speaker = _speaker_in(hass, "Kitchen")
+    assert await say(text, speaker) == ROOM_REFUSAL
+    assert _none_called(calls)
+
+
+async def test_a_light_answers_to_its_alias(hass):
+    say, calls = await _setup(hass)
+    _add(hass, "light.side", "Side", "off", aliases=["Reading light"])
+    await say("turn on the reading light")
+    assert len(calls["light"]) == 1
+
+
+async def test_a_delayed_command_meets_the_guard_when_it_runs(hass):
+    # "Unlock it in one second" is a timer to Home Assistant, which later runs
+    # the words again through this same agent.
+    say, calls = await _setup(hass)
+    speaker = _speaker_in(hass, "Kitchen")
+    real, replies = conversation.async_converse, []
+
+    async def spy(*args, **kwargs):
+        result = await real(*args, **kwargs)
+        replies.append(result.response.speech["plain"]["speech"])
+        return result
+
+    with patch.object(conversation, "async_converse", spy):
+        await say("unlock the front door in 1 second", speaker)
+        await asyncio.sleep(1.5)
+        await hass.async_block_till_done()
+    assert replies[-1] == ROOM_REFUSAL and len(replies) == 2
+    assert _none_called(calls)
 
 
 async def test_a_general_question_does_nothing(hass):

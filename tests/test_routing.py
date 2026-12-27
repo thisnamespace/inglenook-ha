@@ -36,35 +36,35 @@ class FakeResult:
 # --- the allow-list predicate (True == allowed) ----------------------------
 
 def test_lights_allowed():
-    assert intent_allowed_for_room("HassTurnOn", "light", Config()) is True
+    assert intent_allowed_for_room("HassTurnOn", {"light"}, Config()) is True
 
 
 def test_turn_on_without_a_domain_is_denied():
-    assert intent_allowed_for_room("HassTurnOn", None, Config()) is False
+    assert intent_allowed_for_room("HassTurnOn", set(), Config()) is False
 
 
 def test_lock_and_cover_and_camera_and_siren_denied():
-    assert intent_allowed_for_room("HassTurnOn", "lock", Config()) is False
-    assert intent_allowed_for_room("HassTurnOn", "cover", Config()) is False
-    assert intent_allowed_for_room("HassTurnOn", "camera", Config()) is False
-    assert intent_allowed_for_room("HassTurnOn", "switch", Config()) is False
+    assert intent_allowed_for_room("HassTurnOn", {"lock"}, Config()) is False
+    assert intent_allowed_for_room("HassTurnOn", {"cover"}, Config()) is False
+    assert intent_allowed_for_room("HassTurnOn", {"camera"}, Config()) is False
+    assert intent_allowed_for_room("HassTurnOn", {"switch"}, Config()) is False
 
 
 def test_timers_and_weather_allowed_without_a_domain():
-    assert intent_allowed_for_room("HassStartTimer", None, Config()) is True
-    assert intent_allowed_for_room("HassGetWeather", None, Config()) is True
+    assert intent_allowed_for_room("HassStartTimer", set(), Config()) is True
+    assert intent_allowed_for_room("HassGetWeather", set(), Config()) is True
 
 
 def test_unknown_intent_is_denied():
-    assert intent_allowed_for_room("HassSomethingNew", "light", Config()) is False
+    assert intent_allowed_for_room("HassSomethingNew", {"light"}, Config()) is False
 
 
 def test_heating_not_handled_here_yet():
     # Climate by voice needs the clamp handler; until then it is not on the
     # allow-list, band or no band.
-    assert intent_allowed_for_room("HassClimateSetTemperature", "climate", Config()) is False
+    assert intent_allowed_for_room("HassClimateSetTemperature", {"climate"}, Config()) is False
     band = Config(climate_band=(15.0, 25.0))
-    assert intent_allowed_for_room("HassClimateSetTemperature", "climate", band) is False
+    assert intent_allowed_for_room("HassClimateSetTemperature", {"climate"}, band) is False
 
 
 # --- the guard: __call__ returns True to DROP ------------------------------
@@ -82,12 +82,24 @@ def test_guard_drops_a_lock_and_records_it():
 
 
 def test_guard_resolves_a_named_entitys_domain():
-    g = RoomGuard(place=Place.ROOM, resolve_domain=lambda name: "lock")
+    g = RoomGuard(place=Place.ROOM, resolve_domains=lambda name: {"lock"})
     assert g(FakeResult("HassTurnOff", entity_name="front door")) is True  # dropped
     assert g.denied_recognised_intent is True
 
-    g2 = RoomGuard(place=Place.ROOM, resolve_domain=lambda name: "light")
+    g2 = RoomGuard(place=Place.ROOM, resolve_domains=lambda name: {"light"})
     assert g2(FakeResult("HassTurnOn", entity_name="kitchen lamp")) is False  # kept
+
+
+def test_guard_drops_a_name_shared_by_a_light_and_a_lock():
+    # Home Assistant chooses between them after the guard, so both must be fine.
+    g = RoomGuard(place=Place.ROOM, resolve_domains=lambda name: {"light", "lock"})
+    assert g(FakeResult("HassTurnOff", entity_name="side")) is True  # dropped
+    assert g.denied_recognised_intent is True
+
+
+def test_guard_drops_a_name_nothing_answers_to():
+    g = RoomGuard(place=Place.ROOM, resolve_domains=lambda name: set())
+    assert g(FakeResult("HassTurnOn", entity_name="nothing")) is True  # dropped
 
 
 # --- refuse vs escalate -----------------------------------------------------
