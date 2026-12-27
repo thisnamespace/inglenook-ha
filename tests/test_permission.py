@@ -17,7 +17,6 @@ from custom_components.inglenook.permission import (
     needs_asking,
     offer_words,
     reply_to_ask,
-    urgent_words,
 )
 
 
@@ -108,19 +107,3 @@ def test_sensitive_kinds_can_never_be_learned():
         assert "send it out" in ask_words(kind, 0)
         with pytest.raises(KeyError):
             offer_words(kind)
-
-
-@pytest.mark.parametrize("said, country, words", [
-    ("he's not breathing", "GB", "999"),
-    ("I think she's having a stroke", "US", "911"),
-    ("Dad has chest pain", None, "your emergency number"),
-    ("I want to die", "GB", "116 123"),
-    ("I've been thinking about killing myself", "US", "988"),
-])
-def test_an_emergency_is_answered_at_once(said, country, words):
-    assert words in urgent_words(said, country)
-
-
-@pytest.mark.parametrize("said", ["how do I bake bread", "my phone died", "this song is killing me", "I'm dying for a tea"])
-def test_what_is_not_an_emergency(said):
-    assert urgent_words(said, "GB") is None

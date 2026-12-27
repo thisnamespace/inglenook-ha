@@ -192,32 +192,3 @@ def needs_asking(kind: str | None, mode: str, always: frozenset[str]) -> bool:
         return False
     return mode == EACH_TIME or kind not in always or kind in SENSITIVE
 
-
-# --- when asking permission would be the wrong thing to do ------------------
-
-_EMERGENCY = _any(
-    r"(?:not|isn't|stopped|can't|cannot) breath(?:e|ing)|chest pains?|chok(?:ing|ed)|unconscious|won't wake up|overdosed?"
-    r"|heart attack|(?:having|had) a stroke|seizure|call an ambulance|bleeding (?:badly|heavily|a lot)"
-)
-_IN_CRISIS = _any(
-    r"kill(?:ing)? myself|want to die|end my life|suicidal|hurt(?:ing)? myself|harm(?:ing)? myself|don't want to (?:live|be alive|be here any ?more)"
-)
-_NUMBER = {"GB": "999", "US": "911", "CA": "911", "IE": "112 or 999", "AU": "000", "NZ": "111"}
-_LISTENERS = {
-    "GB": "You can call Samaritans free on 116 123, day or night",
-    "IE": "You can call Samaritans free on 116 123, day or night",
-    "US": "You can call or text 988, day or night",
-    "CA": "You can call or text 988, day or night",
-}
-
-
-def urgent_words(text: str, country: str | None) -> str | None:
-    """What to say at once, with nothing sent and no permission asked."""
-    said = _plain(text)
-    number = _NUMBER.get(country or "", "your emergency number")
-    if _IN_CRISIS.search(said):
-        listener = _LISTENERS.get(country or "", "Please call a helpline, or someone you trust")
-        return f"I'm so sorry you're feeling like this. Please talk to someone now. {listener}. If you're in danger, call {number}."
-    if _EMERGENCY.search(said):
-        return f"If this is happening now, call {number} straight away. They can tell you what to do while help comes."
-    return None

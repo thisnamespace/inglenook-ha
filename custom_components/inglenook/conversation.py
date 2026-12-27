@@ -1,6 +1,8 @@
 """The Inglenook conversation entity.
 
-Nothing is done at all if the voice assistant hears or speaks through a cloud
+An emergency, or someone who isn't all right, comes before everything (safety.py).
+
+Nothing else is done if the voice assistant hears or speaks through a cloud
 service (voice.py).
 
 Order of work for each request, once its name has been taken off the front:
@@ -37,7 +39,7 @@ from homeassistant.components.conversation.agent_manager import get_agent_manage
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.helpers import area_registry as ar, intent
+from homeassistant.helpers import area_registry as ar, device_registry as dr, intent
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.httpx_client import get_async_client
@@ -60,6 +62,7 @@ from .const import (
     CONF_NAME,
     CONF_NEVER,
     CONF_PRIVATE_WORDS,
+    CONF_SAFETY,
     CONF_SCENES,
     DEFAULT_DAILY_LIMIT,
     DEFAULT_MODEL,
@@ -67,7 +70,8 @@ from .const import (
     MODELS,
     count_store_key,
 )
-from . import permission as ask_first
+from . import permission as ask_first, safety
+from .alerts import async_alert
 from .controls import DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WEB_SEARCH
 from .convert import convert
 from .day import anything_else, day_report
@@ -230,8 +234,8 @@ class InglenookConversationEntity(ConversationEntity):
         chat_log: conversation.ChatLog,
     ) -> ConversationResult:
         user_input = replace(user_input, text=without_name(user_input.text, self._attr_name))
-        if urgent := ask_first.urgent_words(user_input.text, self.hass.config.country):
-            return self._speak(user_input, urgent)
+        if urgent := safety.spot(user_input.text):
+            return await self._handle_urgent(user_input, urgent)
         if not await async_speech_is_at_home(self.hass, self.entity_id):
             return self._speak(user_input, NOT_AT_HOME)
         if (pending := self._take_pending(_waiting_place(user_input))) and (
@@ -281,6 +285,27 @@ class InglenookConversationEntity(ConversationEntity):
                 user_input, ask_first.WAS_THAT_A_YES, listen=self._ticked(LISTEN)
             )
         return await self._ask_or_look_up(user_input)
+
+    async def _handle_urgent(
+        self, user_input: ConversationInput, urgent: safety.Urgent
+    ) -> ConversationResult:
+        """Say who to call, and alert the chosen phones if it's the kind that
+        should be. What was said goes no further than this."""
+        settings = {
+            **safety.defaults(self.hass.config.country),
+            **self._entry.options.get(CONF_SAFETY, {}),
+        }
+        alert = None
+        if safety.should_alert(urgent, settings):
+            title, message = safety.alert_words(urgent, self._room(user_input))
+            alert = await async_alert(self.hass, settings[safety.PHONES], title, message)
+        return self._speak(user_input, safety.words(urgent, settings, alert))
+
+    def _room(self, user_input: ConversationInput) -> str | None:
+        """The room the speaker is in, if Home Assistant has been told."""
+        device = user_input.device_id and dr.async_get(self.hass).async_get(user_input.device_id)
+        area = device and device.area_id and ar.async_get(self.hass).async_get_area(device.area_id)
+        return area.name if area else None
 
     async def _ask_or_look_up(self, user_input: ConversationInput) -> ConversationResult:
         """The last step before anything is sent."""

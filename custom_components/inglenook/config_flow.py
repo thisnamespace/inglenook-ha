@@ -14,9 +14,12 @@ import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     EntitySelector,
     EntitySelectorConfig,
+    SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -40,12 +43,15 @@ from .const import (
     CONF_NAME,
     CONF_NEVER,
     CONF_PRIVATE_WORDS,
+    CONF_SAFETY,
     CONF_SCENES,
     DEFAULT_DAILY_LIMIT,
     DEFAULT_MODEL,
     DOMAIN,
     MODELS,
 )
+from . import safety
+from .alerts import phones
 from .controls import CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WEB_SEARCH
 from .permission import LEARN, MODES, TOPICS
 from .persona import DEFAULT_NAME, valid_name
@@ -82,6 +88,39 @@ def _tidy_name(hass: HomeAssistant, typed: str) -> str | None:
 def _typed(user_input: dict[str, Any]) -> dict[str, str]:
     """The key, without stray spaces from pasting it."""
     return {CONF_API_KEY: user_input[CONF_API_KEY].strip()}
+
+
+def _safety_form(hass: HomeAssistant, kept: dict[str, Any]) -> section:
+    """Who to call and who to alert. Filled in for the UK, and blank elsewhere."""
+    now = {**safety.defaults(hass.config.country), **kept}
+    found = phones(hass)
+    # One that's been chosen stays listed, even if that phone is off the system
+    options = {**{phone: phone for phone in now[safety.PHONES]}, **found}
+    return section(
+        vol.Schema(
+            {
+                vol.Optional(safety.PHONES, default=now[safety.PHONES]): SelectSelector(
+                    SelectSelectorConfig(
+                        options=[SelectOptionDict(value=k, label=v) for k, v in options.items()],
+                        multiple=True,
+                        mode=SelectSelectorMode.LIST,
+                    )
+                ),
+                **{
+                    vol.Required(key, default=now[key]): BooleanSelector()
+                    for key in (safety.ALERT_EMERGENCY, safety.ALERT_CRISIS)
+                },
+                **{
+                    # A suggestion, not a default, so it can be cleared
+                    vol.Optional(key, description={"suggested_value": now[key]}): TextSelector()
+                    for key in (
+                        safety.NUMBER, safety.LISTENER, safety.CHILD_LISTENER, safety.HARM_HELPLINE
+                    )
+                },
+            }
+        ),
+        {"collapsed": False},
+    )
 
 
 class InglenookConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -146,6 +185,12 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 errors[CONF_BLOCKED_SITES] = "bad_site"
             else:
                 user_input[CONF_NAME] = name
+                if CONF_SAFETY in user_input:  # cleared means none, not the default
+                    lines = (safety.NUMBER, safety.LISTENER, safety.CHILD_LISTENER, safety.HARM_HELPLINE)
+                    given = user_input[CONF_SAFETY]
+                    user_input[CONF_SAFETY] = {
+                        **given, **{line: given.get(line, "").strip() for line in lines}
+                    }
                 user_input[CONF_BLOCKED_SITES] = [
                     _site(s) for s in user_input.get(CONF_BLOCKED_SITES, [])
                 ]
@@ -224,6 +269,7 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(
                     CONF_BLOCKED_SITES, default=current.get(CONF_BLOCKED_SITES, [])
                 ): TextSelector(TextSelectorConfig(multiple=True)),
+                vol.Optional(CONF_SAFETY): _safety_form(self.hass, current.get(CONF_SAFETY, {})),
             }
         )
         return self.async_show_form(

@@ -62,6 +62,27 @@
           "asking": "Looking something up sends the question to Anthropic. When it learns, it offers to stop asking after two yeses to the same kind of thing. Questions that sound personal, or are about health or money, are asked about every time, unless you choose \"Don't ask\".",
           "always_look_up": "What it has learned is added here. Take one out to be asked again.",
           "never_look_up": "It says it has been asked not to."
+        },
+        "sections": {
+          "safety": {
+            "name": "Safety and medical",
+            "description": "If someone says there's an emergency, or that they're not all right, your assistant answers at once. Nothing they say is sent to an AI, stored, or put in an alert. If someone says they're being hurt, no phone is alerted, because it could belong to the person doing it. This is a helping hand, not an alarm: it can miss things, so keep your smoke and carbon monoxide alarms. Don't enter anyone's medical details here.",
+            "data": {
+              "phones": "Phones to alert",
+              "alert_emergency": "Alert them in an emergency",
+              "alert_crisis": "Alert them if someone may want to harm themselves",
+              "emergency_number": "Emergency number",
+              "listener": "Someone to talk to",
+              "child_listener": "Someone for a child to talk to",
+              "harm_helpline": "Help for someone being hurt at home"
+            },
+            "data_description": {
+              "phones": "The parents' phones, for example. They need the Home Assistant app.",
+              "listener": "Read out just as you type it, after \"You can call\".",
+              "child_listener": "Also given when it isn't clear who is speaking.",
+              "alert_crisis": "Your assistant always tells the person that it has done this."
+            }
+          }
         }
       }
     },
