@@ -1,7 +1,8 @@
 """Config and options flow for Inglenook.
 
-The API key is entered once at setup. The heating band is set later in options;
-while either end is unset, heating stays off voice. Nothing here is committed to
+The API key is entered once at setup. The heating band and the daily limit on
+general questions are set later in options; while either end of the band is unset,
+heating stays off voice. Nothing here is committed to
 the repo: Home Assistant stores the entry on the machine.
 """
 from __future__ import annotations
@@ -13,7 +14,14 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 
-from .const import CONF_API_KEY, CONF_CLIMATE_MAX, CONF_CLIMATE_MIN, DOMAIN
+from .const import (
+    CONF_API_KEY,
+    CONF_CLIMATE_MAX,
+    CONF_CLIMATE_MIN,
+    CONF_DAILY_LIMIT,
+    DEFAULT_DAILY_LIMIT,
+    DOMAIN,
+)
 from .place_rule import valid_band
 
 
@@ -43,7 +51,7 @@ class InglenookConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class InglenookOptionsFlow(config_entries.OptionsFlow):
-    """Set the heating band. Leave both blank to keep heating off voice."""
+    """The heating band (blank keeps heating off voice) and the daily limit."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -65,6 +73,10 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                     CONF_CLIMATE_MAX,
                     description={"suggested_value": current.get(CONF_CLIMATE_MAX)},
                 ): vol.Coerce(float),
+                vol.Required(
+                    CONF_DAILY_LIMIT,
+                    default=current.get(CONF_DAILY_LIMIT, DEFAULT_DAILY_LIMIT),
+                ): vol.All(vol.Coerce(int), vol.Range(min=0, max=500)),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema, errors=errors)
