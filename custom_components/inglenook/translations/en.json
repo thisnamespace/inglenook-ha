@@ -43,7 +43,10 @@
           "private_words": "Words to keep private",
           "blocked_sites": "Websites never to use",
           "calendars": "Calendars to read out",
-          "lists": "Lists to read out with good morning"
+          "lists": "Lists to read out with good morning",
+          "asking": "Before looking something up",
+          "always_look_up": "Look these up without asking",
+          "never_look_up": "Never look these up"
         },
         "data_description": {
           "controls": "With follow-up questions ticked, you can say \"next step\" or \"what about tomorrow?\" to the same speaker. Each one sends up to 6 earlier questions and answers from that speaker to Anthropic again, with private words hidden. They're forgotten after 5 quiet minutes, or when you say \"never mind\". With listening ticked, anything heard in those few seconds is treated as a request, so a TV in the background could set it off.",
@@ -55,7 +58,31 @@
           "model": "Haiku suits most household questions. Prices are Anthropic's for the model itself. Web searches cost the same with any of them.",
           "name": "Any name you like, unless someone at home has it. Choose the voice in Settings > Voice assistants, under text-to-speech. It has to be one that runs at home, such as Piper, and so does speech-to-text.",
           "calendars": "For the day ahead. Anyone in the room will hear these. They're read out at home and never sent to an AI. Trips are left out, because they say when the house is empty.",
-          "lists": "Also read out at home and never sent."
+          "lists": "Also read out at home and never sent.",
+          "asking": "Looking something up sends the question to Anthropic. When it learns, it offers to stop asking after two yeses to the same kind of thing. Questions that sound personal, or are about health or money, are asked about every time, unless you choose \"Don't ask\".",
+          "always_look_up": "What it has learned is added here. Take one out to be asked again.",
+          "never_look_up": "It says it has been asked not to."
+        },
+        "sections": {
+          "safety": {
+            "name": "Safety and medical",
+            "description": "If someone says there's an emergency, or that they're not all right, your assistant answers at once. Nothing they say is sent to an AI, stored, or put in an alert. If someone says they're being hurt, no phone is alerted, because it could belong to the person doing it. This is a helping hand, not an alarm: it can miss things, so keep your smoke and carbon monoxide alarms. Don't enter anyone's medical details here.",
+            "data": {
+              "phones": "Phones to alert",
+              "alert_emergency": "Alert them in an emergency",
+              "alert_crisis": "Alert them if someone may want to harm themselves",
+              "emergency_number": "Emergency number",
+              "listener": "Someone to talk to",
+              "child_listener": "Someone for a child to talk to",
+              "harm_helpline": "Help for someone being hurt at home"
+            },
+            "data_description": {
+              "phones": "The parents' phones, for example. They need the Home Assistant app.",
+              "listener": "Read out just as you type it, after \"You can call\".",
+              "child_listener": "Also given when it isn't clear who is speaking.",
+              "alert_crisis": "Your assistant always tells the person that it has done this."
+            }
+          }
         }
       }
     },
@@ -90,6 +117,27 @@
         "claude-haiku-5-5": "Haiku 5.5: fastest and cheapest",
         "claude-sonnet-5-6": "Sonnet 5.6: stronger, 20 times Haiku's price",
         "claude-opus-5-6": "Opus 5.6: strongest, 40 times Haiku's price"
+      }
+    },
+    "asking": {
+      "options": {
+        "learn": "Ask first, and learn what's fine",
+        "each_time": "Ask every time",
+        "dont_ask": "Don't ask"
+      }
+    },
+    "topics": {
+      "options": {
+        "recipes": "Recipes and cooking",
+        "sport": "Sport",
+        "weather": "The weather",
+        "news": "The news",
+        "prices": "Prices",
+        "entertainment": "Films, music and books",
+        "places": "Places and travel",
+        "words": "Words and translations",
+        "fun": "Jokes and stories",
+        "facts": "General knowledge"
       }
     }
   }

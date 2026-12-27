@@ -1,6 +1,8 @@
 """The Inglenook conversation entity.
 
-Nothing is done at all if the voice assistant hears or speaks through a cloud
+An emergency, or someone who isn't all right, comes before everything (safety.py).
+
+Nothing else is done if the voice assistant hears or speaks through a cloud
 service (voice.py).
 
 Order of work for each request, once its name has been taken off the front:
@@ -13,7 +15,8 @@ Order of work for each request, once its name has been taken off the front:
   3. A conversion is worked out here, with nothing sent.
   4. Not recognised: a second look, because a hidden lock isn't recognised in
      step 1. Anything about the home gets the same fixed answer.
-  5. What is left is a general question. The words alone go to a model,
+  5. What is left is a general question. It asks before looking it up, unless it has
+     been told that's fine for this kind of thing (permission.py). Then the words alone go to a model,
      with private ones swapped for aliases, up to a daily limit. If follow-up
      questions are ticked, the last few from the same speaker go too.
 
@@ -36,7 +39,7 @@ from homeassistant.components.conversation.agent_manager import get_agent_manage
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.helpers import area_registry as ar, intent
+from homeassistant.helpers import area_registry as ar, device_registry as dr, intent
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.httpx_client import get_async_client
@@ -45,7 +48,9 @@ from homeassistant.util import dt as dt_util
 
 from .brain import Brain, DailyBudget, Reply, Search, answer, anthropic_brain
 from .const import (
+    CONF_ALWAYS,
     CONF_API_KEY,
+    CONF_ASKING,
     CONF_BLOCKED_SITES,
     CONF_CALENDARS,
     CONF_CLIMATE_MAX,
@@ -55,13 +60,18 @@ from .const import (
     CONF_LISTS,
     CONF_MODEL,
     CONF_NAME,
+    CONF_NEVER,
     CONF_PRIVATE_WORDS,
+    CONF_SAFETY,
     CONF_SCENES,
     DEFAULT_DAILY_LIMIT,
     DEFAULT_MODEL,
+    LEARNED,
     MODELS,
     count_store_key,
 )
+from . import permission as ask_first, safety
+from .alerts import async_alert
 from .controls import DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WEB_SEARCH
 from .convert import convert
 from .day import anything_else, day_report
@@ -91,6 +101,11 @@ _NOT_THINGS = frozenset({"person", "zone", "weather", "sun", "conversation"})
 
 def _origin(user_input: ConversationInput) -> str:
     return user_input.satellite_id or user_input.device_id or ""
+
+
+def _waiting_place(user_input: ConversationInput) -> str:
+    """Where a yes has to come from: the same speaker, or the same typed chat."""
+    return _origin(user_input) or user_input.conversation_id or ""
 
 
 async def async_setup_entry(
@@ -155,12 +170,18 @@ class InglenookConversationEntity(ConversationEntity):
         # The same whatever the home calls it, so voice assistants keep working
         self.entity_id = "conversation.inglenook"
         self._asked_the_day: dict[str, float] = {}
+        self._pending: dict[str, tuple[ask_first.Pending, CALLBACK_TYPE]] = {}
+        self._yeses: dict[str, int] = {}
+        self._offered: set[str] = set()
+        self._times_asked = 0
         self._talks = FollowUps()
         self._forget_later: dict[str, CALLBACK_TYPE] = {}
 
     async def async_will_remove_from_hass(self) -> None:
         for speaker in list(self._forget_later):
             self._forget(speaker)
+        for waiting in list(self._pending):
+            self._take_pending(waiting)
 
     @property
     def supported_languages(self) -> str:
@@ -213,8 +234,14 @@ class InglenookConversationEntity(ConversationEntity):
         chat_log: conversation.ChatLog,
     ) -> ConversationResult:
         user_input = replace(user_input, text=without_name(user_input.text, self._attr_name))
+        if urgent := safety.spot(user_input.text):
+            return await self._handle_urgent(user_input, urgent)
         if not await async_speech_is_at_home(self.hass, self.entity_id):
             return self._speak(user_input, NOT_AT_HOME)
+        if (pending := self._take_pending(_waiting_place(user_input))) and (
+            said := ask_first.reply_to_ask(user_input.text)
+        ):
+            return await self._after_asking(user_input, pending, said)
         if at_home := await self._answer_at_home(user_input):
             return at_home
 
@@ -252,6 +279,131 @@ class InglenookConversationEntity(ConversationEntity):
         if await self._is_about_the_home(user_input):
             return self._speak(user_input, ROOM_REFUSAL)
 
+        if pending and ask_first.half_an_answer(user_input.text):
+            self._wait_for_yes(user_input, pending)
+            return self._speak(
+                user_input, ask_first.WAS_THAT_A_YES, listen=self._ticked(LISTEN)
+            )
+        return await self._ask_or_look_up(user_input)
+
+    async def _handle_urgent(
+        self, user_input: ConversationInput, urgent: safety.Urgent
+    ) -> ConversationResult:
+        """Say who to call, and alert the chosen phones if it's the kind that
+        should be. What was said goes no further than this."""
+        settings = {
+            **safety.defaults(self.hass.config.country),
+            **self._entry.options.get(CONF_SAFETY, {}),
+        }
+        alert = None
+        if safety.should_alert(urgent, settings):
+            title, message = safety.alert_words(urgent, self._room(user_input))
+            alert = await async_alert(self.hass, settings[safety.PHONES], title, message)
+        return self._speak(user_input, safety.words(urgent, settings, alert))
+
+    def _room(self, user_input: ConversationInput) -> str | None:
+        """The room the speaker is in, if Home Assistant has been told."""
+        device = user_input.device_id and dr.async_get(self.hass).async_get(user_input.device_id)
+        area = device and device.area_id and ar.async_get(self.hass).async_get_area(device.area_id)
+        return area.name if area else None
+
+    async def _ask_or_look_up(self, user_input: ConversationInput) -> ConversationResult:
+        """The last step before anything is sent."""
+        text, options = user_input.text, self._entry.options
+        if not self._budget.any_left(dt_util.now().date()):
+            return await self._look_up(user_input, None)  # says why, and sends nothing
+        in_a_talk = bool((speaker := self._speaker(user_input)) and self._talks.shield(speaker))
+        if not in_a_talk and (stray := ask_first.reply_to_ask(text)):
+            return self._speak(
+                user_input, ask_first.LEFT_IT if stray == ask_first.NO else ask_first.LOST_TRACK
+            )
+        # A name or a private word is only known to the shield
+        kind = ask_first.kind_of(text, names_someone=self._shield(None).hide(text) != text)
+        if kind in options.get(CONF_NEVER, ()):
+            return self._speak(user_input, ask_first.wont_words(kind))
+        mode = options.get(CONF_ASKING, ask_first.LEARN)
+        carrying_on = (
+            in_a_talk
+            and mode == ask_first.LEARN
+            and kind not in ask_first.SENSITIVE
+            and ask_first.carries_on(text)
+        )
+        always = frozenset(options.get(CONF_ALWAYS, ()))
+        if carrying_on or not ask_first.needs_asking(kind, mode, always):
+            return await self._look_up(user_input, kind)
+        self._times_asked += 1
+        self._wait_for_yes(user_input, ask_first.Pending(kind, text))
+        return self._speak(
+            user_input,
+            ask_first.ask_words(kind, self._times_asked),
+            listen=self._ticked(LISTEN),
+        )
+
+    def _wait_for_yes(self, user_input: ConversationInput, pending: ask_first.Pending) -> None:
+        """Hold it, in memory, until it's answered or a minute has gone."""
+        place = _waiting_place(user_input)
+        self._take_pending(place)
+
+        @callback
+        def give_up(_now: datetime) -> None:
+            self._pending.pop(place, None)
+
+        self._pending[place] = (
+            pending,
+            async_call_later(self.hass, ask_first.WAIT_SECONDS, give_up),
+        )
+
+    @callback
+    def _take_pending(self, place: str) -> ask_first.Pending | None:
+        if (waiting := self._pending.pop(place, None)) is None:
+            return None
+        pending, cancel = waiting
+        cancel()
+        return pending
+
+    async def _after_asking(
+        self, user_input: ConversationInput, pending: ask_first.Pending, said: str
+    ) -> ConversationResult:
+        """They were asked, and this is the answer."""
+        kind, agreed = pending.kind, said in (ask_first.YES, ask_first.ALWAYS)
+        learning = self._entry.options.get(CONF_ASKING, ask_first.LEARN) == ask_first.LEARN
+        can_learn = learning and kind in ask_first.TOPICS
+        if pending.question is None:  # the offer to stop asking
+            if agreed:
+                self._learn(CONF_ALWAYS, kind)
+                return self._speak(user_input, ask_first.learned_words(kind))
+            return self._speak(user_input, "All right, I'll keep asking.")
+        if not agreed:
+            if said == ask_first.NEVER and can_learn:
+                self._learn(CONF_NEVER, kind)
+                return self._speak(user_input, f"All right. {ask_first.wont_words(kind)}")
+            return self._speak(user_input, ask_first.LEFT_IT)
+        if said == ask_first.ALWAYS and can_learn:
+            self._learn(CONF_ALWAYS, kind)
+        question = replace(user_input, text=pending.question)
+        offer = said == ask_first.YES and can_learn and self._time_to_offer(kind)
+        return await self._look_up(question, kind, offer=offer)
+
+    def _time_to_offer(self, kind: str) -> bool:
+        """After the second yes to one kind of thing, and then not again."""
+        self._yeses[kind] = self._yeses.get(kind, 0) + 1
+        if self._yeses[kind] < ask_first.YESES_BEFORE_OFFERING or kind in self._offered:
+            return False
+        self._offered.add(kind)
+        return True
+
+    def _learn(self, where: str, kind: str) -> None:
+        """Kept in the options, where the owner can see it and take it back."""
+        options = dict(self._entry.options)
+        for key in LEARNED:
+            kept = [k for k in options.get(key, []) if k != kind]
+            options[key] = [*kept, kind] if key == where else kept
+        self.hass.config_entries.async_update_entry(self._entry, options=options)
+
+    async def _look_up(
+        self, user_input: ConversationInput, kind: str | None, *, offer: bool = False
+    ) -> ConversationResult:
+        """Send the question. Everything that has to be asked has been."""
         self._asked_the_day.pop(_origin(user_input), None)
         speaker = self._speaker(user_input)
         shield = self._shield(speaker)
@@ -266,10 +418,12 @@ class InglenookConversationEntity(ConversationEntity):
         )
         if speaker and reply.answered:
             self._remember(speaker, shield, question, reply)
-        asks = bool(speaker) and reply.answered and reply.spoken.endswith("?")
-        return self._speak(
-            user_input, shield.reveal(reply.spoken), listen=asks and self._ticked(LISTEN)
-        )
+        words = shield.reveal(reply.spoken)
+        asks = bool(speaker) and reply.answered and words.endswith("?")
+        if offer and reply.answered and not asks and kind:
+            self._wait_for_yes(user_input, ask_first.Pending(kind))
+            words, asks = f"{words} {ask_first.offer_words(kind)}", True
+        return self._speak(user_input, words, listen=asks and self._ticked(LISTEN))
 
     def _ticked(self, box: str) -> bool:
         return box in self._entry.options.get(CONF_CONTROLS, DEFAULT_CONTROLS)
