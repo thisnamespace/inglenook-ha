@@ -64,6 +64,24 @@
           "never_look_up": "It says it has been asked not to."
         },
         "sections": {
+          "children": {
+            "name": "Children",
+            "description": "When your assistant is talking to a child, everything it says is worded for them: lights, music, meals, films, homework, all of it. Suggestions suit their age. It won't take a child's yes to look something up. It only looks up the kinds of thing under \"Look these up without asking\", and never anything personal. It goes by the room, and by the voice in any room if you have a sensor for that.",
+            "data": {
+              "younger_rooms": "Rooms of younger children (up to about 7)",
+              "older_rooms": "Rooms of older children (about 8 to 12)",
+              "music_by_name": "Let them play music by name",
+              "voice_sensors": "Sensors that hear who is speaking",
+              "younger_names": "Younger children's names, as the sensor gives them",
+              "older_names": "Older children's names, as the sensor gives them"
+            },
+            "data_description": {
+              "younger_rooms": "Leave out shared rooms, such as the kitchen, unless you want it to speak to everyone there as a child.",
+              "music_by_name": "It plays the first match and can't tell if a song is explicit. Only switch this on if the music account blocks explicit songs.",
+              "voice_sensors": "From a voice recognition service on your own machine. It should give a name, or just \"child\" or \"adult\". A wrong guess can only make your assistant gentler. Tell guests if you use one.",
+              "younger_names": "Kept in Home Assistant and never sent."
+            }
+          },
           "safety": {
             "name": "Safety and medical",
             "description": "If someone says there's an emergency, or that they're not all right, your assistant answers at once. Nothing they say is sent to an AI, stored, or put in an alert. If someone says they're being hurt, no phone is alerted, because it could belong to the person doing it. This is a helping hand, not an alarm: it can miss things, so keep your smoke and carbon monoxide alarms. Don't enter anyone's medical details here.",

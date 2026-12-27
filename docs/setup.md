@@ -50,6 +50,49 @@ plain code, since asking a model whether a question is private would send it.
 The kinds are lists of English words, so they can be wrong. If none fits, it asks.
 The options can also make it ask every time, or not at all.
 
+## Speaking to a child
+
+The options list the children's rooms, younger and older. There, every reply is
+worded for a child. `manner.py` holds a child's version of each fixed line, and a test
+fails if one is missing. Home Assistant's own replies get a friendlier start. The
+model is told the age, and to suggest only what suits it: gentle age ratings, clean
+songs, and which cooking steps need a grown-up. That part is an instruction to a
+model, so it can go wrong. The rest of this section is enforced in code.
+
+- It goes by the room, and in any other room by the voice, if there's a sensor for it
+  (below). When neither says so, the words suit anyone.
+- A child's yes doesn't send anything. Only the kinds of thing listed under "Look
+  these up without asking" are looked up, and nothing can be added from their room.
+- Anything personal, or about health or money, is never sent from there. It says to
+  tell a grown-up.
+- Playing music by name is off there until it's switched on, because Home Assistant
+  plays the first match and can't tell if it's explicit.
+- The refusal there is "That's one to ask a grown-up", since a child may have no phone.
+  It's still the same every time, so it gives nothing away.
+
+### Hearing a child in any room
+
+`hearing.py` reads a sensor. It doesn't listen, and this repo has no voice recognition
+in it. Another service on the home's own machine has to provide a sensor that:
+
+- belongs to the same device as the speaker
+- has a new state for each request, before Home Assistant passes on the words
+- says a name, or `child` or `adult`, and `unknown` when it can't tell
+
+Voxprint's speaker sensor is built that way, going by its code in December 2026. It
+hasn't been tried with this.
+
+- A voice can only make replies gentler. A grown-up's voice opens nothing, and a
+  child's room stays a child's whoever speaks.
+- Very short words can't be told apart, so after a child is heard, the next 2 minutes
+  at that speaker count as theirs, until a grown-up is heard.
+- A child's yes doesn't answer a question put to a grown-up, if the voice is heard. A
+  bare "yes" may be too short for that.
+- When it changes between a child and anyone else, the conversation starts again, so
+  neither hears about the other's.
+- What was heard isn't stored, logged or sent. The voice service keeps voiceprints, so
+  everyone enrolled should agree, a parent for a child, and guests should be told.
+
 ## Safety
 
 `safety.py` runs before everything else, even the check for a local voice.
@@ -71,8 +114,8 @@ against childline.org.uk, gov.uk and NHS pages.
   when it didn't.
 - A room still can't send a message. Nobody can choose the words or who gets it.
 - Harm can't be made to alert anyone, in the options or in code. A test checks that.
-- It can't tell who is speaking, so its words suit anyone. `words(child=True)` is
-  ready for when it can.
+- In a child's room it uses a child's words and gives the child's helpline. Elsewhere it
+  can't tell who is speaking, so the words suit anyone.
 - The phrases are English and will miss some. It's no substitute for an alarm.
 
 ## General questions

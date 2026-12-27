@@ -16,6 +16,8 @@ from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers.selector import (
+    AreaSelector,
+    AreaSelectorConfig,
     BooleanSelector,
     EntitySelector,
     EntitySelectorConfig,
@@ -34,6 +36,8 @@ from .const import (
     CONF_ASKING,
     CONF_BLOCKED_SITES,
     CONF_CALENDARS,
+    CONF_CHILD_MUSIC,
+    CONF_CHILDREN,
     CONF_CLIMATE_MAX,
     CONF_CLIMATE_MIN,
     CONF_CONTROLS,
@@ -42,9 +46,14 @@ from .const import (
     CONF_MODEL,
     CONF_NAME,
     CONF_NEVER,
+    CONF_OLDER,
+    CONF_OLDER_NAMES,
     CONF_PRIVATE_WORDS,
     CONF_SAFETY,
     CONF_SCENES,
+    CONF_VOICE_SENSORS,
+    CONF_YOUNGER,
+    CONF_YOUNGER_NAMES,
     DEFAULT_DAILY_LIMIT,
     DEFAULT_MODEL,
     DOMAIN,
@@ -88,6 +97,35 @@ def _tidy_name(hass: HomeAssistant, typed: str) -> str | None:
 def _typed(user_input: dict[str, Any]) -> dict[str, str]:
     """The key, without stray spaces from pasting it."""
     return {CONF_API_KEY: user_input[CONF_API_KEY].strip()}
+
+
+def _children_form(kept: dict[str, Any]) -> section:
+    """The children's rooms. Everywhere else, it speaks so as to suit anyone."""
+    return section(
+        vol.Schema(
+            {
+                **{
+                    vol.Optional(key, default=kept.get(key, [])): AreaSelector(
+                        AreaSelectorConfig(multiple=True)
+                    )
+                    for key in (CONF_YOUNGER, CONF_OLDER)
+                },
+                vol.Optional(
+                    CONF_VOICE_SENSORS, default=kept.get(CONF_VOICE_SENSORS, [])
+                ): EntitySelector(EntitySelectorConfig(domain="sensor", multiple=True)),
+                **{
+                    vol.Optional(key, default=kept.get(key, [])): TextSelector(
+                        TextSelectorConfig(multiple=True)
+                    )
+                    for key in (CONF_YOUNGER_NAMES, CONF_OLDER_NAMES)
+                },
+                vol.Required(
+                    CONF_CHILD_MUSIC, default=kept.get(CONF_CHILD_MUSIC, False)
+                ): BooleanSelector(),
+            }
+        ),
+        {"collapsed": False},
+    )
 
 
 def _safety_form(hass: HomeAssistant, kept: dict[str, Any]) -> section:
@@ -269,6 +307,7 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(
                     CONF_BLOCKED_SITES, default=current.get(CONF_BLOCKED_SITES, [])
                 ): TextSelector(TextSelectorConfig(multiple=True)),
+                vol.Optional(CONF_CHILDREN): _children_form(current.get(CONF_CHILDREN, {})),
                 vol.Optional(CONF_SAFETY): _safety_form(self.hass, current.get(CONF_SAFETY, {})),
             }
         )

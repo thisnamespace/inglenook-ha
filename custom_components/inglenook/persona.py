@@ -75,7 +75,7 @@ def _plain(text: str) -> str:
     return re.sub(r"[^\w' ]+", " ", text.casefold().replace("\u2019", "'")).strip()
 
 
-def courtesy(text: str, name: str) -> Courtesy | None:
+def courtesy(text: str, name: str, *, child: bool = False) -> Courtesy | None:
     """The reply to a greeting or a thank you, or None if this is neither. `text`
     has had the name taken off, so calling the name alone leaves nothing."""
     said = " ".join(_plain(text).split())
@@ -99,6 +99,8 @@ def courtesy(text: str, name: str) -> Courtesy | None:
         r"(?:what's|what is) your name|who are you|are you (?:a )?(?:real(?: person)?|human|person|robot|(?:an )?ai)",
         said,
     ):
+        if child:
+            return Courtesy(f"I'm {name}! I'm a computer helper, not a real person.")
         return Courtesy(f"I'm {name}, the assistant for this home. I'm an AI, not a person.")
     return None
 
