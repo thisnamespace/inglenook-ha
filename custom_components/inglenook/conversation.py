@@ -8,7 +8,7 @@ Order of work for each request:
   3. Not recognised: a second look, because a hidden lock isn't recognised in
      step 1. Anything about the home gets the same fixed answer.
   4. What is left is a general question. The words alone go to a small model,
-     up to a daily limit.
+     with private ones swapped for aliases, up to a daily limit.
 
 Every request this entity sees comes from a room-class satellite; the private,
 per-person half lives in the app, not here.
@@ -35,18 +35,20 @@ from homeassistant.helpers.httpx_client import get_async_client
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .brain import Brain, DailyBudget, answer, anthropic_brain
+from .brain import Brain, DailyBudget, Search, answer, anthropic_brain
 from .const import (
     CONF_API_KEY,
+    CONF_BLOCKED_SITES,
     CONF_CLIMATE_MAX,
     CONF_CLIMATE_MIN,
     CONF_CONTROLS,
     CONF_DAILY_LIMIT,
+    CONF_PRIVATE_WORDS,
     CONF_SCENES,
     DEFAULT_DAILY_LIMIT,
     count_store_key,
 )
-from .controls import DEFAULT_CONTROLS, QUESTIONS
+from .controls import DEFAULT_CONTROLS, QUESTIONS, WEB_SEARCH
 from .place_rule import Config, Place, ROOM_REFUSAL, valid_band
 from .routing import (
     RoomGuard,
@@ -56,6 +58,7 @@ from .routing import (
     sounds_like_a_command,
 )
 from .scenes import unsafe_scenes
+from .shield import Shield
 
 
 async def async_setup_entry(
@@ -73,18 +76,27 @@ async def async_setup_entry(
         day=date.fromisoformat(kept["day"]) if kept.get("day") else None,
         used=kept.get("used", 0),
     )
-    brain = await _async_brain(hass, entry.data[CONF_API_KEY])
+    brain = await _async_brain(hass, entry)
     async_add_entities([InglenookConversationEntity(entry, brain, budget, store)])
 
 
-async def _async_brain(hass: HomeAssistant, api_key: str) -> Brain:
+async def _async_brain(hass: HomeAssistant, entry: ConfigEntry) -> Brain:
     """Build the client off the event loop, since it reads certificates."""
+    search = None
+    if WEB_SEARCH in entry.options.get(CONF_CONTROLS, DEFAULT_CONTROLS):
+        search = Search(
+            country=hass.config.country,
+            blocked=tuple(entry.options.get(CONF_BLOCKED_SITES, ())),
+        )
 
     def create() -> Brain:
         import anthropic
 
         return anthropic_brain(
-            anthropic.AsyncAnthropic(api_key=api_key, http_client=http_client)
+            anthropic.AsyncAnthropic(
+                api_key=entry.data[CONF_API_KEY], http_client=http_client
+            ),
+            search,
         )
 
     http_client = get_async_client(hass)
@@ -184,14 +196,23 @@ class InglenookConversationEntity(ConversationEntity):
         if await self._is_about_the_home(user_input):
             return self._speak(user_input, ROOM_REFUSAL)
 
+        shield = self._shield()
         reply = await answer(
-            user_input.text,
+            shield.hide(user_input.text),
             self._brain,
             self._budget,
             dt_util.now().date(),
             self._save_count,
         )
-        return self._speak(user_input, reply)
+        return self._speak(user_input, shield.reveal(reply))
+
+    def _shield(self) -> Shield:
+        """Hides what this home keeps about its people. New for each question."""
+        return Shield(
+            people=[state.name for state in self.hass.states.async_all("person")],
+            places=[state.name for state in self.hass.states.async_all("zone")],
+            words=self._entry.options.get(CONF_PRIVATE_WORDS, ()),
+        )
 
     async def _is_about_the_home(self, user_input: ConversationInput) -> bool:
         """The last check before a model: a home request that wasn't recognised

@@ -16,7 +16,7 @@ from custom_components.inglenook.const import (
 from custom_components.inglenook.controls import CONTROLS, DEFAULT_CONTROLS
 from custom_components.inglenook.place_rule import ROOM_REFUSAL
 
-EVERYTHING = {CONF_CONTROLS: [*CONTROLS, "questions"]}
+EVERYTHING = {CONF_CONTROLS: [*CONTROLS, "questions", "web_search"]}
 
 
 async def test_unticking_lights_refuses_them(hass, no_provider):
