@@ -1,7 +1,11 @@
 """Its name, and what is said back to a greeting. Invented names only."""
+import re
+from pathlib import Path
+
 import pytest
 
 from custom_components.inglenook.persona import (
+    DEFAULT_NAME,
     DayAsked,
     asks_for_the_day,
     courtesy,
@@ -102,3 +106,11 @@ def test_asking_for_the_day(said, asked):
 def test_and_tomorrow_only_counts_straight_after():
     for said in ("what about tomorrow", "and tomorrow?", "tomorrow"):
         assert asks_for_the_day(said, just_asked=True) == DayAsked(tomorrow=True)
+
+
+def test_no_name_is_built_in_but_the_default():
+    folder = Path(__file__).parents[1] / "custom_components/inglenook"
+    assert DEFAULT_NAME == "Nook"
+    for file in [*folder.glob("*.py"), folder / "translations/en.json"]:
+        code = re.sub(r'""".*?"""|#.*', "", file.read_text(), flags=re.DOTALL)
+        assert "Mary" not in code, file.name

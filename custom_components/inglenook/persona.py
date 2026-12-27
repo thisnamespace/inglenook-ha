@@ -1,6 +1,7 @@
 """The assistant as someone to talk to: its name, and everyday courtesies.
 
-The family picks the name. Being greeted, thanked or told "that's all" is answered
+The name belongs to the home: it's asked for at setup and kept with that home's
+settings. No name is built in but the default. Being greeted, thanked or told "that's all" is answered
 here, so it is instant, works with the internet down, and sends nothing.
 
 The voice itself is chosen in Home Assistant, on the voice assistant's own page.
@@ -11,7 +12,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-DEFAULT_NAME = "Inglenook"
+DEFAULT_NAME = "Nook"  # only until the home picks its own
 HELP = "What can I do for you?"
 
 # Other companies' assistants. Answering to one would confuse people about whose
