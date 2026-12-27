@@ -5,11 +5,13 @@
         "title": "Set up Inglenook",
         "data": {
           "name": "What to call your assistant",
+          "level": "How private should it be?",
           "api_key": "Anthropic API key"
         },
         "data_description": {
           "name": "Your home's own name for it. You can change this at any time.",
-          "api_key": "From console.anthropic.com. It's kept by Home Assistant on this machine. Use a key made just for Inglenook, with a monthly spending limit."
+          "api_key": "From console.anthropic.com. It's kept by Home Assistant on this machine. Use a key made just for Inglenook, with a monthly spending limit.",
+          "level": "A starting point. Every setting can be changed afterwards. Heating, cameras and calendars stay off until you set them up, whichever you pick."
         }
       },
       "reconfigure": {
@@ -31,9 +33,10 @@
     "step": {
       "init": {
         "title": "What a room may use",
-        "description": "Anyone in the room can use what you tick. Choose which lights, speakers and radiators in Settings > Voice assistants > Expose. Locks, doors, alarms and cameras are never available from a room.",
+        "description": "Anyone in the room can use what you tick. Choose which lights, speakers and radiators in Settings > Voice assistants > Expose. Locks, doors and alarms are never available from a room. A camera is only if you pick it below.",
         "data": {
           "name": "What to call your assistant",
+          "level": "Start again from a privacy level",
           "controls": "A room may use",
           "scenes": "Scenes a room may run",
           "climate_min": "Lowest heating (°C)",
@@ -51,7 +54,7 @@
         "data_description": {
           "controls": "With follow-up questions ticked, you can say \"next step\" or \"what about tomorrow?\" to the same speaker. Each one sends up to 6 earlier questions and answers from that speaker to Anthropic again, with private words hidden. They're forgotten after 5 quiet minutes, or when you say \"never mind\". With listening ticked, anything heard in those few seconds is treated as a request, so a TV in the background could set it off.",
           "scenes": "Only scenes that change nothing but lights, speakers and TVs.",
-          "climate_min": "A room can only set the heating between these two. Leave both blank to keep heating off voice.",
+          "climate_min": "Heating stays off voice until you set both. A room can then only set it between these two.",
           "daily_limit": "Each one sends the words of the question to Anthropic, with private words hidden. 0 turns this off. With web search ticked, each question can also use up to 2 searches, which Anthropic charges for.",
           "private_words": "Your surname or street, for example. They're always swapped for an alias before a question is sent, and so are the names of people in Home Assistant. Leave towns out, or \"weather in\" your town can't be looked up.",
           "blocked_sites": "For example, example.com",
@@ -61,9 +64,25 @@
           "lists": "Also read out at home and never sent.",
           "asking": "Looking something up sends the question to Anthropic. When it learns, it offers to stop asking after two yeses to the same kind of thing. Questions that sound personal, or are about health or money, are asked about every time, unless you choose \"Don't ask\".",
           "always_look_up": "What it has learned is added here. Take one out to be asked again.",
-          "never_look_up": "It says it has been asked not to."
+          "never_look_up": "It says it has been asked not to.",
+          "level": "This ticks the boxes below to match and shows them to you. Nothing is saved until you submit again."
         },
         "sections": {
+          "cameras": {
+            "name": "Cameras on a screen",
+            "description": "Say \"show me the baby monitor\" and it goes on a screen in the same room. Anyone in that room can ask, guests included, but not in a child's room or if it hears a child. The picture is never sent to an AI. It's a convenience, so keep a proper baby monitor.",
+            "data": {
+              "cameras": "Cameras a room may show",
+              "players": "TVs and screens that may show them",
+              "dashboards": "Rooms with a Home Assistant dashboard that may show them",
+              "minutes": "Close the picture after (minutes)"
+            },
+            "data_description": {
+              "cameras": "It answers to the camera's name in Home Assistant, and to its aliases.",
+              "players": "They have to be able to play a video stream. Put each one in its room in Home Assistant.",
+              "dashboards": "Each room gets a sensor that says which camera to show. The set-up guide has the card to add to the dashboard."
+            }
+          },
           "children": {
             "name": "Children",
             "description": "When your assistant is talking to a child, everything it says is worded for them: lights, music, meals, films, homework, all of it. Suggestions suit their age. It won't take a child's yes to look something up. It only looks up the kinds of thing under \"Look these up without asking\", and never anything personal. It goes by the room, and by the voice in any room if you have a sensor for that.",
@@ -159,6 +178,13 @@
         "words": "Words and translations",
         "fun": "Jokes and stories",
         "facts": "General knowledge"
+      }
+    },
+    "level": {
+      "options": {
+        "private": "Private: controls the home, and never asks an AI",
+        "balanced": "Balanced: also answers general questions, asking you first",
+        "open": "Open: everything it can do, web search included"
       }
     }
   }

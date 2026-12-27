@@ -10,6 +10,9 @@ These rules do not bend.
    or hobs, buying, sending messages, or when the house will be empty. The
    answer is always "Ask me that on your phone". In a child's room it is always
    "That's one to ask a grown-up".
+   One exception, the owner's to make: a camera they have picked may go on a
+   screen they have picked, in the same room. Never for a child, and the
+   picture never goes to a model.
 3. **Code enforces this, never a prompt.** Never give the model a tool or fact
    it must not use. If you can't tell where a request came from, treat it as a
    room.

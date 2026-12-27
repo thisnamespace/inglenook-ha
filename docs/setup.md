@@ -188,6 +188,49 @@ code, and a test checks that. `watch.py` reads the words and `finding.py` asks t
   missing films. It's kept in memory for an hour and never sent to a model.
 - With nothing at home to suggest, it can offer to look up a film, as with any question.
 
+## How private
+
+At setup the home picks a level, and the options can go back to one. `levels.py` holds
+them. A level only ticks boxes, and every box can still be changed.
+
+| Level | What it ticks |
+| --- | --- |
+| Private | The home's own controls. Nothing goes to an AI |
+| Balanced | That, the day ahead, and general questions, asking first |
+| Open | Every box, web search included |
+
+Heating limits, cameras, calendars, scenes and a child's apps aren't part of a level.
+They stay off until the home sets them. No level can add a lock, a door or an alarm.
+
+## Cameras on a screen
+
+None until the home picks the cameras and the screens. Then "show me the baby monitor"
+puts it on a screen in the same room as the speaker, for 10 minutes unless that's
+changed. "Close the camera" ends it sooner.
+
+- **A TV or screen** has to accept a video stream from Home Assistant's `camera.play_stream`.
+- **A dashboard,** such as one open in a browser, uses a sensor. Each room picked gets one,
+  `sensor.inglenook_kitchen_screen` for the kitchen, with the camera to show or `none`.
+  Add this card for each camera:
+
+      type: conditional
+      conditions:
+        - condition: state
+          entity: sensor.inglenook_kitchen_screen
+          state: camera.baby_monitor
+      card:
+        type: picture-entity
+        entity: camera.baby_monitor
+        camera_view: live
+
+- It answers to the camera's name and aliases, and only to the whole sentence.
+- Anyone in the room can ask, guests included. A child's room or a child's voice is
+  refused.
+- With a dashboard, it can't tell whether the page is open or the picture has loaded. It
+  only knows if the camera itself is unavailable, and then it says to go and look.
+- The picture is never sent to a model. Home Assistant's history keeps which camera was
+  shown and when, unless that sensor is left out of the recorder.
+
 ## Private words
 
 `shield.py` turns "what should Sam cook" into "what should Person A cook" before it
