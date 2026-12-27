@@ -1,5 +1,8 @@
 """The Inglenook conversation entity.
 
+Nothing is done at all if the voice assistant hears or speaks through a cloud
+service (voice.py).
+
 Order of work for each request, once its name has been taken off the front:
   0. A greeting, or a question about the day ahead: answered by plain code, from
      what the owner picked. A model never sees any of it.
@@ -77,7 +80,7 @@ from .routing import (
 )
 from .scenes import unsafe_scenes
 from .shield import Shield
-from .voice import NOT_AT_HOME, async_voice_is_at_home
+from .voice import NOT_AT_HOME, async_speech_is_at_home
 
 
 DAY_OFF = "I can't see the calendar from here. It can be switched on in Inglenook's settings"
@@ -149,6 +152,8 @@ class InglenookConversationEntity(ConversationEntity):
         self._store = store
         self._attr_unique_id = entry.entry_id
         self._attr_name = entry.options.get(CONF_NAME) or DEFAULT_NAME
+        # The same whatever the home calls it, so voice assistants keep working
+        self.entity_id = "conversation.inglenook"
         self._asked_the_day: dict[str, float] = {}
         self._talks = FollowUps()
         self._forget_later: dict[str, CALLBACK_TYPE] = {}
@@ -208,6 +213,8 @@ class InglenookConversationEntity(ConversationEntity):
         chat_log: conversation.ChatLog,
     ) -> ConversationResult:
         user_input = replace(user_input, text=without_name(user_input.text, self._attr_name))
+        if not await async_speech_is_at_home(self.hass, self.entity_id):
+            return self._speak(user_input, NOT_AT_HOME)
         if at_home := await self._answer_at_home(user_input):
             return at_home
 
@@ -276,8 +283,6 @@ class InglenookConversationEntity(ConversationEntity):
             just_asked=now - self._asked_the_day.get(origin, -KEEP_SECONDS) < KEEP_SECONDS,
         )
         if asked and self._ticked(DAY):
-            if not await async_voice_is_at_home(self.hass, self.entity_id):
-                return self._speak(user_input, NOT_AT_HOME)
             today = dt_util.now()
             household = await async_read(
                 self.hass,

@@ -16,6 +16,7 @@ from test_entity import _add, _none_called, _speaker_in
 from test_questions import _setup_hidden
 
 from custom_components.inglenook.const import (
+    CONF_API_KEY,
     CONF_CALENDARS,
     CONF_CONTROLS,
     CONF_LISTS,
@@ -150,22 +151,42 @@ async def test_a_calendar_that_fails_is_said_and_its_error_is_not_logged(hass, h
     assert "Secret dinner" not in caplog.text
 
 
-@pytest.mark.parametrize(
-    "platform, reads_it_out",
-    [("wyoming", True), ("google_translate", False), ("elevenlabs", False), ("made_up", False)],
-)
-async def test_only_a_voice_that_runs_at_home_reads_it_out(hass, home, no_provider, platform, reads_it_out):
-    say, _, _ = await home()
+async def _voice_assistant(hass, **engines):
+    """Point the voice assistant at Inglenook, with these engines."""
     assert await async_setup_component(hass, "assist_pipeline", {})
-    voice = er.async_get(hass).async_get_or_create("tts", platform, "voice").entity_id
     entry = hass.config_entries.async_entries(DOMAIN)[0]
-    agent = er.async_get(hass).async_get_entity_id("conversation", DOMAIN, entry.entry_id)
-    await assist_pipeline.async_update_pipeline(
-        hass, assist_pipeline.async_get_pipeline(hass), conversation_engine=agent, tts_engine=voice, tts_language="en"
-    )
-    said = await say("what's on today")
-    assert ("Swimming" in said) is reads_it_out
-    assert (said == NOT_AT_HOME) is not reads_it_out
+    registry = er.async_get(hass)
+    uses = {"conversation_engine": registry.async_get_entity_id("conversation", DOMAIN, entry.entry_id)}
+    for kind, platform in engines.items():
+        uses[f"{kind}_engine"] = registry.async_get_or_create(kind, platform, kind).entity_id
+        uses[f"{kind}_language"] = "en"
+    await assist_pipeline.async_update_pipeline(hass, assist_pipeline.async_get_pipeline(hass), **uses)
+
+
+async def test_voices_that_run_at_home(hass, home, no_provider):
+    say, calls, _ = await home()
+    await _voice_assistant(hass, tts="wyoming", stt="wyoming")
+    assert "Swimming" in await say("what's on today")
+    await say("turn on the kitchen lamp")
+    assert len(calls["light"]) == 1
+
+
+@pytest.mark.parametrize(
+    "engines",
+    [
+        {"tts": "google_translate", "stt": "wyoming"},
+        {"tts": "elevenlabs", "stt": "wyoming"},
+        {"tts": "wyoming", "stt": "cloud"},
+        {"tts": "wyoming", "stt": "openai_conversation"},
+        {"tts": "made_up", "stt": "wyoming"},
+    ],
+)
+async def test_nothing_works_through_a_cloud_voice(hass, home, no_provider, engines):
+    say, calls, _ = await home()
+    await _voice_assistant(hass, **engines)
+    for text in ("what's on today", "good morning", "how tall is a giraffe", "turn on the kitchen lamp"):
+        assert await say(text) == NOT_AT_HOME
+    assert _none_called(calls)
 
 
 async def test_off_until_ticked(hass, home, no_provider):
@@ -247,3 +268,37 @@ async def test_choosing_a_name(hass, home, no_provider, name, error):
 async def test_no_new_box_is_ticked_for_you():
     assert not {DAY, LISTEN, FOLLOW_UPS} & DEFAULT_CONTROLS
     assert not {DAY, LISTEN} & set(CONTROLS)
+
+
+# --- the name belongs to the home -------------------------------------------
+
+async def _set_up(hass, **typed):
+    form = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    done = await hass.config_entries.flow.async_configure(
+        form["flow_id"], {CONF_API_KEY: "test", **typed}
+    )
+    await hass.async_block_till_done()
+    return done
+
+
+@pytest.mark.parametrize("typed, called", [({CONF_NAME: "Mrs Potter"}, "Mrs Potter"), ({}, "Nook")])
+async def test_the_home_names_it_at_setup(hass, no_provider, typed, called):
+    for domain in ("homeassistant", "conversation"):
+        assert await async_setup_component(hass, domain, {})
+    done = await _set_up(hass, **typed)
+    assert done["options"] == {CONF_NAME: called}
+    # Voice assistants point at this, so it doesn't follow the name
+    state = hass.states.get("conversation.inglenook")
+    assert state.name == called
+    result = await conversation.async_converse(
+        hass, f"{called}, what's your name", None, Context(), language="en", agent_id=state.entity_id
+    )
+    assert result.response.speech["plain"]["speech"].startswith(f"I'm {called}, ")
+
+
+async def test_a_name_that_cannot_be_used_is_asked_for_again(hass, no_provider):
+    for domain in ("homeassistant", "conversation"):
+        assert await async_setup_component(hass, domain, {})
+    done = await _set_up(hass, **{CONF_NAME: "Alexa"})
+    assert (done["type"], done["errors"]) == ("form", {CONF_NAME: "bad_name"})
+    assert not hass.config_entries.async_entries(DOMAIN)

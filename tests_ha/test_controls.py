@@ -156,8 +156,7 @@ async def _key_form(hass, source, **extra):
 
 
 def _key_box(form):
-    (box,) = form["data_schema"].schema.values()
-    return box
+    return next(box for key, box in form["data_schema"].schema.items() if key == CONF_API_KEY)
 
 
 async def test_the_key_is_hidden_as_it_is_typed(hass, no_provider):
