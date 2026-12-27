@@ -8,6 +8,17 @@ CONF_API_KEY = "api_key"
 CONF_CLIMATE_MIN = "climate_min"
 CONF_CLIMATE_MAX = "climate_max"
 
-# Routing: the small model first, the larger one only when needed.
+# How many general questions a day may go to the model. Nought turns it off.
+CONF_DAILY_LIMIT = "daily_limit"
+DEFAULT_DAILY_LIMIT = 50
+
+# One small model answers general questions. The larger one is reserved, unused.
 MODEL_SMALL = "claude-haiku-5-5"
 MODEL_LARGE = "claude-sonnet-5-6"
+MAX_TOKENS = 1024  # its thinking counts towards this too
+TIMEOUT_SECONDS = 20.0
+
+
+def count_store_key(entry_id: str) -> str:
+    """Where Home Assistant keeps the day's count of questions."""
+    return f"{DOMAIN}.{entry_id}"
