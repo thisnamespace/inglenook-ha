@@ -138,3 +138,51 @@ def test_the_same_place_is_hidden_when_it_is_tied_to_someone(said, sent):
 def test_a_place_that_is_not_stored_stays_even_beside_a_name():
     s = Shield(people=("Sam",), places=("Brighton",), words=())
     assert s.hide("what would Sam like in London") == "what would Person A like in London"
+
+
+def big_family():
+    return Shield(["Thaddeus Quillfeather", "Zo\u00eb Quillfeather", "Jean-Luc", "Sam", "Will", "Rose", "Mark Baker"], ["Brambleton"], ["Larkfield Rise"])
+
+
+@pytest.mark.parametrize("said, sent", [
+    ("what is a good present for Sams birthday", "what is a good present for Person A's birthday"),
+    ("what is a good present for Thaddeuss birthday", "what is a good present for Person A's birthday"),
+    ("what should Zoe cook", "what should Person A cook"), ("what should Zo\u00eb cook", "what should Person A cook"),
+    ("what should Zoe\u0308 cook", "what should Person A cook"), ("what should Zoe Quillfeather cook", "what should Person A cook"),
+    ("what should Jean Luc cook", "what should Person A cook"), ("what should jeanluc cook", "what should Person A cook"),
+    ("what is a good bike for Thaddeus2", "what is a good bike for Person A2"),
+    ("where does the name Quillfeather come from", "where does the name Person A come from"),
+    ("how do you write to Mrs Quillfeather", "how do you write to Mrs Person A"), ("what should the Quillfeathers cook", "what should the Person A's cook"),
+    ("Will has a cough what helps", "Person A has a cough what helps"), ("what should will have for lunch", "what should Person A have for lunch"),
+    ("what should i get rose for her birthday", "what should i get Person A for her birthday"), ("Rose is nine what time should she go to bed", "Person A is nine what time should she go to bed"),
+    ("how far is larkfield rise from London", "how far is Place A from London"),
+    ("how long is the drive to Grandma Osgood's", "how long is the drive to Grandma Person A's"),
+    ("my daughter goes to school in Brambleton is it far", "my daughter goes to school in Place A is it far"), ("our house is in Brambleton", "our house is in Place A"),
+    ("who has the number 077-0090-0123", "who has the number Contact A"), ("who has the number 07700.900.123", "who has the number Contact A"),
+    ("who has the number (07700) 900123", "who has the number Contact A"), ("who has the number 555-946-0018", "who has the number Contact A"),
+    ("who has the number 946 0018", "who has the number Contact A"), ("who has the number +44 7700 900123", "who has the number Contact A"),
+    ("who has the number oh seven seven double oh nine double oh one two three", "who has the number Contact A"),
+    ("is zoe dot q at quillmail dot example a real address", "is Contact A a real address"),
+    ("what city has the zip code 90210", "what city has the zip code Place A"), ("what is near D02 X285", "what is near Place A"), ("what is near K1A 0B1", "what is near Place A"),
+])
+def test_the_ways_a_name_or_number_got_out(said, sent):
+    hidden = big_family()
+    assert hidden.hide(said) == sent
+
+
+@pytest.mark.parametrize("said", [
+    "does rose go with lamb", "what does a rose mean on her birthday", "will it rain tomorrow", "when will he arrive", "what will her ticket cost", "is rose wine sweet", "how do I prune a rose", "does summer start in June",
+    "what may happen next", "how do I mark homework", "who baked the first loaf", "what does a baker do", "how much is a 2nd hand ps5", "ps5 2nd hand prices",
+    "how many people is 10 000 000", "what is 0.3333333 as a fraction", "what happened in 1969 and 1972", "convert 1500 grams", "what's the weather in Brambleton",
+    "how tall is mount everest", "look at bbc dot co dot uk", "is the 28-12-2026 a Monday", "how do I make a sandwich", "what is samba", "why do roses smell",
+    "count to seven one two three", "what's Uncle Ben's rice", "what is olive oil good for", "how many miles is it to the moon",
+])
+def test_what_is_not_a_name_or_a_number(said):
+    assert big_family().hide(said) == said
+
+
+def test_the_answer_has_the_name_as_it_was_said():
+    hidden = big_family()
+    assert hidden.hide("what should Zoe and Sam eat") == "what should Person A and Person B eat"
+    assert hidden.hide("and what about Zo\u00eb") == "and what about Person A"  # still one person
+    assert hidden.reveal("Person A might like soup, and Person B's fine.") == "Zoe might like soup, and Sam's fine."

@@ -568,16 +568,20 @@ changed. "Close the camera" ends it sooner.
 `shield.py` turns "what should Sam cook" into "what should Person A cook" before it
 is sent, and puts the name back in the answer. It always hides:
 
-- people Home Assistant knows
+- people Home Assistant knows, by first name, surname or both, with or without an accent,
+  a hyphen or an apostrophe
 - words typed into the options, such as a surname or a street
-- any full UK postcode, phone number or email address
+- any full UK, Irish or Canadian postcode, a US one if you say "zip code", and any phone
+  number or email address, spoken or written
+- the home's own name in Home Assistant, if it's two words or more
 
 A place is sent as it is: "weather in Brighton" has to say Brighton. A place that is
 a zone in Home Assistant is hidden only when the question ties it to someone, as in
 "what can Sam do in Brighton" or "we live in Brighton".
 
-It can't hide what nobody has told it. A name that is also a word, such as Will, is
-hidden only with a capital in mid-sentence or an apostrophe. Don't type a town into
+It can't hide what nobody has told it: a nickname, a friend, a street, or half a postcode.
+Type those in. A name that is also a word, such as Will or Rose, is hidden when the words
+around it show it's a person, as in "Will has a cough", and some will be missed. Don't type a town into
 the options, because words there are hidden every time.
 
 ## Web search
