@@ -202,6 +202,23 @@ them. A level only ticks boxes, and every box can still be changed.
 Heating limits, cameras, calendars, scenes and a child's apps aren't part of a level.
 They stay off until the home sets them. No level can add a lock, a door or an alarm.
 
+## Rooms that are one open space
+
+Home Assistant keeps a kitchen and a family room apart even when there's no wall between
+them. Pick them under "Rooms that are one open space" and, from any of them:
+
+- a page, recipe or camera goes to the nearest screen: the room it was asked in, or else
+  the next one in the order they were picked. "Next step" works from any of them
+- the last 10 seconds of a timer fill every screen in the space
+- a TV in the space is used if there's none in the room itself, for apps and films, and for
+  "pause", "turn it down" and "turn off the TV". If two TVs in the rest of the space could
+  be meant, Home Assistant is left to choose as before.
+
+Lights and heating still go by the one room. A sentence about a TV and something else, such
+as "turn off the TV and the lights", does too. A camera still shows only on a screen picked
+for cameras. A child's room can't be added, and is ignored if it's made one later.
+`spaces.py` has the rule.
+
 ## The family's screen
 
 Off until it's switched on in the options. Then Home Assistant has a page called Family

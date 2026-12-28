@@ -104,6 +104,7 @@ from .scenes import unsafe_scenes
 from .shield import Shield
 from .showing import SCREENS
 from .voice import async_speech_is_at_home
+from .spaces import within_reach
 from .timer_words import reworded
 from .voice_words import DAY_OFF, KEEP_ASKING, NO_TV, NOT_AT_HOME
 
@@ -302,7 +303,7 @@ class InglenookConversationEntity(ConversationEntity):
         try:
             response = await conversation.async_handle_intents(
                 self.hass,
-                replace(user_input, text=reworded(user_input.text) or user_input.text),
+                self._as_home_assistant_needs_it(user_input),
                 chat_log,
                 intent_filter=guard,
             )
@@ -339,6 +340,12 @@ class InglenookConversationEntity(ConversationEntity):
             )
         return await self._ask_or_look_up(user_input)
 
+    def _as_home_assistant_needs_it(self, user_input: ConversationInput) -> ConversationInput:
+        """In words it knows, and from beside the TV if that's what it's about."""
+        user_input = replace(user_input, text=reworded(user_input.text) or user_input.text)
+        beside = self._tvs.across_the_room(user_input.text, self._reach(user_input))
+        return replace(user_input, satellite_id=beside, device_id=None) if beside else user_input
+
     async def _handle_urgent(
         self, user_input: ConversationInput, urgent: safety.Urgent
     ) -> ConversationResult:
@@ -359,6 +366,10 @@ class InglenookConversationEntity(ConversationEntity):
         area_id = self._area_id(user_input)
         area = area_id and ar.async_get(self.hass).async_get_area(area_id)
         return area.name if area else None
+
+    def _reach(self, user_input: ConversationInput) -> tuple[str, ...]:
+        """This room, then any that share its space."""
+        return within_reach(self._area_id(user_input), self._entry.options)
 
     def _area_id(self, user_input: ConversationInput) -> str | None:
         device = user_input.device_id and dr.async_get(self.hass).async_get(user_input.device_id)
@@ -508,8 +519,8 @@ class InglenookConversationEntity(ConversationEntity):
         speaker = self._speaker(user_input)
         shield = self._shield(speaker)
         question = shield.hide(user_input.text)
-        area_id = self._area_id(user_input)
-        recipe = recipes.asked_for(user_input.text) and board.is_open_in(self.hass, area_id)
+        screen = board.screen_near(self.hass, self._reach(user_input))
+        recipe = screen is not None and recipes.asked_for(user_input.text)
         reply = await answer(
             question,
             self._brain,
@@ -524,7 +535,7 @@ class InglenookConversationEntity(ConversationEntity):
             self._remember(speaker, shield, question, reply)  # as it came, private words still hidden
         if recipe and reply.answered:
             if laid_out := recipes.read(shield.reveal(reply.text), reply.sites):
-                board.async_put_up_recipe(self.hass, area_id, laid_out)
+                board.async_put_up_recipe(self.hass, screen, laid_out)
                 reply = replace(reply, text=recipes.on_screen(laid_out, child=bool(self._listener(user_input))))
             else:
                 reply = replace(reply, text=in_plain_words(reply.text))
@@ -547,15 +558,17 @@ class InglenookConversationEntity(ConversationEntity):
     async def _show_a_camera(self, user_input: ConversationInput) -> ConversationResult | None:
         """Put a camera the home has picked on a screen in the same room. Anything
         else about cameras goes on to be refused as usual."""
-        screens, area_id = self.hass.data[SCREENS][self._entry.entry_id], self._area_id(user_input)
+        screens, rooms = self.hass.data[SCREENS][self._entry.entry_id], self._reach(user_input)
         names = screens.names()
-        if screens.on_screen(area_id) and cameras.asked_to_hide(user_input.text, names):
+        area_id = next((room for room in rooms if screens.on_screen(room)), None)
+        if area_id and cameras.asked_to_hide(user_input.text, names):
             await screens.hide(area_id)
             return self._speak(user_input, cameras.HIDDEN)
         camera = cameras.asked_to_see(user_input.text, names)
         if camera is None:
             return None
-        if self._listener(user_input) or not screens.has_screen(area_id):
+        area_id = next((room for room in rooms if screens.has_screen(room)), None)
+        if self._listener(user_input) or area_id is None:
             return self._speak(user_input, ROOM_REFUSAL)
         name = self.hass.states.get(camera).name
         if await screens.show(camera, area_id):
@@ -564,10 +577,10 @@ class InglenookConversationEntity(ConversationEntity):
 
     def _turn_the_recipe(self, user_input: ConversationInput) -> ConversationResult | None:
         """"Next step", from the recipe that's up in this room. Nothing is sent."""
-        area_id = self._area_id(user_input)
-        cooking = board.cooking_in(self.hass, area_id)
-        if cooking is None:
+        found = board.cooking_near(self.hass, self._reach(user_input))
+        if found is None:
             return None
+        area_id, cooking = found
         if recipes.asked_to_close(user_input.text):
             board.async_put_up_recipe(self.hass, area_id, None)
             return self._speak(user_input, recipes.CLOSED)
@@ -583,7 +596,7 @@ class InglenookConversationEntity(ConversationEntity):
         page = pages.asked_for_page(user_input.text)
         if page is None or not board.is_on(self.hass):
             return None
-        if board.async_turn_page(self.hass, self._area_id(user_input), page):
+        if board.async_turn_page(self.hass, self._reach(user_input), page):
             return self._speak(user_input, pages.turned_to(page))
         return self._speak(user_input, pages.NO_SCREEN)
 
@@ -594,11 +607,11 @@ class InglenookConversationEntity(ConversationEntity):
             return None
         if asks_for_forbidden(user_input.text):
             return self._speak(user_input, ROOM_REFUSAL)
-        players = self._tvs.around(asked.where, self._area_id(user_input))
+        players = self._tvs.around(asked.where, self._reach(user_input))
         if asked.kind == "open":
             return await self._open_or_play(user_input, players, asked)
         if asked.kind == "suggest" and not self._listener(user_input):
-            having = self._tvs.with_films(asked.where, self._area_id(user_input))
+            having = self._tvs.with_films(asked.where, self._reach(user_input))
             films = {f.title: (p, f) for p in reversed(having) for f in await self._tvs.films(p)}
             chosen = random.sample(sorted(films), min(3, len(films)))
             if chosen:
@@ -649,7 +662,7 @@ class InglenookConversationEntity(ConversationEntity):
         if having:
             return await self._start(user_input, *having[0])
 
-        libraries = self._tvs.with_films(asked.where, self._area_id(user_input))
+        libraries = self._tvs.with_films(asked.where, self._reach(user_input))
         known = any(self._tvs.knows_film(player, asked.what) for player in libraries)
         if child and (asked.a_film or known):
             # Players don't say a film's age rating, so none can be ruled in
@@ -770,7 +783,7 @@ class InglenookConversationEntity(ConversationEntity):
         if wanted is None:
             return None
         what, where = wanted
-        for player in self._tvs.around(where, self._area_id(user_input), screens=False):
+        for player in self._tvs.around(where, self._reach(user_input), screens=False):
             if (music := await self._tvs.find_music(player, what)) and await self._tvs.play(player, music):
                 return self._speak(user_input, watch.playing_music(music.title))
         return self._speak(user_input, manner.COULD_NOT)

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from datetime import date, timedelta
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +44,7 @@ from .pins import CannotPin, Pins
 from .planner import DAYS, items, week
 from .recipes import KEEP_SECONDS, Cooking, Recipe
 from .showing import CAMERA_CHANGED, SCREENS
+from .spaces import within_reach
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -118,6 +120,24 @@ def cooking_in(hass: HomeAssistant, area_id: str | None) -> Cooking | None:
     return cooking
 
 
+def screen_near(hass: HomeAssistant, rooms: Sequence[str]) -> str | None:
+    """The nearest room with a screen open: this one, or else one it shares a space with."""
+    return next((room for room in rooms if is_open_in(hass, room)), None)
+
+
+def cooking_near(hass: HomeAssistant, rooms: Sequence[str]) -> tuple[str, Cooking] | None:
+    """The recipe up here, or else the latest one in the space it shares."""
+    found = [(room, cooking) for room in rooms if (cooking := cooking_in(hass, room))]
+    if found and found[0][0] != rooms[0]:
+        return max(found, key=lambda each: each[1].until)
+    return found[0] if found else None
+
+
+def _reach(hass: HomeAssistant, area_id: str | None) -> tuple[str, ...]:
+    found = _settings(hass)
+    return within_reach(area_id, found[0].options if found else {})
+
+
 @callback
 def async_put_up_recipe(hass: HomeAssistant, area_id: str, recipe: Recipe | None) -> None:
     """None takes it down."""
@@ -135,11 +155,11 @@ def async_show_recipe(hass: HomeAssistant, area_id: str) -> None:
 
 
 @callback
-def async_turn_page(hass: HomeAssistant, area_id: str | None, page: str) -> bool:
-    """Turn the screen in this room. False if none is open there."""
-    if not is_open_in(hass, area_id):
+def async_turn_page(hass: HomeAssistant, rooms: Sequence[str], page: str) -> bool:
+    """Turn the nearest screen. False if none is open here or in the space it shares."""
+    if (room := screen_near(hass, rooms)) is None:
         return False
-    async_dispatcher_send(hass, _TURN, area_id, page)
+    async_dispatcher_send(hass, _TURN, room, page)
     return True
 
 
@@ -275,7 +295,14 @@ def _listen(
 
     @callback
     def timing(now: list[timers.Timer], done: list[timers.Timer]) -> None:
-        say(timers=[t.as_dict(hass) for t in now], done=[t.as_dict(hass) for t in done])
+        near = _reach(hass, room)
+
+        def one(timer: timers.Timer) -> dict[str, Any]:
+            # Worth interrupting this screen for, or only worth listing
+            here = not room or not timer.area_id or timer.area_id in near
+            return {**timer.as_dict(hass), "here": here}
+
+        say(timers=[one(t) for t in now], done=[one(t) for t in done])
 
     watch = hass.data.setdefault(_WATCH, timers.Watch(hass))
     stops = [
