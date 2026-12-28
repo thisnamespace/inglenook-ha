@@ -53,6 +53,7 @@ _CHILD: dict[str, str] = {
     reminder_words.NO_SPEAKER: "Ask me that from a speaker, so I know where to ring!",
     reminder_words.CANNOT_RING: "This speaker can't ring, so I haven't set it. Please tell a grown-up.",
     reminder_words.STOPPED: "Okay, all quiet!",
+    reminder_words.NOTHING_RINGING: "It's all quiet in here already!",
     reminder_words.ALL_GONE: "Okay, they're all gone!",
     brain.OFF: "I can't look things up here. Try asking a grown-up.",
     brain.CAPPED: "I've answered lots of questions today, so I'm having a rest. Ask me again tomorrow!",

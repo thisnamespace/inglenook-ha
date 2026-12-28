@@ -1,8 +1,10 @@
 """What the owner ticks, through a real Home Assistant. Invented devices only."""
 import pytest
-from homeassistant.core import SupportsResponse
+from homeassistant.components import conversation
+from homeassistant.core import Context, SupportsResponse
 from homeassistant.data_entry_flow import InvalidData
 from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import async_mock_service
 from test_entity import _add, _heating, _none_called, _setup, _speaker_in
 
@@ -195,3 +197,16 @@ async def test_only_one_inglenook(hass, no_provider):
     await _setup(hass)
     form = await _key_form(hass, "user")
     assert (form["type"], form["reason"]) == ("abort", "single_instance_allowed")
+
+
+async def test_it_can_be_set_up_with_no_key_and_then_sends_nothing(hass, no_provider):
+    for domain in ("homeassistant", "conversation", "intent", "light"):
+        assert await async_setup_component(hass, domain, {})
+    form = await _key_form(hass, "user")
+    done = await hass.config_entries.flow.async_configure(form["flow_id"], {"name": "Nook", "level": "open"})
+    await hass.async_block_till_done()
+    assert done["type"] == "create_entry" and done["data"] == {CONF_API_KEY: ""}
+    said = await conversation.async_converse(
+        hass, "how tall is a giraffe", None, Context(), language="en", agent_id="conversation.inglenook"
+    )
+    assert said.response.speech["plain"]["speech"] == OFF

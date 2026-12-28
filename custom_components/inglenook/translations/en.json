@@ -7,11 +7,11 @@
           "name": "What to call your assistant",
           "family": "Everyone at home, by name",
           "level": "How private should it be?",
-          "api_key": "Anthropic API key"
+          "api_key": "Anthropic API key, for general questions"
         },
         "data_description": {
           "name": "Your home's own name for it. You can change this at any time.",
-          "api_key": "From console.anthropic.com. It's kept by Home Assistant on this machine. Use a key made just for Inglenook, with a monthly spending limit.",
+          "api_key": "Leave this blank and it works without an AI, and never sends anything. To add one, make a key just for Inglenook at console.anthropic.com, with a monthly spending limit. It's kept by Home Assistant on this machine, and you can add it later.",
           "level": "A starting point. Every setting can be changed afterwards. Heating, cameras and calendars stay off until you set them up, whichever you pick.",
           "family": "Children too. These names are always swapped for an alias before a question is sent. Take out any that aren't a person."
         }
