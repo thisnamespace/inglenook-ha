@@ -137,3 +137,30 @@ async def test_there_is_none_until_it_is_switched_on(hass, screen, no_provider, 
     await screen({**PICKED, **more})
     await _later(hass)
     assert hass.states.get(WEEK) is None
+
+
+def test_a_name_with_nothing_in_it_does_not_break_it():
+    board = _board([_event("\u200b", "10:00", "")], chores=[{"name": "", "items": [{"text": ""}]}])
+    assert picture.draw(board)
+
+
+async def test_yesterdays_picture_does_not_stay_up_for_one_broken_list(hass, screen, no_provider, monkeypatch):  # noqa: F811
+    from custom_components.inglenook import board as boards
+
+    await screen({**PICKED, "picture": True, "shopping": ["todo.gone"]})
+    seen = []
+    real = boards.async_board
+
+    async def tomorrow(*given):
+        now = await real(*given)
+        days = [{**day, "date": f"2030-01-0{n + 1}"} for n, day in enumerate(now["days"])]
+        seen.append(now["shopping"][0]["items"])
+        return {**now, "days": days}
+
+    entity = hass.data["image"].get_entity("image.inglenook_week")
+    await entity._look()
+    first = entity._board
+    assert first and first["shopping"][0]["items"] == []  # better with a gap than not at all
+    monkeypatch.setattr(boards, "async_board", tomorrow)
+    await entity._look()
+    assert entity._board["days"][0]["date"] == "2030-01-01" and seen == [None]

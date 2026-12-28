@@ -206,4 +206,4 @@ def _lines(text: str, font: "ImageFont.FreeTypeFont", wide: float, most: int) ->
         lines.append(line)
         if last:
             break
-    return lines
+    return lines or [""]  # whoever asked wants at least one

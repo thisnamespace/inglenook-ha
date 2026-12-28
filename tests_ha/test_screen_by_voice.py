@@ -35,6 +35,7 @@ def house(hass, home, hass_ws_client):  # noqa: F811
             socket = await hass_ws_client(hass)
             await socket.send_json_auto_id({"type": "inglenook/board/listen", "room": rooms.get(room)})
             assert (await socket.receive_json())["success"]
+            socket.first = (await socket.receive_json())["event"]  # how everything is now
             return socket
 
         return ask, screen, calls
@@ -104,7 +105,7 @@ async def test_the_baby_monitor(house, no_provider):
     await ask("show me the baby monitor")
     assert await _hears(kitchen) == {"camera": "camera.cot"}
     late = await screen("Kitchen")  # opened while it's up
-    assert await _hears(late) == {"camera": "camera.cot"}
+    assert late.first["camera"] == "camera.cot"
     await ask("close the camera")
     assert await _hears(kitchen) == {"camera": None}
     await _hears_nothing(lounge)
@@ -126,3 +127,12 @@ async def test_a_childs_screen_never_gets_a_camera(house, no_provider):
     pips = await screen("Pips room")
     assert await ask("show me the baby monitor", "Pips room") == manner.ASK_A_GROWN_UP
     await _hears_nothing(pips)
+
+
+async def test_pinned_when_pinning_is_off(house, no_provider):
+    from custom_components.inglenook.pages import NO_PINS
+
+    ask, screen, _ = await house()
+    kitchen = await screen("Kitchen")
+    assert await ask("show me what's pinned") == NO_PINS
+    await _hears_nothing(kitchen)

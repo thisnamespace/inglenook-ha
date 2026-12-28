@@ -10,6 +10,7 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from test_day import home  # noqa: F401  (a fixture)
 from test_screen_by_voice import _hears, _hears_nothing, house  # noqa: F401  (a fixture)
 
+from custom_components.inglenook.const import DOMAIN
 from custom_components.inglenook import recipes, timers
 from custom_components.inglenook.board import cooking_in
 from custom_components.inglenook.brain import NO_ANSWER
@@ -46,7 +47,7 @@ async def test_a_spoken_timer_counts_down_on_the_screen(hass, house, no_provider
     await _hears_nothing(kitchen)  # it counts by itself, so nothing more is sent
 
     late = await screen("Kitchen")  # opened while it's running
-    assert (await _hears(late))["timers"][0]["name"] == "pasta"
+    assert late.first["timers"][0]["name"] == "pasta"
 
 
 async def test_pausing_adding_and_cancelling_by_touch(hass, house, no_provider):  # noqa: F811
@@ -135,7 +136,7 @@ async def test_a_recipe_goes_up_in_this_room(hass, house, provider):  # noqa: F8
     await _hears_nothing(lounge)
     await _hears_nothing(phone)
     late = await screen("Kitchen")
-    assert (await _hears(late))["recipe"]["title"] == "Fish pie"
+    assert late.first["recipe"]["title"] == "Fish pie"
 
 
 async def test_the_steps_are_turned_at_home(hass, house, provider):  # noqa: F811
@@ -234,3 +235,30 @@ def _can_time(hass, room):
 
 def _area(hass, name):
     return ar.async_get(hass).async_get_area_by_name(name).id
+
+
+async def test_a_timer_started_by_touch_outlasts_a_change_of_settings(hass, house, no_provider):  # noqa: F811
+    ask, screen, _ = await house()
+    kitchen = await screen("Kitchen")
+    room = _area(hass, "Kitchen")
+    roast = (await _ask(kitchen, "timer", do="start", seconds=2400, name="roast", room=room))["result"]["timer"]
+    resting = (await _ask(kitchen, "timer", do="start", seconds=600, name="resting", room=room))["result"]["timer"]
+    await _ask(kitchen, "timer", do="pause", timer=resting, owner="timer_list.inglenook_screen_timers")
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "screen": {**entry.options["screen"], "rest_after": 9}})
+    await hass.async_block_till_done()
+    kept = {timer.key: timer for timer in timers.running(hass)}
+    assert set(kept) == {roast, resting}  # the same ones, so the screen that started them still rings
+    assert kept[resting].paused and not kept[roast].paused and 2390 <= kept[roast].left <= 2400
+    assert kept[roast].area_id == room
+    await ask("cancel the roast timer")
+    assert set(each.key for each in timers.running(hass)) <= {roast, resting}
+
+
+async def test_removing_inglenook_forgets_its_timers(hass, house, no_provider):  # noqa: F811
+    _, screen, _ = await house()
+    kitchen = await screen("Kitchen")
+    await _ask(kitchen, "timer", do="start", seconds=600, name="roast", room=_area(hass, "Kitchen"))
+    await hass.config_entries.async_remove(hass.config_entries.async_entries(DOMAIN)[0].entry_id)
+    await hass.async_block_till_done()
+    assert not any("carried" in str(key) for key in hass.data)

@@ -41,6 +41,7 @@ _CHILD: dict[str, str] = {
     NO_MEALS: "I can't see what's for tea. A grown-up will know!",
     NO_TV: "I can't find the TV. A grown-up can help with that.",
     cameras.HIDDEN: "Okay, all gone!",
+    pages.NO_PINS: "There aren't any pictures pinned up. A grown-up can switch that on.",
     pages.NO_SCREEN: "I can't see a family screen in here.",
     recipes.CLOSED: "Okay, the recipe's all put away!",
     KEEP_ASKING: "Okay, I'll keep asking.",

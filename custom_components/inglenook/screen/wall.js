@@ -1,21 +1,22 @@
 // The family screen with no sign-in to Home Assistant. It gives board.js the little it
 // needs of Home Assistant's own page. What it may do is decided by links.py, not here.
-import "./board.js";
+const age = new URL(import.meta.url).search; // the same for both files, so a browser can't mix old and new
+await import(`./board.js${age}`);
+
+const CLOSED = 4001;
+const NOT_KNOWN = 4003;
+const FULL = 4008;
+const TOO_LONG_MS = 12_000;
 
 const key = location.hash.slice(1);
 const waiting = new Map(); // what has been asked and not answered
 const listening = new Map(); // kept, and asked for again if the connection drops
 let socket = null;
+let ready = false;
 let next = 1;
-let ready = null;
-let tellReady = null;
 let pause = 1_000;
 let board = null;
-const cameras = {}; // the one being shown, with what it takes to show it
-
-function waitForIt() {
-  ready = new Promise((resolve) => (tellReady = resolve));
-}
+const cameras = {}; // the name of the one being shown
 
 function told(title, words) {
   board?.remove();
@@ -36,22 +37,41 @@ function connect() {
   socket.onopen = () => socket.send(JSON.stringify({ key }));
   socket.onmessage = ({ data }) => heard(JSON.parse(data));
   socket.onclose = ({ code }) => {
+    ready = false;
     for (const { reject } of waiting.values()) reject(new Error("The connection dropped"));
     waiting.clear();
-    if (tellReady === null) waitForIt();
-    if (code === 4003) return told("This screen’s link doesn’t work", "It may have been taken back. Sign in to Home Assistant, open Family screen, and choose “This screen” to make a new one.");
-    setTimeout(connect, pause);
+    if (code === NOT_KNOWN) return told("This screen\u2019s link doesn\u2019t work", "It may have been taken back, or its room may have gone. Sign in to Home Assistant, open Family screen, and choose \u201cThis screen\u201d to make a new one.");
+    if (code === FULL) {
+      told("This link is open on too many screens", "Close it on one of them, or make another link for this one. It will try again in a minute.");
+      pause = 60_000;
+    } else if (board) board.away?.(); // what's there stays up, and says it may be out of date
+    else told("Can\u2019t reach home", "Home Assistant may be starting, or this isn\u2019t the home\u2019s own network. It keeps trying.");
+    setTimeout(connect, code === CLOSED ? 1_000 : pause);
     pause = Math.min(pause * 2, 30_000);
   };
 }
 
+/** Once for each new version, or a browser that won't let go of an old file would never stop. */
+function isOld(now) {
+  if (!now || age === `?${now}`) return false;
+  try {
+    if (sessionStorage.getItem("inglenook-age") === String(now)) return false;
+    sessionStorage.setItem("inglenook-age", String(now));
+  } catch {
+    return false;
+  }
+  return true;
+}
+
 function heard(message) {
   if (message.type === "ready") {
+    if (isOld(message.age)) return location.reload();
     pause = 1_000;
-    tellReady?.();
-    tellReady = null;
+    ready = true;
+    next = Math.max(next, ...[...listening.keys()].map((id) => id + 1));
     for (const [id, { ask }] of listening) socket.send(JSON.stringify({ ...ask, id }));
-    if (!board) show(message.room);
+    if (board) board.back?.();
+    else show(message.room);
     return;
   }
   if (message.type === "event") {
@@ -67,14 +87,25 @@ function heard(message) {
   else asked.reject(new Error(message.error.message));
 }
 
-async function callWS(ask) {
-  await ready;
+/** Now or not at all. Anything kept for later would be done hours after somebody asked. */
+function callWS(ask) {
+  if (!ready) return Promise.reject(new Error("Can\u2019t reach home just now"));
   return new Promise((resolve, reject) => {
     const id = next++;
-    waiting.set(id, { resolve, reject });
+    const late = setTimeout(() => {
+      waiting.delete(id);
+      reject(new Error("No answer"));
+    }, TOO_LONG_MS);
+    const done = (then) => (what) => {
+      clearTimeout(late);
+      then(what);
+    };
+    waiting.set(id, { resolve: done(resolve), reject: done(reject) });
     socket.send(JSON.stringify({ ...ask, id }));
   });
 }
+
+const bytes = (words) => Uint8Array.from(atob(words), (letter) => letter.charCodeAt(0));
 
 function show(room) {
   document.querySelector(".told")?.remove();
@@ -87,17 +118,22 @@ function show(room) {
     async fetchWithAuth(url) {
       const photo = await callWS({ type: "inglenook/board/photo", pin: decodeURIComponent(url.split("/").pop()) });
       if (!photo) return new Response(null, { status: 404 });
-      return new Response(Uint8Array.from(atob(photo), (letter) => letter.charCodeAt(0)), { headers: { "Content-Type": "image/jpeg" } });
+      return new Response(bytes(photo), { headers: { "Content-Type": "image/jpeg" } });
+    },
+    /** One picture from the camera that's up in this room. */
+    async frame() {
+      const picture = await callWS({ type: "inglenook/board/frame" });
+      if (!picture) throw new Error("No picture");
+      return new Blob([bytes(picture)], { type: "image/jpeg" });
     },
     connection: {
       async subscribeMessage(hear, ask) {
-        await ready;
         const id = next++;
         listening.set(id, { hear, ask });
-        socket.send(JSON.stringify({ ...ask, id }));
+        if (ready) socket.send(JSON.stringify({ ...ask, id }));
         return () => {
           listening.delete(id);
-          if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ id: next++, type: "stop", subscription: id }));
+          if (ready) socket.send(JSON.stringify({ id: next++, type: "stop", subscription: id }));
         };
       },
     },
@@ -105,6 +141,5 @@ function show(room) {
   document.body.append(board);
 }
 
-waitForIt();
 if (key) connect();
-else told("This screen has no link", "Sign in to Home Assistant, open Family screen, and choose “This screen”.");
+else told("This screen has no link", "Sign in to Home Assistant, open Family screen, and choose \u201cThis screen\u201d.");

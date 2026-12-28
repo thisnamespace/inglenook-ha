@@ -1,8 +1,10 @@
 """A screen with a link of its own, and no sign-in, through a real Home Assistant with its
 web pages running. Everything is invented."""
 import asyncio
+import base64
 import json
 from datetime import timedelta
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -15,7 +17,7 @@ from test_pins import pinned  # noqa: F401  (a fixture)
 from test_screen import PICKED, screen  # noqa: F401  (a fixture)
 from test_screen_by_voice import house  # noqa: F401  (a fixture)
 
-from custom_components.inglenook import board, links
+from custom_components.inglenook import board, detectors, links
 from custom_components.inglenook.const import DOMAIN
 
 SOCKET = "/api/inglenook/screen"
@@ -39,6 +41,8 @@ class Wall:
         while True:
             said = await self._socket.receive_json(timeout=3)
             if said.get("id") == self._id and said["type"] == "result":
+                if kind.endswith("/listen") and said["success"]:
+                    self.first = (await self._socket.receive_json(timeout=3))["event"]
                 return said
             self.heard.append(said)
 
@@ -67,7 +71,8 @@ def wall(hass, screen, hass_ws_client, hass_client_no_auth):  # noqa: F811
         owner, area, key, link = await _make(hass, hass_ws_client, room)
         web = await hass_client_no_auth()
         socket = await _open(web, key)
-        assert await socket.receive_json() == {"type": "ready", "room": area.id}
+        ready = await socket.receive_json()
+        assert ready == {"type": "ready", "room": area.id, "age": ready["age"]}
         return Wall(socket), owner, link, key, web, chores
 
     return start
@@ -200,18 +205,69 @@ async def test_a_pinned_photo_comes_through_the_link(hass, pinned, hass_ws_clien
     assert (await screen.ask("inglenook/board/unpin", pin=up))["error"]["code"] == "not_allowed"
 
 
-async def test_a_camera_the_owner_picked_comes_with_what_it_needs(hass, house, hass_ws_client, hass_client_no_auth, no_provider):  # noqa: F811
+async def test_a_camera_comes_a_picture_at_a_time_and_never_with_its_key(hass, house, hass_ws_client, hass_client_no_auth, no_provider):  # noqa: F811
     ask, _, _ = await house()
     hass.states.async_set("camera.cot", "idle", {"friendly_name": "Baby monitor", "access_token": "for-the-cot"})
     _, _, key, _ = await _make(hass, hass_ws_client)
     socket = await _open(await hass_client_no_auth(), key)
     await socket.receive_json()
     screen = Wall(socket)
+    screen._socket_web = await hass_client_no_auth()
     await screen.ask("inglenook/board/listen")
     await ask("show me the baby monitor")
     event = (await screen.hears())["event"]
     assert event["camera"] == "camera.cot"
-    assert event["camera_state"] == {"friendly_name": "Baby monitor", "access_token": "for-the-cot"}
+    assert event["camera_state"] == {"friendly_name": "Baby monitor"}
+
+    taken = []
+
+    async def picture(_hass, camera, **_):
+        taken.append(camera)
+        return SimpleNamespace(content=b"\xff\xd8 the cot")
+
+    with patch("homeassistant.components.camera.async_get_image", picture):
+        assert base64.b64decode((await screen.ask("inglenook/board/frame", camera="camera.front_door"))["result"]) == b"\xff\xd8 the cot"
+        assert taken == ["camera.cot"]  # whatever it asks for
+        await ask("close the camera")
+        assert (await screen.ask("inglenook/board/frame"))["result"] is None
+        lounge = await _open(screen._socket_web, (await _make(hass, hass_ws_client, "Lounge"))[2])
+        await ask("show me the baby monitor")
+        await lounge.receive_json()
+        kitchen = ar.async_get(hass).async_get_or_create("Kitchen").id
+        # It's not up in that room, whichever it says it's in
+        assert (await Wall(lounge).ask("inglenook/board/frame", room=kitchen))["result"] is None
+    assert "for-the-cot" not in str(screen.heard) + str(event)
+    assert (await screen.ask("inglenook/board/frame"))["result"] is None  # one that fails says nothing
+
+
+async def test_a_screen_that_was_away_is_told_what_has_gone(hass, wall, no_provider):
+    screen, _, _, key, web, _ = await wall()
+    await screen.ask("inglenook/board/listen")
+    assert screen.first == {"alerts": [], "timers": [], "done": [], "camera": None, "recipe": None, "step": 0, "keep": 0, "ringing": None}
+    timer = (await screen.ask("inglenook/board/timer", do="start", seconds=600, name="pasta"))["result"]["timer"]
+    again = Wall(await _open(web, key))
+    await again._socket.receive_json()
+    await again.ask("inglenook/board/listen")
+    assert [each["name"] for each in again.first["timers"]] == ["pasta"]
+    await again.ask("inglenook/board/timer", do="cancel", timer=timer, owner="timer_list.inglenook_screen_timers")
+
+
+async def test_a_smoke_alarm_is_on_every_screen(hass, wall, no_provider, monkeypatch):
+    monkeypatch.setattr(detectors, "_CALM", 1)
+    screen, _, _, key, web, _ = await wall()
+    await screen.ask("inglenook/board/listen")
+    hass.states.async_set("binary_sensor.hall", "on", {"device_class": "smoke", "friendly_name": "Hall"})
+    (words,) = (await screen.hears())["event"]["alerts"]
+    assert words.startswith("The smoke alarm, Hall, is going off. Get everyone out now")
+    late = Wall(await _open(web, key))
+    await late._socket.receive_json()
+    await late.ask("inglenook/board/listen")
+    assert late.first["alerts"] == [words]
+    hass.states.async_set("alarm_control_panel.home", "triggered")  # not told to a burglar
+    hass.states.async_set("binary_sensor.hall", "off", {"device_class": "smoke", "friendly_name": "Hall"})
+    assert (await screen.hears())["event"]["alerts"] == []
+    hass.states.async_set("alarm_control_panel.home", "disarmed")
+    await asyncio.sleep(1.5)
 
 
 async def test_with_the_screen_off_the_link_does_nothing(hass, wall, no_provider):

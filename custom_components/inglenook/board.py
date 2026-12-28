@@ -6,6 +6,7 @@ tick something off one of those lists, pin a photo, run a timer and turn a recip
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import date, timedelta
 from collections.abc import Sequence
@@ -44,6 +45,7 @@ from .persona import DEFAULT_NAME
 from . import timers
 from .links import PAGE_URL, Links, ScreenConnection, ScreenPage, ScreenSocket
 from .pins import CannotPin, Pins
+from .detectors import SOUNDING, sounding
 from .planner import DAYS, items, week
 from .recipes import KEEP_SECONDS, Cooking, Recipe
 from .reminder_words import SNOOZE_MINUTES, on_a_screen
@@ -91,6 +93,8 @@ async def async_open_screen(hass: HomeAssistant, entry: ConfigEntry) -> None:
                 lambda: hass.data.get(_LINKS),  # gone while the screen is off
                 {each._ws_command: (each, each._ws_schema) for each in commands},  # noqa: SLF001
                 _photo,
+                _frame,
+                age,
             )
         )
         hass.http.register_view(PinView)
@@ -220,10 +224,15 @@ def picked(entry: ConfigEntry) -> list[str]:
     ]
 
 
-async def async_photos(hass: HomeAssistant, pins: list[dict[str, Any]], most: int) -> list[bytes]:
-    """The first few pinned photos, for the picture of the week."""
-    paths = [await hass.data[_PINS].photo(pin["id"]) for pin in pins[:most]]
-    return await hass.async_add_executor_job(lambda: [path.read_bytes() for path in paths if path])
+async def async_photos(hass: HomeAssistant, pins: list[dict[str, Any]], most: int) -> list[tuple[dict[str, Any], bytes]]:
+    """The first few pinned photos that are there, each with what it's called, for the
+    picture of the week."""
+    paths = [(pin, await hass.data[_PINS].photo(pin["id"])) for pin in pins]
+
+    def read() -> list[tuple[dict[str, Any], bytes]]:
+        return [(pin, path.read_bytes()) for pin, path in paths if path and path.is_file()][:most]
+
+    return await hass.async_add_executor_job(read)
 
 
 async def async_board(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
@@ -231,20 +240,20 @@ async def async_board(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]
     kept = entry.options.get(CONF_SCREEN, {})
     today = dt_util.now().date()
     calendars, unread = {}, False
-    for entity_id in kept.get(CONF_SCREEN_CALENDARS, []):
-        events = await _events(hass, entity_id, today)
+    # All at once, so one slow calendar doesn't hold up the rest
+    theirs, menus = kept.get(CONF_SCREEN_CALENDARS, []), kept.get(CONF_SCREEN_MEALS, [])
+    read = await asyncio.gather(*(_events(hass, each, today) for each in (*theirs, *menus)))
+    for entity_id, events in zip(theirs, read, strict=False):
         unread = unread or events is None
         calendars[_name(hass, entity_id)] = [*calendars.get(_name(hass, entity_id), []), *(events or [])]
-    meals = []
-    for entity_id in kept.get(CONF_SCREEN_MEALS, []):
-        meals += await _events(hass, entity_id, today) or []
+    meals = [meal for found in read[len(theirs):] for meal in found or []]
     return {
         "name": entry.options.get(CONF_NAME, DEFAULT_NAME),
         "days": week(today, calendars, meals),
         "unread": unread,
         "has_meals": bool(kept.get(CONF_SCREEN_MEALS)),
-        "chores": [await _list(hass, each) for each in kept.get(CONF_SCREEN_CHORES, [])],
-        "shopping": [await _list(hass, each) for each in kept.get(CONF_SCREEN_SHOPPING, [])],
+        "chores": await asyncio.gather(*(_list(hass, each) for each in kept.get(CONF_SCREEN_CHORES, []))),
+        "shopping": await asyncio.gather(*(_list(hass, each) for each in kept.get(CONF_SCREEN_SHOPPING, []))),
         "pins": await hass.data[_PINS].showing(today) if kept.get(CONF_SCREEN_PINS) else None,
         "rest_after": int(kept.get(CONF_SCREEN_REST, DEFAULT_SCREEN_REST)) * 60,
     }
@@ -292,7 +301,10 @@ async def _tick(
 def _listen(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Hear about a change made on another screen, and what's asked for in this room."""
+    """Hear about a change made on another screen, and what's asked for in this room.
+
+    It starts with how everything is now, what isn't there included. A screen that was
+    away can't know that a timer has finished or a camera has closed unless it's told."""
     room, open_in = msg.get("room"), hass.data.setdefault(_OPEN_IN, {})
 
     @callback
@@ -308,17 +320,35 @@ def _listen(
         if area_id == room:
             say(page=page)
 
+    def its_camera() -> dict[str, Any]:
+        return {"camera": _camera_in(hass, room)}
+
+    def its_recipe() -> dict[str, Any]:
+        cooking = cooking_in(hass, room)
+        return {
+            "recipe": cooking and cooking.recipe.as_dict(), "step": cooking.step if cooking else 0,
+            "keep": cooking.until - hass.loop.time() if cooking else 0,
+        }
+
+    def its_timers(now: list[timers.Timer], done: list[timers.Timer]) -> dict[str, Any]:
+        near = _reach(hass, room)
+
+        def one(timer: timers.Timer) -> dict[str, Any]:
+            # Worth interrupting this screen for, or only worth listing
+            here = not room or not timer.area_id or timer.area_id in near
+            return {**timer.as_dict(hass), "here": here}
+
+        return {"timers": [one(t) for t in now], "done": [one(t) for t in done]}
+
     @callback
     def camera(area_id: str) -> None:
         if area_id == room:
-            say(camera=_camera_in(hass, room))
+            say(**its_camera())
 
     @callback
     def recipe(area_id: str) -> None:
         if area_id == room:
-            cooking = cooking_in(hass, room)
-            say(recipe=cooking and cooking.recipe.as_dict(), step=cooking.step if cooking else 0,
-                keep=cooking.until - hass.loop.time() if cooking else 0)
+            say(**its_recipe())
 
     @callback
     def ringing(area_id: str) -> None:
@@ -327,16 +357,14 @@ def _listen(
 
     @callback
     def timing(now: list[timers.Timer], done: list[timers.Timer]) -> None:
-        near = _reach(hass, room)
+        say(**its_timers(now, done))
 
-        def one(timer: timers.Timer) -> dict[str, Any]:
-            # Worth interrupting this screen for, or only worth listing
-            here = not room or not timer.area_id or timer.area_id in near
-            return {**timer.as_dict(hass), "here": here}
+    @callback
+    def alerts() -> None:
+        say(alerts=sounding(hass))
 
-        say(timers=[one(t) for t in now], done=[one(t) for t in done])
-
-    watch = hass.data.setdefault(_WATCH, timers.Watch(hass))
+    if (watch := hass.data.get(_WATCH)) is None:
+        watch = hass.data[_WATCH] = timers.Watch(hass)
     stops = [
         async_dispatcher_connect(hass, _RECIPE, recipe),
         async_dispatcher_connect(hass, RINGING, ringing),
@@ -344,6 +372,7 @@ def _listen(
         async_dispatcher_connect(hass, CHANGED, changed),
         async_dispatcher_connect(hass, _TURN, turn),
         async_dispatcher_connect(hass, CAMERA_CHANGED, camera),
+        async_dispatcher_connect(hass, SOUNDING, alerts),
     ]
     if isinstance(connection, ScreenConnection) and (found := _settings(hass)):
         # It can't see Home Assistant's own list of what has changed
@@ -364,14 +393,8 @@ def _listen(
 
     connection.subscriptions[msg["id"]] = stop
     connection.send_result(msg["id"])
-    if room and (now := _camera_in(hass, room)):
-        say(camera=now)  # opened while one was already up
-    if room and cooking_in(hass, room):
-        recipe(room)
-    if room and _ringing_in(hass, room):
-        ringing(room)
-    if now := timers.running(hass):
-        timing(now, [])
+    here = {**its_camera(), **its_recipe(), "ringing": _ringing_in(hass, room)} if room else {}
+    say(alerts=sounding(hass), **its_timers(timers.running(hass), []), **here)
 
 
 def _ringing_in(hass: HomeAssistant, room: str) -> dict[str, str] | None:
@@ -398,6 +421,24 @@ async def _ring(
     if now := kept.ringing_near(_reach(hass, msg["room"])) if kept else None:
         await (kept.stop(now) if msg["do"] == "stop" else kept.snooze(now, SNOOZE_MINUTES))
     connection.send_result(msg["id"])
+
+
+def has_pins(hass: HomeAssistant) -> bool:
+    return _pins(hass) is not None
+
+
+async def _frame(hass: HomeAssistant, room: str) -> bytes | None:
+    """One picture from the camera that's up in this room, and no other. A screen with a
+    link asks for these one at a time, so it never holds a key to the camera, and there's
+    nothing left to use once the camera is closed or the link is taken back."""
+    if (camera := _camera_in(hass, room)) is None:
+        return None
+    from homeassistant.components.camera import async_get_image
+
+    try:
+        return (await async_get_image(hass, camera, timeout=5, width=1280)).content
+    except Exception:  # noqa: BLE001  each camera fails in its own way
+        return None
 
 
 def _camera_in(hass: HomeAssistant, room: str) -> str | None:

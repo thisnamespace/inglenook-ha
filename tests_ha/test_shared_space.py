@@ -86,7 +86,7 @@ async def test_a_timer_counts_out_loud_only_in_its_own_space(hass, house, no_pro
     late = await screen("Lounge")
     await _ask(late, "timer", do="start", seconds=900, name="Rice", room=_area(hass, "Kitchen"))
     await _looks(hass)
-    assert all(t["here"] for t in (await _hears(late))["timers"])
+    assert all(t["here"] for t in late.first["timers"])
 
 
 async def test_a_camera_uses_the_screen_picked_for_it(hass, house, no_provider):  # noqa: F811

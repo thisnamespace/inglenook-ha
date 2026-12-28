@@ -91,7 +91,9 @@ async def async_remove_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> Non
     from .pins import async_forget
     from .reminders import async_forget_reminders
     from .sending import async_forget_sent
+    from .timer_list import forget_timers
 
+    forget_timers(hass)
     if left := hass.data.pop(DETECTORS, None):  # still watching, if it never finished setting up
         await left.async_stop()
     await Store(hass, 1, count_store_key(entry.entry_id)).async_remove()
