@@ -1,0 +1,63 @@
+"""The week for the family's screen, laid out by plain code.
+
+Anyone in the room can see it, so it follows the same rule as what's read aloud:
+nothing that says when the house will be empty, and only an event's title and times.
+No model sees any of it.
+"""
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from .day import Event, gives_away_an_empty_house, says_the_house_is_empty
+
+DAYS = 7
+
+
+def shown(text: str, most: int = 60) -> str:
+    """One tidy line."""
+    text = " ".join("".join(c if c.isprintable() else " " for c in text).split())
+    return text if len(text) <= most else f"{text[:most].rsplit(' ', 1)[0]}\u2026"
+
+
+def week(
+    first: date, calendars: Mapping[str, Sequence[Event]], meals: Sequence[Event]
+) -> list[dict[str, Any]]:
+    """Seven days, today first. `calendars` holds each calendar's events by its name."""
+    days = []
+    for number in range(DAYS):
+        day = first + timedelta(days=number)
+        found: dict[tuple[str, str], dict[str, Any]] = {}
+        for name, events in calendars.items():
+            for event in events:
+                title = shown(event.title)
+                if not title or _day(event.start) != day or gives_away_an_empty_house(event):
+                    continue
+                time = None if event.all_day else f"{event.start:%H:%M}"
+                same = found.setdefault(
+                    (title.casefold(), str(event.start)), {"time": time, "title": title, "who": []}
+                )
+                if name not in same["who"]:  # one event in two people's calendars
+                    same["who"].append(name)
+        days.append(
+            {
+                "date": day.isoformat(),
+                "events": sorted(found.values(), key=lambda e: (e["time"] or "", e["title"])),
+                "meals": [shown(m.title) for m in meals if _day(m.start) == day and m.title.strip()],
+            }
+        )
+    return days
+
+
+def items(found: Sequence[Mapping[str, Any]]) -> list[dict[str, str]]:
+    """What's on a list, without anything that gives away a trip."""
+    return [
+        {"uid": item["uid"], "text": shown(item["summary"])}
+        for item in found
+        if item.get("uid") and item.get("summary") and not says_the_house_is_empty(item["summary"])
+    ]
+
+
+def _day(at: date | datetime) -> date:
+    return at.date() if isinstance(at, datetime) else at

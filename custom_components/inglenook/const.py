@@ -42,6 +42,16 @@ CONF_CAMERA_DASHBOARDS = "dashboards"
 CONF_CAMERA_MINUTES = "minutes"
 DEFAULT_CAMERA_MINUTES = 10
 
+# The family's screen (board.py)
+CONF_SCREEN = "screen"
+CONF_SCREEN_ON = "on"
+CONF_SCREEN_CALENDARS = "calendars"
+CONF_SCREEN_MEALS = "meals"
+CONF_SCREEN_CHORES = "chores"
+CONF_SCREEN_SHOPPING = "shopping"
+CONF_SCREEN_REST = "rest_after"
+DEFAULT_SCREEN_REST = 2
+
 # A starting point for the boxes (levels.py). It's applied, not stored
 CONF_LEVEL = "level"
 
