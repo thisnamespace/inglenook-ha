@@ -66,6 +66,7 @@ from .const import (
     CONF_SCREEN_PINS,
     CONF_SCREEN_REST,
     CONF_SCREEN_SHOPPING,
+    CONF_SHARED,
     CONF_VOICE_SENSORS,
     CONF_YOUNGER,
     CONF_YOUNGER_NAMES,
@@ -85,6 +86,7 @@ from .permission import LEARN, MODES, TOPICS
 from .persona import DEFAULT_NAME, valid_name
 from .place_rule import valid_band
 from .scenes import unsafe_scenes
+from .spaces import childrens_rooms
 from .watch import allowed_from_a_room
 
 BOXES = [*CONTROLS, WATCH, DAY, QUESTIONS, WEB_SEARCH, FOLLOW_UPS, LISTEN]
@@ -333,6 +335,8 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 errors[CONF_NAME] = "bad_name"
             elif not ((low is None and high is None) or valid_band(low, high)):
                 errors["base"] = "bad_band"
+            elif childrens_rooms(user_input) & set(user_input.get(CONF_SHARED, [])):
+                errors[CONF_SHARED] = "childs_room"
             elif refused:
                 errors[CONF_SCENES] = "bad_scene"
             elif not all(_SITE.fullmatch(_site(s)) for s in user_input.get(CONF_BLOCKED_SITES, [])):
@@ -424,6 +428,9 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(
                     CONF_BLOCKED_SITES, default=current.get(CONF_BLOCKED_SITES, [])
                 ): TextSelector(TextSelectorConfig(multiple=True)),
+                vol.Optional(
+                    CONF_SHARED, default=current.get(CONF_SHARED, [])
+                ): AreaSelector(AreaSelectorConfig(multiple=True)),
                 vol.Optional(CONF_SCREEN): _screen_form(current.get(CONF_SCREEN, {})),
                 vol.Optional(CONF_CAMERAS): _cameras_form(current.get(CONF_CAMERAS, {})),
                 vol.Optional(CONF_CHILDREN): _children_form(

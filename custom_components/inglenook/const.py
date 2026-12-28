@@ -43,6 +43,9 @@ CONF_CAMERA_MINUTES = "minutes"
 DEFAULT_CAMERA_MINUTES = 10
 
 # The family's screen (board.py)
+# Rooms that are really one space (spaces.py)
+CONF_SHARED = "shared_space"
+
 CONF_SCREEN = "screen"
 CONF_SCREEN_ON = "on"
 CONF_SCREEN_CALENDARS = "calendars"
