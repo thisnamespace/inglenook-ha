@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .const import CONF_SCREEN, CONF_SCREEN_ON, DOMAIN, LEARNED, count_store_key  # noqa: F401  (DOMAIN is for Home Assistant)
+from .const import CONF_SCREEN, CONF_SCREEN_ON, CONF_SCREEN_PICTURE, DOMAIN, LEARNED, count_store_key  # noqa: F401  (DOMAIN is for Home Assistant)
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -32,8 +32,10 @@ def _platforms(entry: "ConfigEntry") -> list[str]:
     """What this is loaded with. `runtime_data` holds the settings it started with, since
     the options have already changed by the time it's unloaded."""
     options = entry.runtime_data[1] if getattr(entry, "runtime_data", None) else entry.options
-    screen = options.get(CONF_SCREEN, {}).get(CONF_SCREEN_ON)
-    return ["conversation", "sensor", *(["timer_list"] if screen else [])]
+    screen = options.get(CONF_SCREEN, {})
+    if not screen.get(CONF_SCREEN_ON):
+        return ["conversation", "sensor"]
+    return ["conversation", "sensor", "timer_list", *(["image"] if screen.get(CONF_SCREEN_PICTURE) else [])]
 
 
 async def async_unload_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool:

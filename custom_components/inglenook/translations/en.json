@@ -78,12 +78,14 @@
               "chores": "Lists of chores",
               "shopping": "Shopping lists",
               "pins": "Let people pin photos to it",
+              "picture": "Make a picture of the week, for a TV on the wall",
               "rest_after": "Go back to the corkboard after (minutes)"
             },
             "data_description": {
               "calendars": "Each event shows the name of its calendar, so name them after people. Don't pick one kept for travel.",
               "chores": "Things can be ticked off on the screen. Nothing else can be changed there.",
-              "pins": "A flyer or a school letter, say. Anyone who can sign in to Home Assistant can add one or take one down. They're kept on this machine and in its backups, never sent to an AI, and deleted when they come down."
+              "pins": "A flyer or a school letter, say. Anyone who can sign in to Home Assistant can add one or take one down. They're kept on this machine and in its backups, never sent to an AI, and deleted when they come down.",
+              "picture": "One still picture of the corkboard, redrawn when something changes. Anything in Home Assistant that can show a picture can use it. A copy sent to a TV stays there until it's deleted from the TV."
             }
           },
           "cameras": {
