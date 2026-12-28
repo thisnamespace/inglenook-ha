@@ -102,4 +102,21 @@ Those need no Home Assistant. `tests_ha/README.md` has the ones that do. Read `A
 before changing what a room may do: the test for a rule comes before the feature. Tests use
 invented names only.
 
+[Sending a change](CONTRIBUTING.md) says what you agree to when you open a pull request.
+
+## Licence
+
+**Free for your own home, and not for business.** You can read it, run it, change it and share
+it for any noncommercial purpose, under the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md). Charities, schools and public bodies may
+use it too. The licence itself is what counts, not this summary.
+
+Selling it, or using it in a paid product or service, needs permission first. Open an issue to
+ask. Because of that limit it isn't "open source" in the usual sense.
+
+The two fonts have their own licences, beside them in
+[the fonts folder](custom_components/inglenook/screen/fonts).
+
+Required Notice: Copyright 2026 thisnamespace (https://github.com/thisnamespace/inglenook-ha)
+
 The people and events in the pictures are invented.

@@ -25,3 +25,12 @@ def test_every_picture_and_page_the_front_page_points_to_is_here():
     root = Path(__file__).parents[1]
     for link in re.findall(r"\]\((?!https?:)([^)]+)\)", (root / "README.md").read_text()):
         assert (root / link).exists(), link
+
+
+def test_the_licence_goes_with_every_copy():
+    """HACS and copying by hand both take only the integration's own folder."""
+    root = Path(__file__).parents[1]
+    licence = (root / "LICENSE.md").read_text()
+    assert "# PolyForm Noncommercial License 1.0.0" in licence
+    assert licence.startswith("Required Notice: Copyright")
+    assert (root / "custom_components/inglenook/LICENSE.md").read_text() == licence
