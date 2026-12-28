@@ -78,6 +78,8 @@ FOLLOW_UPS = "follow_ups"
 DAY = "day"
 # After it asks something, hear the answer without a wake word
 LISTEN = "listen"
+# Apps and films on whatever TVs the home has (watch.py, finding.py)
+WATCH = "watch"
 
 # What was already allowed before there were boxes. Anything added since starts
 # unticked, and so should anything added next.
