@@ -48,6 +48,7 @@ CONF_ALOUD = "aloud"
 CONF_QUIET_FROM = "quiet_from"
 CONF_QUIET_TO = "quiet_to"
 CONF_QUIET_ROOMS = "quiet_rooms"
+CONF_WELCOME = "welcome"  # the sensors by the front door
 DEFAULT_QUIET_FROM = "19:00:00"
 DEFAULT_QUIET_TO = "07:00:00"
 
