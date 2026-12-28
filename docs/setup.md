@@ -65,8 +65,12 @@ model, so it can go wrong. The rest of this section is enforced in code.
   these up without asking" are looked up, and nothing can be added from their room.
 - Anything personal, or about health or money, is never sent from there. It says to
   tell a grown-up.
-- Playing music by name is off there until it's switched on, because Home Assistant
-  plays the first match and can't tell if it's explicit.
+- Playing music by name is off there until it's switched on, because nothing says if a
+  song is explicit. Home Assistant would play the first match of any kind, so for a
+  child `finding.py` plays only what the player calls music.
+- A child never starts a film, because a player doesn't say its age rating. On a TV they
+  can open only the apps a grown-up picked in the options. What an app then shows is up
+  to its own child profile.
 - The refusal there is "That's one to ask a grown-up", since a child may have no phone.
   It's still the same every time, so it gives nothing away.
 
@@ -153,6 +157,36 @@ Scenes are picked one by one. A room runs a scene only if everything it changes 
 a light, speaker or TV. That's checked when it's picked and again each time it's
 asked for. A scene that doesn't list what it changes, such as one made in another
 maker's app, can't be used.
+
+## TVs, apps and films
+
+Off until its box is ticked. Then "open", "what can we watch", "suggest a film" and
+"watch" go by what the home's own TVs report. No make, app or service is named in the
+code, and a test checks that. `watch.py` reads the words and `finding.py` asks the TVs.
+
+| If a player reports | Then |
+| --- | --- |
+| A list of sources, or apps to browse | Those can be opened by name |
+| Search | It can be asked for a film |
+| A library to browse | Its films can be found and suggested |
+| None of these | It can still be paused or turned down, as before |
+
+- A library is often a player of its own, next to the TV. Show it to Assist and put it in
+  the TV's room. If it vanishes when its app is closed, the app is opened first, going by
+  the app having the same name as the integration, and the film played once it's back.
+- Some apps never let Home Assistant start anything. Then the app is left open, and it
+  says you'll need to pick the film.
+- Only films so far, not programmes.
+- Most apps don't say what's inside them, so it says "I can't see inside those".
+- It uses the TV in the same room. If that room has none and two others would do, it
+  asks which.
+- It plays the film that was asked for, or says it can't find it. If two fit, it asks,
+  and "the second one" works for a minute.
+- An app or input with a name such as "Doorbell", "Shop" or "Photos" is never opened from
+  a room. That goes by its name, so rename an input that shows a camera.
+- Reading a library stops after 8 seconds or 30 folders, so a very large one may be
+  missing films. It's kept in memory for an hour and never sent to a model.
+- With nothing at home to suggest, it can offer to look up a film, as with any question.
 
 ## Private words
 
