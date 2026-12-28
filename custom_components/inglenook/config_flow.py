@@ -16,6 +16,7 @@ from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers.selector import (
+    ActionSelector,
     AreaSelector,
     AreaSelectorConfig,
     BooleanSelector,
@@ -71,6 +72,8 @@ from .const import (
     CONF_SCREEN_PICTURE,
     CONF_SCREEN_PINS,
     CONF_SCREEN_REST,
+    CONF_SCREEN_SEND,
+    CONF_SCREEN_SEND_TV,
     CONF_SCREEN_SHOPPING,
     CONF_SHARED,
     CONF_VOICE_SENSORS,
@@ -95,6 +98,7 @@ from .permission import LEARN, MODES, TOPICS
 from .persona import DEFAULT_NAME, valid_name
 from .place_rule import valid_band
 from .scenes import unsafe_scenes
+from .sending import async_valid
 from .spaces import childrens_rooms
 from .watch import allowed_from_a_room
 
@@ -221,6 +225,13 @@ def _screen_form(kept: dict[str, Any]) -> section:
                 vol.Required(
                     CONF_SCREEN_PICTURE, default=kept.get(CONF_SCREEN_PICTURE, False)
                 ): BooleanSelector(),
+                # Suggestions, not defaults, so they can be cleared
+                vol.Optional(
+                    CONF_SCREEN_SEND_TV, description={"suggested_value": kept.get(CONF_SCREEN_SEND_TV)}
+                ): EntitySelector(EntitySelectorConfig(domain="media_player")),
+                vol.Optional(
+                    CONF_SCREEN_SEND, description={"suggested_value": kept.get(CONF_SCREEN_SEND)}
+                ): ActionSelector(),
                 vol.Required(
                     CONF_SCREEN_REST, default=kept.get(CONF_SCREEN_REST, DEFAULT_SCREEN_REST)
                 ): vol.All(vol.Coerce(int), vol.Range(min=1, max=60)),
@@ -382,6 +393,8 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 errors["base"] = "bad_band"
             elif childrens_rooms(user_input) & set(user_input.get(CONF_SHARED, [])):
                 errors[CONF_SHARED] = "childs_room"
+            elif (send := user_input.get(CONF_SCREEN, {}).get(CONF_SCREEN_SEND)) and await async_valid(self.hass, send) is None:
+                errors["base"] = "bad_action"
             elif refused:
                 errors[CONF_SCENES] = "bad_scene"
             elif not all(_SITE.fullmatch(_site(s)) for s in user_input.get(CONF_BLOCKED_SITES, [])):

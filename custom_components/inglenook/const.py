@@ -63,6 +63,8 @@ CONF_SCREEN_CHORES = "chores"
 CONF_SCREEN_SHOPPING = "shopping"
 CONF_SCREEN_PINS = "pins"
 CONF_SCREEN_PICTURE = "picture"
+CONF_SCREEN_SEND = "picture_send"
+CONF_SCREEN_SEND_TV = "picture_tv"
 CONF_SCREEN_REST = "rest_after"
 DEFAULT_SCREEN_REST = 2
 
