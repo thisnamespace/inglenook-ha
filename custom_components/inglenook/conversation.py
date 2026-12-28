@@ -80,7 +80,7 @@ from .const import (
     MODELS,
     count_store_key,
 )
-from . import cameras, manner, permission as ask_first, safety, watch
+from . import board, cameras, manner, pages, permission as ask_first, safety, watch
 from .alerts import async_alert
 from .controls import DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .convert import convert
@@ -283,6 +283,8 @@ class InglenookConversationEntity(ConversationEntity):
             return at_home
         if camera := await self._show_a_camera(user_input):
             return camera
+        if turned := self._turn_the_page(user_input):
+            return turned
         if self._ticked(WATCH) and (tv := await self._answer_about_tv(user_input)):
             return tv
 
@@ -544,6 +546,16 @@ class InglenookConversationEntity(ConversationEntity):
         if await screens.show(camera, area_id):
             return self._speak(user_input, cameras.showing(name, screens.minutes))
         return self._speak(user_input, cameras.no_picture(name))
+
+    def _turn_the_page(self, user_input: ConversationInput) -> ConversationResult | None:
+        """The family's screen in this room. It shows what anyone in the room can see
+        by touching it, so a child may ask too."""
+        page = pages.asked_for_page(user_input.text)
+        if page is None or not board.is_on(self.hass):
+            return None
+        if board.async_turn_page(self.hass, self._area_id(user_input), page):
+            return self._speak(user_input, pages.turned_to(page))
+        return self._speak(user_input, pages.NO_SCREEN)
 
     async def _answer_about_tv(self, user_input: ConversationInput) -> ConversationResult | None:
         """Apps and films, going by what this home's own TVs say they have."""

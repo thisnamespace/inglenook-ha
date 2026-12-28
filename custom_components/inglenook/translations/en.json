@@ -92,13 +92,13 @@
             "data": {
               "cameras": "Cameras a room may show",
               "players": "TVs and screens that may show them",
-              "dashboards": "Rooms with a Home Assistant dashboard that may show them",
+              "dashboards": "Rooms with a family screen or dashboard that may show them",
               "minutes": "Close the picture after (minutes)"
             },
             "data_description": {
               "cameras": "It answers to the camera's name in Home Assistant, and to its aliases.",
               "players": "They have to be able to play a video stream. Put each one in its room in Home Assistant.",
-              "dashboards": "Each room gets a sensor that says which camera to show. The set-up guide has the card to add to the dashboard."
+              "dashboards": "On the family's screen, touch it, choose This screen and pick the room. For a dashboard of your own, the set-up guide has the card to add."
             }
           },
           "children": {

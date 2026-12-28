@@ -162,4 +162,4 @@ async def test_other_screens_hear_at_once(hass, pinned, no_provider, hass_ws_cli
     await other.send_json_auto_id({"type": "inglenook/board/listen"})
     assert (await other.receive_json())["success"]
     await pin()
-    assert (await other.receive_json())["event"] == {"changed": True}
+    assert (await other.receive_json(timeout=2))["event"] == {"changed": True}
