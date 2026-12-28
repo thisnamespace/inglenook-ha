@@ -52,7 +52,10 @@ async def async_remove_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> Non
     """Removing Inglenook removes everything it kept."""
     from homeassistant.helpers.storage import Store
 
+    from .pins import async_forget
+
     await Store(hass, 1, count_store_key(entry.entry_id)).async_remove()
+    await async_forget(hass, entry.entry_id)
 
 
 def _settings(entry: "ConfigEntry") -> tuple[dict, dict]:

@@ -4,7 +4,9 @@
  * Everything on it is drawn as text, never as markup, because a calendar invitation or a
  * list item can be written by a stranger. Nothing is loaded from the internet.
  */
-const PAGES = ["Today", "Week", "Meals", "Chores", "Shopping"];
+const PAGES = ["Today", "Week", "Meals", "Chores", "Shopping", "Pinned"];
+const LONGEST_SIDE = 1800;
+const TURN_MS = 30_000;
 const PINS = ["#C8322B", "#2A6FB0", "#E0A400", "#3E8E41", "#7A3FA0"];
 const TILTS = [-0.9, 0.7, -0.6, 1, -0.8, 0.6];
 const SVG = "http://www.w3.org/2000/svg";
@@ -40,6 +42,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .column { display: flex; flex-direction: column; gap: 1.5em; min-width: 0; min-height: 0; }
 .column .card { align-self: stretch; }
 .side .card { flex: 0 1 auto; }
+.cork.showing { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, .9fr); }
+.showing li { font-size: 1.16em; }
+/* The photo gets all the room there is, and its paper fits round it */
+.flyers { container-type: size; min-width: 0; min-height: 0; display: flex; justify-content: center; align-items: flex-start; }
+.flyer { position: relative; margin: 0; padding: .55em .55em .4em; background: #FFFFFF; box-shadow: 0 .3em .6em rgba(60, 30, 5, .42); }
+.flyer img { display: block; margin: 0 auto; max-width: calc(100cqw - 1.4em); max-height: calc(100cqh - 4.4em); }
+.flyer p { margin-top: .3em; text-align: center; font-size: 1.25em; line-height: 1.2; }
 .soon { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1em; }
 .soon .card { padding: .75em .8em .6em; height: 9.4em; overflow: visible; }
 .soon .clip { max-height: 100%; }
@@ -75,15 +84,39 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tick[aria-pressed="true"] { color: var(--muted); text-decoration: line-through; }
 .tick[aria-pressed="true"] .ring { border-color: var(--tile); background: var(--tile); box-shadow: inset 0 0 0 5px var(--card); }
 .notice { margin: 0 0 16px; padding: 12px 16px; border-radius: 16px; background: var(--card); color: var(--ember); }
-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; padding: 10px 24px 14px; border-top: 1px solid var(--line); background: var(--card); }
+nav { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; padding: 10px 24px 14px; border-top: 1px solid var(--line); background: var(--card); }
 nav button { min-height: 52px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font-weight: 600; }
 nav button[aria-current="page"] { background: var(--tile); color: var(--on-tile); }
-button:focus-visible { outline: 3px solid #0E5A61; outline-offset: 2px; }
+.photo { display: block; width: 100%; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: var(--card); color: var(--ink); text-align: left; }
+.photo img { display: block; width: 100%; height: 240px; object-fit: cover; object-position: 50% 0; background: var(--sunk); }
+.photo span { display: block; padding: 10px 16px 0; font-size: 20px; line-height: 25px; }
+.photo span + span { padding: 0 16px 12px; font-size: 15px; line-height: 20px; color: var(--muted); }
+.strong { min-height: 44px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--tile); color: var(--on-tile); font-weight: 600; }
+.strong:disabled { opacity: .5; }
+.over { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; gap: 16px; padding: 24px 32px; background: var(--page); overflow-y: auto; }
+.over > img { flex: 1 1 200px; min-height: 160px; max-width: 100%; object-fit: contain; }
+.over .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.form { width: min(560px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.form label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+.form input { font: inherit; font-weight: 400; min-height: 48px; width: 100%; padding: 8px 14px; border: 1px solid #77777C; border-radius: 12px; background: var(--card); color: var(--ink); }
+.form img { max-height: 260px; object-fit: contain; }
+.form p { color: var(--muted); font-size: 15px; line-height: 20px; }
+button:focus-visible, input:focus-visible { outline: 3px solid #0E5A61; outline-offset: 2px; }
 @media (max-aspect-ratio: 1/1) {
   .cork { font-size: min(2.7vw, 1.75vh); grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto minmax(0, 1fr) auto; }
-  .side { grid-column: 1 / -1; flex-direction: row; }
-  .side .card { align-self: flex-start; }
+  .cork.showing { font-size: min(2.3vw, 1.42vh); grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  .flyers { grid-column: 1 / -1; order: 1; }
+  .showing .soon { order: 2; }
+  .showing .soon .card { height: 8.6em; }
+  .cork:not(.showing) .side { grid-column: 1 / -1; flex-direction: row; }
+  .cork:not(.showing) .side .card { align-self: flex-start; }
   .soon { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .top { flex-direction: column; align-items: flex-start; padding: 16px 16px 8px; }
+  .body, .over { padding-left: 16px; padding-right: 16px; }
+  nav { gap: 2px; padding: 8px 6px 10px; }
+  nav button { padding: 0; font-size: 13px; line-height: 18px; }
 }
 `;
 
@@ -92,6 +125,7 @@ function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const [name, value] of Object.entries(props)) {
     if (name === "onclick") node.addEventListener("click", value);
+    else if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
     else if (name === "style") Object.assign(node.style, value);
     else if (value !== undefined && value !== null) node.setAttribute(name, value);
   }
@@ -127,6 +161,9 @@ class InglenookBoard extends HTMLElement {
     this._page = null; // null is the corkboard
     this._done = new Map(); // ticked here, and kept in view until it rests
     this._timers = [];
+    this._photos = new Map(); // each pinned photo, once it has been fetched
+    this._form = null; // a photo being pinned
+    this._looking = null; // a photo being looked at
   }
 
   set panel(panel) {
@@ -150,6 +187,8 @@ class InglenookBoard extends HTMLElement {
     this._timers = [];
     clearTimeout(this._restTimer);
     clearTimeout(this._soonTimer);
+    this._stopListening?.then((stop) => stop()).catch(() => {});
+    this._stopListening = null;
     this._awake?.release?.().catch(() => {});
   }
 
@@ -163,6 +202,8 @@ class InglenookBoard extends HTMLElement {
       }
     }
     this._read();
+    this._stopListening = this._hass.connection.subscribeMessage(() => this._soon(), { type: "inglenook/board/listen" });
+    this._stopListening.catch(() => {});
     this._timers = [setInterval(() => this._read(), 60_000), setInterval(() => this._clock(), 5_000)];
     this._stayAwake();
   }
@@ -187,11 +228,12 @@ class InglenookBoard extends HTMLElement {
       const changed = JSON.stringify(board) !== JSON.stringify(this._board) || this._lost;
       this._board = board;
       this._lost = false;
-      if (changed) this._draw();
+      this._tidyPhotos();
+      if (changed && !this._form) this._draw(); // nobody loses what they were typing
     } catch {
       const was = this._lost;
       this._lost = true;
-      if (!was) this._draw();
+      if (!was && !this._form) this._draw();
     }
   }
 
@@ -199,6 +241,7 @@ class InglenookBoard extends HTMLElement {
 
   _open(page) {
     this._page = page;
+    this._looking = null;
     this._draw();
     this._inUse();
   }
@@ -206,6 +249,8 @@ class InglenookBoard extends HTMLElement {
   _rest() {
     clearTimeout(this._restTimer);
     this._page = null;
+    this._form = null;
+    this._looking = null;
     this._done.clear();
     this._draw();
     this._read();
@@ -213,7 +258,7 @@ class InglenookBoard extends HTMLElement {
 
   _inUse() {
     clearTimeout(this._restTimer);
-    this._restTimer = setTimeout(() => this._rest(), (this._board?.rest_after ?? 120) * 1000);
+    this._restTimer = setTimeout(() => this._rest(), (this._form ? 600 : this._board?.rest_after ?? 120) * 1000);
   }
 
   _leave() {
@@ -231,6 +276,125 @@ class InglenookBoard extends HTMLElement {
       this._draw();
       this._trouble = null;
     }
+  }
+
+  // --- pinned photos --------------------------------------------------------
+
+  /** A picture, filled in once it has been fetched as the person signed in. */
+  _photo(pinned) {
+    const image = el("img", { alt: `Photo: ${pinned.title}` });
+    if (!this._photos.has(pinned.id)) {
+      const wanted = this._hass.fetchWithAuth(`/api/inglenook/pins/${encodeURIComponent(pinned.id)}`)
+        .then((reply) => (reply.ok ? reply.blob() : Promise.reject(new Error("gone"))))
+        .then((blob) => URL.createObjectURL(blob));
+      wanted.catch(() => this._photos.delete(pinned.id));
+      this._photos.set(pinned.id, wanted);
+    }
+    this._photos.get(pinned.id).then((url) => (image.src = url)).catch(() => {});
+    return image;
+  }
+
+  _tidyPhotos() {
+    const up = new Set((this._board.pins ?? []).map((pinned) => pinned.id));
+    for (const [id, photo] of this._photos) {
+      if (up.has(id)) continue;
+      this._photos.delete(id);
+      photo.then((url) => URL.revokeObjectURL(url)).catch(() => {});
+      if (this._looking?.id === id) this._looking = null;
+    }
+  }
+
+  _when(pinned) {
+    if (!pinned.day) return "";
+    const days = Math.round((dayOf(pinned.day) - dayOf(this._board.days[0].date)) / 86_400_000);
+    return days === 0 ? "Today" : days === 1 ? "Tomorrow" : said(dayOf(pinned.day), { weekday: "short", day: "numeric", month: "short" });
+  }
+
+  async _choose(file) {
+    if (!file) return;
+    this._form.trouble = null;
+    try {
+      this._form.photo = await smaller(file);
+    } catch {
+      this._form.photo = null;
+      this._form.trouble = "That doesn’t look like a photo.";
+    }
+    if (this._form.preview) URL.revokeObjectURL(this._form.preview);
+    this._form.preview = this._form.photo && URL.createObjectURL(this._form.photo);
+    this._draw();
+  }
+
+  async _pinIt() {
+    const { photo, title, day } = this._form;
+    this._form.busy = true;
+    this._draw();
+    const body = new FormData();
+    if (photo) body.append("photo", photo, "photo.jpg");
+    body.append("title", title);
+    if (day) body.append("day", day);
+    try {
+      const reply = await this._hass.fetchWithAuth("/api/inglenook/pins", { method: "POST", body });
+      if (!reply.ok) throw new Error((await reply.json().catch(() => ({}))).message);
+      URL.revokeObjectURL(this._form.preview);
+      this._form = null;
+      await this._read();
+    } catch (trouble) {
+      if (this._form) Object.assign(this._form, { busy: false, trouble: trouble.message || "That didn’t save. Please try again." });
+    }
+    this._draw();
+    this._inUse();
+  }
+
+  async _unpin(pinned) {
+    try {
+      await this._hass.callWS({ type: "inglenook/board/unpin", pin: pinned.id });
+      this._looking = null;
+    } catch {
+      this._trouble = "That didn’t work. Please try again.";
+    }
+    await this._read();
+    this._draw();
+    this._trouble = null;
+  }
+
+  _pinForm() {
+    const form = this._form;
+    const today = this._board.days[0].date;
+    const close = () => {
+      if (form.preview) URL.revokeObjectURL(form.preview);
+      this._form = null;
+      this._draw();
+    };
+    return el("div", { class: "over", role: "dialog", "aria-label": "Pin a photo" }, el("div", { class: "form" },
+      el("h1", { style: { fontSize: "28px", lineHeight: "34px" } }, "Pin a photo"),
+      form.trouble ? el("p", { class: "notice", role: "alert", style: { margin: "0" } }, form.trouble) : null,
+      form.preview ? el("img", { src: form.preview, alt: "The photo you chose" }) : null,
+      el("label", {}, form.preview ? "Choose a different photo" : "Take or choose a photo", el("input", { type: "file", accept: "image/*", "data-key": "file", onchange: (event) => this._choose(event.target.files[0]) })),
+      el("label", {}, "What is it?", withValue(el("input", { type: "text", maxlength: "60", placeholder: "Winter fair", "data-key": "title", oninput: (event) => (form.title = event.target.value) }), form.title)),
+      el("label", {}, "When is it? You can leave this out", withValue(el("input", { type: "date", min: today, "data-key": "day", oninput: (event) => (form.day = event.target.value) }), form.day)),
+      el("p", {}, "It comes down the day after. With no date, it stays until someone takes it down. Anyone in the room can see it, visitors included."),
+      el("div", { class: "buttons" },
+        el("button", { type: "button", class: "plain", "data-key": "cancel", onclick: close }, "Cancel"),
+        el("button", { type: "button", class: "strong", "data-key": "pin", disabled: form.busy || !form.photo ? "" : null, onclick: () => this._pinIt() }, form.busy ? "Pinning" : "Pin it"))));
+  }
+
+  _look() {
+    const { pinned, sure } = this._looking;
+    return el("div", { class: "over", role: "dialog", "aria-label": pinned.title },
+      el("div", { style: { textAlign: "center" } }, el("h1", { style: { fontSize: "28px", lineHeight: "34px" } }, pinned.title), el("p", {}, this._when(pinned))),
+      this._photo(pinned),
+      el("div", { class: "buttons" },
+        el("button", { type: "button", class: "plain", "data-key": "down", onclick: () => {
+          if (sure) this._unpin(pinned);
+          else { this._looking.sure = true; this._draw(); }
+        } }, sure ? "Yes, take it down and delete it" : "Take it down"),
+        el("button", { type: "button", class: "strong", "data-key": "close", onclick: () => { this._looking = null; this._draw(); } }, "Close")));
+  }
+
+  /** What's on, with anything pinned for that day. */
+  _eventsOn(day) {
+    const pinned = (this._board.pins ?? []).filter((each) => each.day === day.date);
+    return [...pinned.map((each) => ({ time: "Pinned", title: each.title, who: [] })), ...day.events];
   }
 
   /** What's on a list now, with anything just ticked still there to put back. */
@@ -263,6 +427,8 @@ class InglenookBoard extends HTMLElement {
     const clock = this.shadowRoot.querySelector(".clock");
     const now = new Date();
     if (clock) clock.textContent = now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    const pins = this._board?.pins ?? [];
+    if (this._page === null && pins.length > 1 && this._turn !== `${Math.floor(Date.now() / TURN_MS) % pins.length} ${pins.length}`) this._draw();
     if (this._board && now.toDateString() !== dayOf(this._board.days[0].date).toDateString()) this._soon();
   }
 
@@ -286,22 +452,35 @@ class InglenookBoard extends HTMLElement {
     }
     const [today, ...later] = this._board.days;
     const date = dayOf(today.date);
+    const pins = this._board.pins ?? [];
+    const chores = (most) => this._board.chores.length ? this._card(3, "", el("h2", { class: "marker" }, "Still to do"), this._glance(this._board.chores, most)) : null;
+    const meals = () => this._board.has_meals ? this._card(4, "yellow", el("h2", { class: "marker" }, "Meals"), el("p", { style: { fontSize: "1.4em" } }, today.meals.join(", ") || "Nothing planned")) : null;
+    const shopping = (most) => this._board.shopping.length ? this._card(5, "yellow", el("h2", { class: "marker" }, "Shopping"), this._glance(this._board.shopping, most)) : null;
+    const day = (most) => this._card(2, "", el("h2", { class: "marker" }, "Today"), this._today(today, most));
+    const middle = pins.length
+      ? [el("div", { class: "column" }, day(5), meals()), this._flyer(pins), el("div", { class: "column side" }, chores(3), shopping(3))]
+      : [day(6), el("div", { class: "column" }, chores(7)), el("div", { class: "column side" }, meals(), shopping(this._board.has_meals ? 4 : 7))];
+    if (pins.length) cork.classList.add("showing");
     cork.append(
       el("div", { class: "head" },
         this._card(0, "", el("h1", { class: "marker" }, said(date, { weekday: "long", day: "numeric", month: "long" }))),
         this._card(1, "", el("p", { class: "clock marker" }))),
-      this._card(2, "", el("h2", { class: "marker" }, "Today"), this._today(today, 6)),
-      el("div", { class: "column" },
-        this._board.chores.length ? this._card(3, "", el("h2", { class: "marker" }, "Still to do"), this._glance(this._board.chores, 7)) : null),
-      el("div", { class: "column side" },
-        this._board.has_meals ? this._card(4, "yellow", el("h2", { class: "marker" }, "Meals"), el("p", { style: { fontSize: "1.4em" } }, today.meals.join(", ") || "Nothing planned")) : null,
-        this._board.shopping.length ? this._card(5, "yellow", el("h2", { class: "marker" }, "Shopping"), this._glance(this._board.shopping, this._board.has_meals ? 4 : 7)) : null),
-      el("div", { class: "soon" }, later.map((day, number) => this._card(number + 1, day.events.length < 3 ? "roomy" : "",
+      ...middle,
+      el("div", { class: "soon" }, later.map((day, number) => this._card(number + 1, this._eventsOn(day).length < 3 ? "roomy" : "",
         el("h2", {}, said(dayOf(day.date), { weekday: "short", day: "numeric" })),
-        this._few(day.events, day.meals.length ? 3 : 4, (event) => el("p", {}, `${event.time ?? ""} ${event.title}`.trim())),
+        this._few(this._eventsOn(day), day.meals.length ? 3 : 4, (event) => el("p", {}, `${event.time ?? ""} ${event.title}`.trim())),
         day.meals.length ? el("p", { style: { color: "#5B4B10", background: "#FBE58A" } }, day.meals.join(", ")) : null))),
     );
     return cork;
+  }
+
+  /** One photo at a time, big enough to read. They take turns, half a minute each. */
+  _flyer(pins) {
+    const number = Math.floor(Date.now() / TURN_MS) % pins.length;
+    const pinned = pins[number];
+    this._turn = `${number} ${pins.length}`;
+    return el("div", { class: "flyers" }, el("figure", { class: "flyer", style: { transform: `rotate(${TILTS[number % TILTS.length]}deg)` } },
+      pin(number), this._photo(pinned), el("p", {}, [pinned.title, this._when(pinned)].filter(Boolean).join(", "))));
   }
 
   /** The first few, and how many more, so nothing is dropped without saying so. */
@@ -314,7 +493,7 @@ class InglenookBoard extends HTMLElement {
     if (this._lost) return el("p", {}, "Can’t reach home just now, so this may be out of date.");
     const out = [];
     if (this._board.unread) out.push(el("p", { class: "quiet" }, "A calendar couldn’t be read, so something may be missing."));
-    out.push(el("ul", {}, this._few(day.events, most, (event) => this._event(event))));
+    out.push(el("ul", {}, this._few(this._eventsOn(day), most, (event) => this._event(event))));
     return out;
   }
 
@@ -327,7 +506,8 @@ class InglenookBoard extends HTMLElement {
 
   _app() {
     const board = this._board;
-    const go = (page) => () => this._open(Math.max(0, Math.min(PAGES.length - 1, page)));
+    const pages = board?.pins ? PAGES : PAGES.slice(0, 5);
+    const go = (page) => () => this._open(Math.max(0, Math.min(pages.length - 1, page)));
     const app = el("div", { class: "app" },
       el("header", { class: "top" },
         el("div", {}, el("h1", {}, PAGES[this._page]), el("p", {}, board ? said(dayOf(board.days[0].date), { weekday: "long", day: "numeric", month: "long" }) : "")),
@@ -339,7 +519,8 @@ class InglenookBoard extends HTMLElement {
         this._lost ? el("p", { class: "notice" }, "Can’t reach home just now, so this may be out of date.") : null,
         board?.unread && this._page < 2 ? el("p", { class: "notice" }, "A calendar couldn’t be read, so something may be missing.") : null,
         board ? el("div", { class: "cols" }, this._groups(board)) : null),
-      el("nav", { "aria-label": "Pages" }, PAGES.map((name, page) => el("button", { type: "button", "data-key": `page${page}`, "aria-current": page === this._page ? "page" : null, onclick: go(page) }, name))));
+      el("nav", { "aria-label": "Pages" }, pages.map((name, page) => el("button", { type: "button", "data-key": `page${page}`, "aria-current": page === this._page ? "page" : null, onclick: go(page) }, name))),
+      this._form ? this._pinForm() : this._looking ? this._look() : null);
     let from = null;
     app.addEventListener("pointerdown", (event) => {
       from = [event.clientX, event.clientY];
@@ -349,7 +530,7 @@ class InglenookBoard extends HTMLElement {
       if (!from) return;
       const [across, down] = [event.clientX - from[0], event.clientY - from[1]];
       from = null;
-      if (Math.abs(across) > 80 && Math.abs(across) > 2 * Math.abs(down)) go(this._page + (across < 0 ? 1 : -1))();
+      if (!this._form && !this._looking && Math.abs(across) > 80 && Math.abs(across) > 2 * Math.abs(down)) go(this._page + (across < 0 ? 1 : -1))();
     });
     app.addEventListener("keydown", () => this._inUse());
     return app;
@@ -361,7 +542,7 @@ class InglenookBoard extends HTMLElement {
 
   _groups(board) {
     const long = (day, number) => (number === 0 ? "Today" : number === 1 ? "Tomorrow" : said(dayOf(day.date), { weekday: "long", day: "numeric", month: "long" }));
-    const events = (day, number) => this._group(long(day, number), day.events.map((event) => this._event(event)), "Nothing to show");
+    const events = (day, number) => this._group(long(day, number), this._eventsOn(day).map((event) => this._event(event)), "Nothing to show");
     const lists = (which, empty) => which.length ? which.map((list) => list.items === null
       ? this._group(list.name, [], "Couldn’t read this list")
       : this._group(list.name, this._items(list).map(({ item, done }) => el("li", { class: "tap" },
@@ -372,8 +553,31 @@ class InglenookBoard extends HTMLElement {
     if (this._page === 1) return board.days.map(events);
     if (this._page === 2) return this._group("Meal plan", board.has_meals ? board.days.map((day, number) => el("li", {}, el("span", {}, day.meals.join(", ") || "Nothing planned", el("span", { class: "who" }, long(day, number))))) : [], "Pick a meal calendar in Inglenook’s settings in Home Assistant");
     if (this._page === 3) return lists(board.chores, "Chores");
-    return lists(board.shopping, "Shopping");
+    if (this._page === 4) return lists(board.shopping, "Shopping");
+    return [
+      ...(board.pins ?? []).map((pinned) => el("button", { type: "button", class: "photo", "data-key": pinned.id, onclick: () => { this._looking = { id: pinned.id, pinned }; this._draw(); } },
+        this._photo(pinned), el("span", {}, pinned.title), el("span", {}, this._when(pinned) || "No date"))),
+      el("section", { class: "group" }, el("p", { class: "empty" }, "A flyer, a school letter or a drawing. On a phone, open this page there to take the photo."),
+        el("button", { type: "button", class: "strong", "data-key": "new", style: { marginTop: "12px" }, onclick: () => { this._form = { title: "", day: "" }; this._draw(); this._inUse(); } }, "Pin a photo")),
+    ];
   }
+}
+
+function withValue(input, value) {
+  input.value = value;
+  return input;
+}
+
+/** Shrunk here first, which is quicker and leaves behind where it was taken. */
+async function smaller(file) {
+  const photo = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const scale = Math.min(1, LONGEST_SIDE / Math.max(photo.width, photo.height));
+  const canvas = el("canvas", { width: Math.round(photo.width * scale), height: Math.round(photo.height * scale) });
+  const paper = canvas.getContext("2d");
+  paper.fillStyle = "#FFFFFF";
+  paper.fillRect(0, 0, canvas.width, canvas.height);
+  paper.drawImage(photo, 0, 0, canvas.width, canvas.height);
+  return new Promise((done, fail) => canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error("empty"))), "image/jpeg", 0.86));
 }
 
 const CSS_escape = (text) => window.CSS.escape(text);
