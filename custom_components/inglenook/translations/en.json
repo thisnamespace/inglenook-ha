@@ -144,7 +144,7 @@
           },
           "safety": {
             "name": "Safety and medical",
-            "description": "If someone says there's an emergency, or that they're not all right, your assistant answers at once. Nothing they say is sent to an AI, stored, or put in an alert. If someone says they're being hurt, no phone is alerted, because it could belong to the person doing it. This is a helping hand, not an alarm: it can miss things, so keep your smoke and carbon monoxide alarms. Don't enter anyone's medical details here.",
+            "description": "If someone says there's an emergency, or that they're not all right, your assistant answers at once. Nothing they say is sent to an AI, stored, or put in an alert. If someone says they're being hurt, no phone is alerted, because it could belong to the person doing it. This is a helping hand, not an alarm: it can miss things, and an alert needs the internet, so keep your smoke and carbon monoxide alarms. Don't enter anyone's medical details here.",
             "data": {
               "phones": "Phones to alert",
               "alert_emergency": "Alert them in an emergency",
@@ -153,13 +153,21 @@
               "gas_line": "Gas emergency line",
               "listener": "Someone to talk to",
               "child_listener": "Someone for a child to talk to",
-              "harm_helpline": "Help for someone being hurt at home"
+              "harm_helpline": "Help for someone being hurt at home",
+              "wake_for": "Wake people for",
+              "tell_for": "Tell people about, with an ordinary notification",
+              "say_aloud": "Say it on every speaker too, for smoke, carbon monoxide and gas",
+              "leave_out": "Sensors to leave out"
             },
             "data_description": {
               "phones": "The parents' phones, for example. They need the Home Assistant app.",
               "listener": "Read out just as you type it, after \"You can call\".",
               "child_listener": "Also given when it isn't clear who is speaking.",
-              "alert_crisis": "Your assistant always tells the person that it has done this."
+              "alert_crisis": "Your assistant always tells the person that it has done this.",
+              "wake_for": "The home's own detectors, sent to the phones above through silent mode, with no AI involved. An iPhone asks once whether to allow this. Try it with the \"Inglenook test alert\" button.",
+              "tell_for": "\"A detector isn't working\" means one of these has gone quiet for an hour, or is low on battery.",
+              "say_aloud": "In every room at any hour, the children's included, with what to do.",
+              "leave_out": "A leak sensor in a washing machine tray, say. Everything else that says it's a smoke, gas, carbon monoxide or leak sensor, or a burglar alarm, is included."
             }
           }
         }
@@ -228,6 +236,16 @@
         "private": "Private: controls the home, and never asks an AI",
         "balanced": "Balanced: also answers general questions, asking you first",
         "open": "Open: everything it can do, web search included"
+      }
+    },
+    "found": {
+      "options": {
+        "smoke": "Smoke",
+        "carbon_monoxide": "Carbon monoxide",
+        "gas": "Gas",
+        "water": "Water leaks",
+        "burglar": "The burglar alarm",
+        "not_working": "A detector isn't working"
       }
     }
   },
