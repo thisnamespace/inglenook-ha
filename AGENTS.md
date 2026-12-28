@@ -3,7 +3,8 @@
 These rules do not bend.
 
 1. **Place decides, not voice.** A room speaker may do lights, music, heating
-   within limits, timers, its own alarms and reminders, general questions and
+   within limits, timers, its own alarms and
+   reminders, saying something in the home's other rooms, general questions and
    what is "on the fridge".
    Recognising a voice never unlocks anything. No personal information and no
    product plans belong in this repo, only code, tests and neutral dev notes.

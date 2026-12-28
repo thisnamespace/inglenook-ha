@@ -95,6 +95,18 @@
               "picture": "One still picture of the corkboard, redrawn when something changes. Anything in Home Assistant that can show a picture can use it. A copy sent to a TV stays there until it's deleted from the TV."
             }
           },
+          "aloud": {
+            "name": "Speaking up",
+            "description": "When it may speak in a room without being spoken to there. Alarms and reminders still ring, and so does an announcement made for one room by name.",
+            "data": {
+              "quiet_from": "Quiet from",
+              "quiet_to": "Quiet until",
+              "quiet_rooms": "Rooms to leave in peace then"
+            },
+            "data_description": {
+              "quiet_rooms": "The children's rooms, until you change it."
+            }
+          },
           "cameras": {
             "name": "Cameras on a screen",
             "description": "Say \"show me the baby monitor\" and it goes on a screen in the same room. Anyone in that room can ask, guests included, but not in a child's room or if it hears a child. The picture is never sent to an AI. It's a convenience, so keep a proper baby monitor.",
@@ -177,6 +189,7 @@
         "web_search": "Web search, for general questions",
         "follow_ups": "Follow-up questions (sends the last few questions again)",
         "alarms": "Alarms and reminders (kept at home, and said out loud in the room they were set in)",
+        "announce": "Announcements: \"tell everyone dinner's ready\", on the other speakers",
         "watch": "TVs: open an app, find and play a film",
         "day": "The day ahead: \"good morning\" and \"what's on today\" (stays at home)",
         "listen": "Listen for a reply after asking something, with no wake word"

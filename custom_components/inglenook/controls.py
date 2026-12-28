@@ -78,6 +78,8 @@ FOLLOW_UPS = "follow_ups"
 DAY = "day"
 # Alarms and reminders, kept and rung at home (reminders.py)
 ALARMS = "alarms"
+# "Tell everyone dinner's ready", on the home's other speakers
+ANNOUNCE = "announce"
 # After it asks something, hear the answer without a wake word
 LISTEN = "listen"
 # Apps and films on whatever TVs the home has (watch.py, finding.py)

@@ -43,6 +43,14 @@ CONF_CAMERA_DASHBOARDS = "dashboards"
 CONF_CAMERA_MINUTES = "minutes"
 DEFAULT_CAMERA_MINUTES = 10
 
+# Speaking without being asked: announcements and a welcome (announce_words.py)
+CONF_ALOUD = "aloud"
+CONF_QUIET_FROM = "quiet_from"
+CONF_QUIET_TO = "quiet_to"
+CONF_QUIET_ROOMS = "quiet_rooms"
+DEFAULT_QUIET_FROM = "19:00:00"
+DEFAULT_QUIET_TO = "07:00:00"
+
 # The family's screen (board.py)
 # Rooms that are really one space (spaces.py)
 CONF_SHARED = "shared_space"
