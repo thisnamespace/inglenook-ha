@@ -222,7 +222,10 @@ class Reminders:
                     self._hass, speaker, words if times % _WORDS_EVERY == 0 else "", sound=aloud.ALARM_SOUND
                 )
             else:
-                played = await aloud.async_say(self._hass, speaker, words)
+                played = await aloud.async_say(self._hass, speaker, words) or (
+                    # With no voice to say it in, a chime is better than silence
+                    await aloud.async_say(self._hass, speaker, "", sound=aloud.ALARM_SOUND)
+                )
             heard = heard or played
             times += played
             if not heard and clock() - started > _TRY_FOR:

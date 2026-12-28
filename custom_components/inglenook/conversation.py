@@ -153,7 +153,7 @@ async def async_setup_entry(
     """Set up the Inglenook conversation entity from a config entry."""
     store: Store[dict] = Store(hass, 1, count_store_key(entry.entry_id))
     kept = await store.async_load() or {}
-    ticked = QUESTIONS in entry.options.get(CONF_CONTROLS, DEFAULT_CONTROLS)
+    ticked = bool(entry.data.get(CONF_API_KEY)) and QUESTIONS in entry.options.get(CONF_CONTROLS, DEFAULT_CONTROLS)
     limit = int(entry.options.get(CONF_DAILY_LIMIT, DEFAULT_DAILY_LIMIT))
     budget = DailyBudget(
         limit=limit if ticked else 0,
@@ -179,7 +179,7 @@ async def _async_brain(hass: HomeAssistant, entry: ConfigEntry) -> Brain:
 
         return anthropic_brain(
             anthropic.AsyncAnthropic(
-                api_key=entry.data[CONF_API_KEY], http_client=http_client
+                api_key=entry.data.get(CONF_API_KEY) or "none", http_client=http_client
             ),
             search,
             model if model in MODELS else DEFAULT_MODEL,
@@ -509,6 +509,8 @@ class InglenookConversationEntity(ConversationEntity):
             return self._speak(
                 user_input, ask_first.LEFT_IT if stray == ask_first.NO else ask_first.LOST_TRACK
             )
+        if not answering and reminder_words.while_ringing(text):
+            return self._speak(user_input, reminder_words.NOTHING_RINGING)
         # A name or a private word is only known to the shield
         kind = ask_first.kind_of(text, names_someone=self._shield(None).hide(text) != text)
         if self._listener(user_input) and kind in ask_first.SENSITIVE:

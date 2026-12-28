@@ -269,6 +269,12 @@ async def test_a_time_that_has_gone(hass, home, freezer):
     assert await ask("tomorrow at 3") == "All right, I'll remind you at 3 tomorrow afternoon."
 
 
+@pytest.mark.parametrize("text", ["done", "I'm up", "snooze", "five more minutes"])
+async def test_too_late_to_stop_one(hass, home, freezer, text):
+    ask, _, _ = await home()
+    assert await ask(text) == "There's nothing ringing in here."
+
+
 async def test_the_burglar_alarm_is_still_refused(hass, home, freezer):
     ask, there, calls = await home()
     for text in ("turn off the alarm", "set the alarm", "disarm the alarm", "turn on the burglar alarm", "cancel the burglar alarm"):
@@ -321,8 +327,9 @@ async def test_a_cloud_voice_never_gets_the_words(hass, home, freezer):
 
     with patch("custom_components.inglenook.aloud.is_local", return_value=False):
         await later(hass, freezer, minutes=20)
-        await asyncio.sleep(0.05)
-        assert there["Bedroom"].played == []
+        await until(lambda: there["Bedroom"].played)
+        assert there["Bedroom"].words == []  # a chime, and no words
+        assert ALARM_SOUND in there["Bedroom"].played[0].media_id
 
 
 async def test_a_telephone_is_not_a_speaker(hass, home, freezer):

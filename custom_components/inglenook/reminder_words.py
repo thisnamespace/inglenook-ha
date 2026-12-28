@@ -27,6 +27,7 @@ TOO_MANY = "That's as many as I can keep. Cancel one first, and then I can set i
 NO_SPEAKER = "I can only do that from a speaker, because it has to know where to ring."
 CANNOT_RING = "This speaker can't sound an alarm, so I haven't set it."
 STOPPED = "All right, it's off."
+NOTHING_RINGING = "There's nothing ringing in here."
 ALL_GONE = "All right, they're all cancelled."
 
 _POLITE = r"(?:(?:please|can you|could you|will you|would you|hey|ok|okay|and|i need you to|i'd like you to) )*"

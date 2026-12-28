@@ -1,24 +1,101 @@
-# inglenook-ha
+# Inglenook
 
-The home half of Inglenook: a Home Assistant custom integration, automations and
-dashboard config that let a household talk to Inglenook in every room, on their
-own Home Assistant.
+A private voice assistant for the whole family, running on your own Home Assistant.
 
-**This repo is code only.** No personal information and no product plans live
-here: no tokens, keys, network or home addresses, no names, and no roadmap. See
-`AGENTS.md` for the rules the code must honour.
+Ask it for the lights, a timer, what's for dinner or who has swimming today. It answers from
+your own calendars and lists, at home. When something has to be looked up, it asks first.
 
-## Layout
-- `custom_components/inglenook/` the conversation entity and its place rule
-- `tests/`      tests, run in CI
-- `docs/`       developer notes
+![The family's screen at rest, as a corkboard](docs/images/corkboard.jpg)
 
-## Develop
+## What it does
+
+- **Lights, music, timers, heating and lists** by voice, with no AI and no internet.
+- **Alarms and reminders** that ring in the room they were set in.
+- **Your family's day:** "what's on today", "when is Ella's swimming", "what's for dinner".
+- **"Tell everyone dinner's ready"**, on the other speakers.
+- **A family screen** for a tablet: a corkboard at rest, with the week, meals, chores,
+  shopping, pinned photos, timers and recipes when you touch it. It can also draw the week
+  as a picture for a TV on the wall.
+- **Films and apps** on the TVs your Home Assistant already knows about.
+- **Smoke, gas, leak and burglar alarms** sent to your phones, with no AI involved.
+- **It speaks differently to children,** and knows what to say if someone isn't all right.
+- **General questions and web search,** if you want them, through Anthropic's Claude on your
+  own key.
+
+## The one rule
+
+**The room decides what it will do, never the voice.** Anyone can talk to a speaker in a
+kitchen, so a room never gets locks, doors, alarms, private things, buying, or when the
+house will be empty. Code enforces that before any AI is called, and it tests itself each
+time it starts.
+
+## What leaves your home
+
+| | |
+| --- | --- |
+| Lights, timers, alarms, lists, the calendar, the screen | Nothing |
+| Speech | Nothing. It refuses to work through a cloud voice |
+| A general question you've said yes to | The words, to Anthropic, with your family's names swapped for aliases |
+| An alert to your phones | The kind of alarm and the room, through Apple's or Google's notifications |
+
+There's no Inglenook server and no account. You can set it up with no AI at all.
+
+## What you need
+
+- Home Assistant 2026.12.2 or later.
+- Speech that runs at home, such as Whisper and Piper through the Wyoming integration.
+- A speaker Home Assistant can listen on, such as its Voice Preview Edition. You can try most
+  of it by typing first.
+- For general questions only, an [Anthropic API key](https://console.anthropic.com). Make one
+  just for this, with a monthly spending limit. Questions stop at 50 a day unless you change it.
+
+It understands English, and British English best.
+
+## Install it
+
+**With HACS:** open HACS, then the three dots, then Custom repositories. Add
+`https://github.com/thisnamespace/inglenook-ha` as an Integration, download Inglenook and
+restart Home Assistant.
+
+**By hand:** copy `custom_components/inglenook` into the `custom_components` folder beside
+your `configuration.yaml`, and restart.
+
+Then:
+
+1. Settings, Devices & services, Add integration, **Inglenook**. Give it a name and pick how
+   private it should be: Private, Balanced or Open. Leave the key blank if you don't want
+   general questions.
+2. Settings, Voice assistants, Add assistant. Choose Inglenook as the conversation agent, and
+   your own speech-to-text and text-to-speech.
+3. **Turn "Prefer handling commands locally" off** for that assistant. With it on, Home
+   Assistant acts before Inglenook's rules do, so Inglenook won't answer.
+4. Under Expose, choose which lights, speakers and radiators it may use.
+5. Press Configure on Inglenook to pick calendars, children's rooms, the screen and the rest.
+
+**Try it on a spare Home Assistant before the one your family relies on.** The
+[guide](docs/setup.md) explains every part, and what each one can't do.
+
+![In use, with today, chores and tomorrow](docs/images/in-use.jpg)
+
+![A recipe with a timer running](docs/images/recipe.jpg)
+
+## Please read this first
+
+- **It isn't a safety device.** Keep your smoke and carbon monoxide alarms, and a proper baby
+  monitor. An alert can fail for many reasons. In an emergency, call for help yourself.
+- **The safety wording is the UK's.** Elsewhere the numbers start blank, so fill them in. It
+  follows official advice, and hasn't been reviewed by a professional.
+- **It's young.** About 1,200 quick tests and 600 in a real Home Assistant pass on every
+  change. It hasn't been widely used on real speakers, phones or TVs.
+- Anyone who runs your Home Assistant can read what it keeps.
+
+## Working on it
 
     pip install pytest
     pytest -q
 
-## Secrets
-Never commit secrets. Copy `secrets.example.yaml` to `secrets.yaml` (git-ignored)
-and fill it on the machine, or let Home Assistant hold the tokens. Tests use
-invented names only: Sam, Ella, Pip.
+Those need no Home Assistant. `tests_ha/README.md` has the ones that do. Read `AGENTS.md`
+before changing what a room may do: the test for a rule comes before the feature. Tests use
+invented names only.
+
+The people and events in the pictures are invented.
