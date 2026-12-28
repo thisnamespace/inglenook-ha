@@ -1,21 +1,24 @@
 """The family's own screen: a page inside Home Assistant that any browser at home can
 open. It's a corkboard while nobody is using it.
 
-It shows only the calendars and lists the owner picked, read live and never stored. The
-one thing it can change is ticking something off one of those lists.
+It shows only the calendars and lists the owner picked, read live and never stored. It can
+change two things: ticking something off one of those lists, and pinning a photo.
 """
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
+from aiohttp import web
 import voluptuous as vol
 
 from homeassistant.components import websocket_api
+from homeassistant.components.http import HomeAssistantView
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
@@ -26,6 +29,7 @@ from .const import (
     CONF_SCREEN_CHORES,
     CONF_SCREEN_MEALS,
     CONF_SCREEN_ON,
+    CONF_SCREEN_PINS,
     CONF_SCREEN_REST,
     CONF_SCREEN_SHOPPING,
     DEFAULT_SCREEN_REST,
@@ -34,6 +38,7 @@ from .const import (
 from .day import parse_events
 from .household import ask
 from .persona import DEFAULT_NAME
+from .pins import CannotPin, Pins
 from .planner import DAYS, items, week
 
 _LOGGER = logging.getLogger(__name__)
@@ -42,6 +47,8 @@ PAGE = "family-screen"
 _FILES = Path(__file__).parent / "screen"
 _FILES_URL = "/inglenook_screen"
 _READY = f"{DOMAIN}_screen_ready"
+_PINS = f"{DOMAIN}_pins"
+_CHANGED = f"{DOMAIN}_screen_changed"
 
 
 async def async_open_screen(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -58,7 +65,11 @@ async def async_open_screen(hass: HomeAssistant, entry: ConfigEntry) -> None:
         hass.data[_READY] = True
         await hass.http.async_register_static_paths([StaticPathConfig(_FILES_URL, str(_FILES), False)])
         websocket_api.async_register_command(hass, _read_board)
-        websocket_api.async_register_command(hass, _tick)
+        for command in (_tick, _listen, _unpin):
+            websocket_api.async_register_command(hass, command)
+        hass.http.register_view(PinView)
+        hass.http.register_view(PhotoView)
+    hass.data[_PINS] = Pins(hass, entry.entry_id)
     script = _FILES / "board.js"
     age = await hass.async_add_executor_job(lambda: int(script.stat().st_mtime))
     await panel_custom.async_register_panel(
@@ -117,6 +128,7 @@ async def _read_board(
             "has_meals": bool(kept.get(CONF_SCREEN_MEALS)),
             "chores": [await _list(hass, each) for each in kept.get(CONF_SCREEN_CHORES, [])],
             "shopping": [await _list(hass, each) for each in kept.get(CONF_SCREEN_SHOPPING, [])],
+            "pins": await hass.data[_PINS].showing(today) if kept.get(CONF_SCREEN_PINS) else None,
             "rest_after": int(kept.get(CONF_SCREEN_REST, DEFAULT_SCREEN_REST)) * 60,
         },
     )
@@ -155,6 +167,82 @@ async def _tick(
         connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, "That didn't work")
         return
     connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command({vol.Required("type"): "inglenook/board/listen"})
+@callback
+def _listen(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Hear about a change made on another screen, so this one needn't wait."""
+
+    @callback
+    def changed() -> None:
+        connection.send_message(websocket_api.event_message(msg["id"], {"changed": True}))
+
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, _CHANGED, changed)
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "inglenook/board/unpin", vol.Required("pin"): str}
+)
+@websocket_api.async_response
+async def _unpin(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    if (pins := _pins(hass)) is None:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Pinning is off")
+        return
+    await pins.remove(msg["pin"])
+    async_dispatcher_send(hass, _CHANGED)
+    connection.send_result(msg["id"])
+
+
+def _pins(hass: HomeAssistant) -> Pins | None:
+    found = _settings(hass)
+    return hass.data[_PINS] if found and found[1].get(CONF_SCREEN_PINS) else None
+
+
+class PinView(HomeAssistantView):
+    """Pin a photo. Home Assistant checks who is asking first."""
+
+    url = "/api/inglenook/pins"
+    name = "api:inglenook:pins"
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        if (pins := _pins(hass)) is None:
+            return self.json_message("Pinning is off", 404)
+        try:
+            form = await request.post()
+            photo, day = form.get("photo"), form.get("day")
+            if not isinstance(photo, web.FileField):
+                raise CannotPin("Choose a photo first.")
+            raw = await hass.async_add_executor_job(photo.file.read)
+            when = date.fromisoformat(str(day)) if day else None
+            await pins.add(raw, str(form.get("title") or ""), when, dt_util.now().date())
+        except (CannotPin, web.HTTPRequestEntityTooLarge) as err:
+            words = str(err) if isinstance(err, CannotPin) else "That photo is too big."
+            return self.json_message(words, 400)
+        except ValueError:
+            return self.json_message("That date doesn't look right.", 400)
+        async_dispatcher_send(hass, _CHANGED)
+        return self.json({"ok": True})
+
+
+class PhotoView(HomeAssistantView):
+    """One pinned photo, for someone signed in."""
+
+    url = "/api/inglenook/pins/{pin}"
+    name = "api:inglenook:pin"
+
+    async def get(self, request: web.Request, pin: str) -> web.StreamResponse:
+        pins = _pins(request.app["hass"])
+        path = await pins.photo(pin) if pins else None
+        if path is None or not await request.app["hass"].async_add_executor_job(path.is_file):
+            return web.Response(status=404)
+        return web.FileResponse(path, headers={"Cache-Control": "private, no-store"})
 
 
 async def _events(hass: HomeAssistant, entity_id: str, today) -> list | None:

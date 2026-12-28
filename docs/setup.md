@@ -209,16 +209,33 @@ screen, at `/family-screen`, that any browser at home can open. It's a corkboard
 nobody is using it. A touch opens plain pages for today, the week, meals, chores and
 shopping, and it goes back to the corkboard after 2 minutes, unless that's changed.
 
-- `board.py` reads the calendars and lists that were picked, live, and stores nothing.
+- `board.py` reads the calendars and lists that were picked, live, and stores none of them.
   `planner.py` lays out the week and `screen/board.js` draws it.
 - Anyone in the room can see it. Trips are left out by the same rule as what's read
   aloud, going by words such as "flight" and by events longer than a day. A school trip is
   shown. The words can be wrong, so don't pick a calendar kept for travel.
-- Ticking something off is the only change it can make, and only on a list that was picked.
+- Ticking something off is the only change it can make to a list, and only one that was picked.
 - Words are always drawn as text, never as markup, because a stranger can write a calendar
   invitation. Tests check that, and that the page loads nothing from the internet.
 - Each event shows the name of its calendar, so name calendars after people. A meal plan is
   any calendar with a meal as the title of each event.
+
+### Pinned photos
+
+Off until its box is switched on. Then anyone signed in to Home Assistant can pin a flyer,
+a school letter or a drawing from the page's Pinned tab, on a phone or on the screen. The
+corkboard shows one at a time, large, soonest first, and they take turns.
+
+- `pins.py` keeps them in `inglenook_pins` in Home Assistant's configuration folder, 30 at
+  most. That folder is part of Home Assistant's backups, so a backup can hold a photo that
+  has since come down.
+- Each is shrunk and drawn again from its pixels. That drops where and when it was taken,
+  and refuses a file that only claims to be a photo.
+- One with a date comes down the day after and is deleted. One without stays until someone
+  takes it down. Removing Inglenook deletes them all.
+- Only someone signed in can fetch one, and none is ever sent to a model. The date is
+  typed in, because nothing here reads the flyer.
+- A pin isn't checked for trips, because someone chose to put it there.
 
 To use it on a tablet, make a Home Assistant user that isn't an administrator, turn on "Can
 only log in from the local network", and sign in as them. That user can still reach
