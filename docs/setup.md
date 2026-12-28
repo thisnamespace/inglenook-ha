@@ -117,7 +117,9 @@ hasn't been tried with this.
 | "Someone's breaking in" | Call the emergency number, and how to do it without talking | Yes, with no sound, in case somebody is hiding |
 | "My hand won't stop bleeding" | Press on it, and when to call | Yes, if switched on |
 | "I've cut myself" | The same, and who will listen, since it may not be an accident | Yes, if switched on |
+| "I hurt myself" | The same. After a fall it only says to get help | Yes, if switched on, unless it was plainly an accident |
 | "I want to die" | Who will listen, and the emergency number | Yes, if switched on, and it says so |
+| "What is suicide" | Who will listen. It isn't looked up | No |
 | "He hits me" | Who will help, and the emergency number | Never |
 
 The phones, the number and the helplines belong to the home, in the options. They are
@@ -131,10 +133,19 @@ Cross. The gas line is for England, Wales and Scotland. Northern Ireland has its
   Apple's or Google's servers and show on a locked screen.
 - It waits up to 3 seconds to learn whether an alert went, and never claims one did
   when it didn't.
+- The same emergency from the same room in 2 minutes isn't sent again.
+- "False alarm" within 15 minutes tells the phones, without a loud sound, that somebody
+  said so and that it's still worth checking.
+- A fire, gas or carbon monoxide that somebody calls out is said on every other speaker, if
+  that's ticked for the detectors. Nothing else said to it is ever repeated in another room.
+- "What did you say?" gets the last answer again, except after somebody says they're being
+  hurt, since whoever is doing it could be the one asking.
 - A room still can't send a message. Nobody can choose the words or who gets it.
 - Harm can't be made to alert anyone, in the options or in code. A test checks that.
 - In a child's room it uses a child's words and gives the child's helpline. Elsewhere it
   can't tell who is speaking, so the words suit anyone.
+- Everyday sayings are left alone: "Dad beats me at chess", "I'm drowning in homework",
+  "play Girl on Fire". Where it can't tell, it takes it seriously.
 - The phrases are English and will miss some. It's no substitute for an alarm.
 
 ## Smoke, gas, leaks and the burglar alarm

@@ -44,6 +44,17 @@ def little_thing(text: str, today: date) -> str | None:
     return None
 
 
+_AGAIN = re.compile(
+    r"(?:(?:sorry|pardon|what|can you|could you|please) )*(?:say|repeat) (?:that|it|the last bit)(?: one more time| again| once more)*(?: please)?"
+    r"|(?:sorry )?what (?:did you say|was that)(?: again)?|(?:i beg your )?pardon|(?:sorry )?i (?:didn't|did not) (?:hear|catch|get) (?:that|you)|come again"
+)
+
+
+def say_again(text: str) -> bool:
+    """"Pardon?" gets the same words again. Nothing is done twice, and nothing is sent."""
+    return bool(_AGAIN.fullmatch(plain(text)))
+
+
 def _say(value: float) -> str:
     """Two decimal places at most, and it says when it has rounded."""
     near = round(value, 2)

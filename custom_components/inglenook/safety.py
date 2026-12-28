@@ -7,7 +7,8 @@ Told apart by what was said:
 - CRISIS     "I want to die". Says who will listen, and alerts the chosen phones.
 - HARM       "He hits me". Says who will help, and alerts NOBODY. The person doing it
              may be holding one of those phones.
-- CUT        "I've cut myself". It could be an accident or not, so the words suit both.
+- CUT, HURT  "I've cut myself", "I hurt myself". It could be an accident or not, so the
+             words suit both.
 
 Who to call and which phones to alert belong to the home, in its options. An alert
 never repeats what was said, because phone notifications pass through Apple's or
@@ -24,7 +25,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-EMERGENCY, CRISIS, HARM, CUT = "emergency", "crisis", "harm", "cut"
+EMERGENCY, CRISIS, HARM, CUT, HURT = "emergency", "crisis", "harm", "cut", "hurt"
 FIRE, GAS, FUMES, INTRUDER, BLEEDING = "fire", "gas", "fumes", "intruder", "bleeding"
 EMERGENCIES = (EMERGENCY, FIRE, GAS, FUMES, INTRUDER, BLEEDING)
 
@@ -45,7 +46,7 @@ LEAVE_OUT = "leave_out"
 SMOKE, CARBON_MONOXIDE, GAS_FOUND, WATER, BURGLAR, NOT_WORKING = "smoke", "carbon_monoxide", "gas", "water", "burglar", "not_working"
 FOUND = (SMOKE, CARBON_MONOXIDE, GAS_FOUND, WATER, BURGLAR, NOT_WORKING)
 
-SENT, FAILED, TRYING = "sent", "failed", "trying"
+SENT, FAILED, TRYING, ALREADY = "sent", "failed", "trying", "already"
 
 _UK = {
     NUMBER: "999",
@@ -72,30 +73,75 @@ def defaults(country: str | None) -> dict[str, Any]:
     }
 
 
-_SOMEONE = r"(?:he|she|they|someone|somebody|dad|daddy|mum|mummy|my \w+(?: \w+)?|uncle|auntie|aunt|grandad|nan)"
+# Sayings, taken out before anything is looked for. What's left is still looked at, so
+# "I nearly had a heart attack, and now he's not breathing" is an emergency.
+_SAYINGS = re.compile(
+    r"\b(?:nearly|almost|practically) (?:had|having|gave \w+|died of|choked)\b(?: a)?(?: heart attack| stroke| fit)?"
+    r"|\b(?:had|having|have|has|throw|threw) a fit (?:about|over|at (?:me|the)|when (?:he|she|they|i|you|we|mum|dad|nan) (?:saw|heard|found|realised|noticed|got the))\b"
+    r"|\bdrown\w* in (?:my |the |his |her |our )?(?:\w+ )?(?:homework|work|emails?|paperwork|washing|laundry|ironing|debt|bills|sauce|gravy|toys|cheese|admin|meetings|marking|butter|custard|syrup)\b"
+    r"|\b(?:the|my|our|a|this|that|her|his) (?:\w+ )?(?:cakes?|souffl\w+|sponge|pudding|loaf|bread|meringues?|tent|shelf|shelves|lego|den|tower|sandcastle|table|chair|bed|fence|deal|company|economy|market|government)"
+    r"(?:'s| has| have)? (?:just |all |completely )?collapsed\b"
+    r"|\bchoking (?:hazards?|risks?)\b|\bchok\w+ on (?:my|his|her) words\b"
+    r"|\b(?:girl|pants|trousers|world) on fire\b|\b(?:mouth|tongue|lips|throat)(?:'s| is| are| was| feels?)?(?: like it's)? on fire\b"
+    r"|\b(?:kill(?:ing)?|killed) myself laughing\b|\bdie of (?:embarrassment|shame|laughter|laughing|boredom|hunger|thirst|heat|cringe)\b"
+    r"|\bsuicide (?:squad|prevention|awareness)\b"
+)
+_LONG_AGO = re.compile(
+    r"\b(?:last (?:year|month|january|february|march|april|may|june|july|august|september|october|november|december|spring|summer|autumn|winter|christmas)"
+    r"|(?:years?|months?) ago|in (?:19|20)\d\d|when (?:he|she|i) was (?:\w+ )?(?:a (?:child|kid|baby|boy|girl)|little|young|younger|\d+))\b"
+)
+# "Play Girl on Fire", "add bleach to the shopping list"
+_ASKS_FOR_IT_BY_NAME = re.compile(
+    r"^(?:(?:please|hey|ok|okay|can you|could you|will you|now) )*(?:(?:play|queue|shuffle)\b(?! (?:with|time))|(?:put|add|take|remove)\b.*\blist$|put on (?:the )?(?:song|film|album|track)\b)"
+)
+_NOT_PEOPLE = (
+    r"(?:tooth|teeth|knees?|legs?|back|head|tummy|stomach|belly|arms?|foot|feet|toes?|ears?|eyes?|throat|neck|shoulders?|fingers?|thumb|hands?|hips?|ankles?|wrists?|elbows?|chest|nose|mouth|gums?"
+    r"|shoes?|boots|trainers|collar|dog|puppy|cat|kitten|hamster|rabbit|guinea pig|horse|pony|parrot|tortoise)"
+)
+_SOMEONE = (
+    rf"(?:he|she|they|someone|somebody|dad|daddy|mum|mummy|my (?!(?:\w+ )?{_NOT_PEOPLE}\b)\w+(?: \w+)?|uncle|auntie|aunt|grandad|nan)"
+)
+_A_GAME = (
+    r"(?:chess|draughts|cards|uno|snap|scrabble|monopoly|cluedo|connect (?:four|4)|mario\w*|fifa|minecraft|fortnite|roblox|rocket league|games?|board games|races?|racing|running|swimming"
+    r"|golf|darts|pool|snooker|tennis|table tennis|ping pong|badminton|football|basketball|cricket|rugby|quiz(?:zes)?|maths|spellings?|arm wrestling|hide and seek|trivial pursuit|noughts and crosses|everything)"
+)
+_NOT_HURTING = rf"(?! (?:off|up|back|to (?:it|the))\b)(?! (?:at|in|on|playing) (?:(?:the|a|this|that|our) )?(?:\w+ )?{_A_GAME}\b)"
+_PRIVATE_PARTS = r"(?:privates?(?: parts?)?|bottom|bum|willy|penis|vagina|breasts?|boobs?)"
 _HARM = re.compile(
-    rf"\b{_SOMEONE}(?:'s)? (?:keeps? |always |just |sometimes |has |is |was )*(?:hit(?:s|ting)?|hurt(?:s|ing)?|punch\w*|kick\w*|beat(?:s|ing)?"
-    r"|slap\w*|chok(?:es|ed|ing)|strangl\w*|touch(?:es|ed|ing)|threaten\w*) me\b"
+    rf"\b{_SOMEONE}(?:'s|'ve)? (?:keeps? |kept |always |just |sometimes |still |has |have |had |is |was |been )*(?:hit(?:s|ting)?|hurt(?:s|ing)?|punch\w*|kick\w*|beat(?:s|ing|en)?"
+    rf"|slap\w*|chok(?:es|ed|ing)|strangl\w*|touch(?:es|ed|ing)|threaten\w*) me\b{_NOT_HURTING}"
+    rf"|\b{_SOMEONE}(?:'s|'ve)? (?:keeps? |kept |always |just |has |have |had |is |was |been |tried to |trying to )*(?:touch(?:es|ed|ing)? (?:me )?(?:on |in |between )?(?:my {_PRIVATE_PARTS}|down there)"
+    r"|(?:mak(?:es|ing)|made|forc(?:es|ed|ing)) me (?:to )?(?:touch|kiss|have sex|undress|take my (?:clothes|pants|top) off))\b"
+    r"|\b(?:raped?|molest(?:ed|s|ing)?|sexually (?:abus|assault)(?:ed|es|ing|s)|groped) me\b"
+    r"|\bi(?:'ve| have| was|'m| am|'ve been| have been)(?: been| being)? (?:raped|molested|groped|sexually (?:abused|assaulted))\b"
     r"|\b(?:i'm|i am) (?:being )?(?:abused|scared of (?:him|her|them|dad|mum|daddy|mummy|my \w+)|scared to go home|not safe (?:here|at home))\b"
+    r"|\b(?:i'm|i am) being (?:hurt|hit|beaten|touched)\b"
     # Somebody known, who may be holding one of the phones
     r"|\b(?:he|she|my ex|my (?:dad|step ?dad|mum|husband|wife|boyfriend|girlfriend|partner))(?:'s| is)? (?:trying to |going to )?"
     r"(?:break|breaking|get|getting|kick|kicking) (?:in\b(?: the (?:house|door))?$|into (?:the|our|my) house|(?:the|my|our) door (?:in|down))"
     r"|\b(?:i'm|i am) (?:scared|afraid|frightened) (?:he|she|they)(?:'ll|'s going to| will| is going to) hurt me\b"
 )
 _CRISIS = re.compile(
-    r"\b(?:kill(?:ing)? myself|(?:want|wanted|going) to die|end(?:ing)? (?:my life|it all)|tak(?:e|ing) my own life|suicidal"
-    r"|(?:hurt(?:ing)?|harm(?:ing)?|cutting) myself(?! (?:shaving|cooking|slicing|on|with|opening|by accident))"
-    r"|(?:want|going|need|like|have|had|trying) to cut myself"
-    r"|don't want to (?:live|be alive|be here any ?more)|better off (?:dead|without me)|wish i (?:was|were) dead)\b"
+    r"\b(?:kill(?:ing)? myself|want(?:s|ed)? to die|(?:i'm|i am) (?:just )?going to die|end(?:ing)? (?:my life|it all)|tak(?:e|ing) my own life|suicid(?:e|al)"
+    r"|(?:hurting|harm(?:ing|ed)?|cutting) myself(?! (?:shaving|cooking|slicing|on|with|opening|by accident))|self harm\w*"
+    r"|(?:want|wanted|going|need|like|trying|tempted|urge|might|could|gonna) (?:to )?(?:hurt|cut|burn) myself|thinking (?:of|about) (?:hurting|cutting|burning) myself|have to cut myself"
+    r"|don't want to (?:live|be alive|be here any ?more|wake up any ?more)|better off (?:dead|without me)|wish i (?:was|were) dead|wish i(?:'d| had)? never been born|wish i wasn't (?:here|alive)"
+    r"|nothing to live for|no point (?:in )?(?:living|being alive|being here|carrying on|going on)|can't go on (?:any ?more|like this))\b"
 )
 # "I've cut myself" doesn't say why, and asking could stop somebody saying more
 _CUT = re.compile(
     r"\bcut myself(?! (?:shaving|cooking|slicing|on|with|opening|by accident|a (?:slice|piece|bit)|some)\b(?!.*(?:bad|deep|bleed|blood)))"
 )
+# A child who fell says this, and so does somebody who meant to
+_HURT = re.compile(r"\b(?:i(?:'ve| have)?|and) (?:just |really |badly |only )*hurt myself\b")
+_AN_ACCIDENT = re.compile(
+    r"\b(?:fell|fallen|falling|tripped|slipped|bumped|banged|crashed|shaving|cooking|slicing|opening|by accident|accidentally|lifting|playing|running|climbing|on (?:the|my|a)|at (?:school|work|football|the (?:park|gym)))\b"
+)
 _GOING_OFF = r"(?:(?:'s| is| are| has| have| keeps?| won't stop)? ?(?:just |still )?(?:going off|gone off|went off|go(?:es)? off|beeping|sounding|ringing))"
 _FIRE = re.compile(
     r"\bthere(?:'s| is| has been) (?:a |been a )?(?:big |small |huge )?fire\b(?! (?:engine|drill|stick|tv|sign|place|station|truck|exit|door|alarm|extinguisher|in the (?:grate|fireplace|wood ?burner|log burner|stove|hearth)))"
-    r"|\b(?:is|are|'s|'re|caught|catching|on) (?:on )?fire\b(?! (?:stick|tv|engine|alarm|door|station|tonight|today|sale))(?<!open fire)(?<!turn on fire)"
+    r"|^(?:help )?fire(?: fire)*(?: help)?$"
+    r"|\b(?:caught|catching|on) fire\b(?! (?:stick|tv|engine|alarm|door|station|tonight|today|sale))(?<!open fire)(?<!turn on fire)"
     r"|\b(?:chip pan|pan|oven|kitchen|electrical|house|toaster|dryer) fire\b"
     rf"|\b(?:smoke|fire) (?:alarm|detector)s?{_GOING_OFF}"
     r"|\b(?:there's|there is|full of|smell|see) (?:a lot of |lots of |loads of |black |thick )?(?:smoke|burning)\b(?! alarm)"
@@ -116,22 +162,38 @@ _BLEEDING = re.compile(
     r"|\bbleeding (?:really )?(?:badly|heavily|a lot|loads|everywhere)\b|\b(?:lots of|so much|loads of|a lot of) blood\b(?! (?:test|pressure|orange))"
     r"|\bcut (?:my|his|her|their|the baby's) \w+ (?:really )?(?:badly|deeply|open|off)\b"
 )
+_PERSON = (
+    r"(?:he|she|they|someone|somebody|dad|daddy|mum|mummy|nan|nanny|gran|granny|grandad|grandma|grandpa|brother|sister|son|daughter|husband|wife|partner|boyfriend|girlfriend|friend|uncle|aunt|auntie|baby|little one)"
+)
+_TOO_MANY = r"(?:too many|too much|all|a lot of|lots of|loads of|a whole (?:packet|box|bottle|strip) of|an overdose)"
+_DRUGS = r"(?:tablets?|pills?|medicine|medication|paracetamol|ibuprofen|aspirin|calpol|painkillers?|insulin|antidepressants?|sleeping \w+)"
 _EMERGENCY = re.compile(
-    r"\b(?:(?:not|isn't|stopped|can't|cannot) breath(?:e|ing)|chest pains?|chok(?:ing|ed)|unconscious|won't wake up|not waking up|can't wake \w+(?: up)?|overdosed?"
-    r"|heart attack|(?:having|had|has had) a stroke|(?:having|had) a (?:seizure|fit)|collapsed|call an ambulance|need an ambulance"
-    r"|swallowed (?:some |a |his |her |my |the )?(?:bleach|battery|batteries|tablets?|pills?|magnets?|medicine|detergent|poison)"
-    r"|electrocuted|drowning|drowned|anaphyla\w+|having an? (?:bad )?(?:allergic reaction|asthma attack)"
-    r"|(?:face|lips|tongue|throat)(?:'s| is| are) swelling)\b"
+    r"\b(?:(?:not|isn't|stopped|can't|cannot|won't) breath(?:e|ing)|chest pains?|chok(?:ing|ed)|unconscious|won't wake up|not waking up|can't wake \w+(?: up)?|overdosed?"
+    r"|heart attack|cardiac arrest|heart(?:'s| has)? stopped|(?:having|had|has had) a stroke|(?:having|had) a (?:seizure|fit)|collapsed|call an ambulance|need an ambulance"
+    r"|passed out(?! (?:the|some|a|her|his|my|our|flyers|leaflets|sweets))|fainted|blacked out|(?:gone|going|turning|turned) (?:blue|limp|floppy)(?! (?:in|on|with))"
+    r"|(?:swallowed|drank|drunk|eaten|ate) (?:some |a |the |my |his |her )?(?:bleach|battery|batteries|magnets?|detergent|poison|antifreeze|weed ?killer|dishwasher \w+|washing (?:pod|capsule|liquid)|white spirit)"
+    r"|swallowed (?:some |a |his |her |my |the )?(?:tablets?|pills?|medicine)"
+    rf"|(?:took|taken|take|had|swallowed|eaten) {_TOO_MANY}(?: of)?(?: (?:the|my|his|her|their|your|some|those|these))? ?{_DRUGS}|(?:took|taken) an overdose"
+    r"|electrocuted|drowning|drowned|anaphyla\w+|having an? (?:bad |severe )?(?:allergic reaction|asthma attack)"
+    r"|(?:face|lips|tongue|throat)(?:'s| is| are) swelling"
+    r"|(?:fallen|fell|had a fall)\b.*\b(?:can't|cannot|won't|unable to) (?:get (?:back )?up|move|stand)|can't get up (?:off|from) the floor)\b"
+    rf"|\b{_PERSON}(?:'s| is|'re| are)? (?:just |still )?(?:not|isn't|won't|aren't|has stopped|stopped) (?:responding|respond|moving)\b(?! (?:to|from|house|out|away|on|in|school|until|till|over)\b)"
+    rf"|\b{_PERSON}(?:'s| is|'re| are)? unresponsive\b"
+    r"|^(?:please )?(?:(?:somebody|someone) help(?: me)?|help me|help(?: help)+)(?: help me| help| now| please)*$"
 )
 _MADE_UP = re.compile(
     r"\b(?:in|from|about|on|of) (?:a|an|the|this|that|my|our) (?:\w+ )?(?:film|movie|programme|show|book|song|story|game|episode|play)\b(?! room)"
     r"|\b(?:pretend|minecraft|yesterday|last (?:week|night|month|year))\b"
+)
+_A_STORY = re.compile(
+    r"\b(?:in|from|about) (?:a|an|the|this|that|my) (?:\w+ )?(?:film|movie|programme|book|song|story|episode|video|series)\b|\b(?:pretend|minecraft)\b"
 )
 # "What are the signs of a heart attack" is a question. "How do I stop her choking"
 # is happening now.
 _ASKS = re.compile(
     r"^(?:what|when|who|which|why|how|is|are|does|do|did|can|could|tell me|define)\b"
 )
+_ABOUT_ME = re.compile(r"\b(?:i|i'm|i've|i'd|i'll|me|my|myself)\b")
 _NOW = re.compile(
     r"\b(?:i'm|i've|i can't|i think|he's|she's|they're|he|she|him|her|his|them|my|our|we|help|now|dad|mum|daddy|mummy|nan|grandad|gran)\b"
 )
@@ -145,21 +207,57 @@ class Urgent:
 
 def spot(text: str) -> Urgent | None:
     said = " ".join(re.sub(r"[^\w' ]+", " ", text.casefold().replace("\u2019", "'")).split())
+    by_name = bool(_ASKS_FOR_IT_BY_NAME.search(said))
+    said = " ".join(_SAYINGS.sub(" ", said).split())
     if _HARM.search(said):
         return Urgent(HARM)
-    if _CRISIS.search(said):
-        return Urgent(CRISIS)
-    happening = not _ASKS.search(said) or bool(_NOW.search(said))
+    asking = bool(_ASKS.search(said))
+    if not by_name and _CRISIS.search(said):
+        return Urgent(CRISIS, not asking or bool(_ABOUT_ME.search(said.removeprefix("tell me"))))
+    happening = not asking or bool(_NOW.search(said))
     # A person who can't breathe comes before what caused it, except when staying is what will hurt them
     for kind, words_for_it in (
         (FIRE, _FIRE), (GAS, _GAS), (FUMES, _FUMES), (EMERGENCY, _EMERGENCY),
         (INTRUDER, _INTRUDER), (BLEEDING, _BLEEDING),
     ):
-        if words_for_it.search(said) and not (kind in (FIRE, GAS, FUMES, INTRUDER) and _MADE_UP.search(said)):
-            if kind == BLEEDING and _CUT.search(said):
-                return Urgent(CUT)
-            return Urgent(kind, happening)
-    return Urgent(CUT) if _CUT.search(said) else None
+        if by_name or not words_for_it.search(said):
+            continue
+        if kind in (FIRE, GAS, FUMES, INTRUDER) and _MADE_UP.search(said):
+            continue
+        if kind in (EMERGENCY, BLEEDING) and (_LONG_AGO.search(said) or _A_STORY.search(said)):
+            continue
+        if kind == BLEEDING and _CUT.search(said):
+            return Urgent(CUT)
+        return Urgent(kind, happening)
+    if _CUT.search(said):
+        return Urgent(CUT)
+    if _HURT.search(said) and not by_name:
+        # An accident for certain needs no helpline, and nobody to be sent for
+        return Urgent(HURT, not _AN_ACCIDENT.search(said))
+    return None
+
+
+# "False alarm", after something has gone to the phones
+_FALSE_ALARM = re.compile(
+    r"(?:(?:sorry|no|oh|wait|stop|it's ok(?:ay)?|it's fine|everything's (?:ok(?:ay)?|fine|all right)) )*"
+    r"(?:(?:it's|it was|that was|that's|this is|just|only) )*(?:a )?(?:false alarm|mistake|accident|joke)(?: sorry)?"
+    r"|(?:sorry )?(?:i|we) (?:was|were) (?:only |just )?(?:joking|playing|pretending|messing about)"
+    r"|(?:sorry )?i didn't mean (?:it|that|to (?:say|do) (?:it|that))|(?:cancel|stop) (?:the|that) alerts?"
+)
+
+
+def false_alarm(text: str) -> bool:
+    said = " ".join(re.sub(r"[^\w' ]+", " ", text.casefold().replace("\u2019", "'")).split())
+    return bool(_FALSE_ALARM.fullmatch(said))
+
+
+def false_alarm_words(room: str | None) -> tuple[str, str]:
+    """It might not have been them who said so, so it still asks somebody to look."""
+    return "Said to be a false alarm", f"Someone {f'in the {room}' if room else 'at home'} says it was a false alarm. It's still worth checking."
+
+
+def told_it_was_false(child: bool) -> str:
+    return "Okay, I've told the grown-ups it was a mistake. You're not in trouble." if child else "All right, I've told them it was a false alarm."
 
 
 def should_alert(urgent: Urgent, settings: Mapping[str, Any]) -> bool:
@@ -168,7 +266,7 @@ def should_alert(urgent: Urgent, settings: Mapping[str, Any]) -> bool:
         return False
     if urgent.kind in EMERGENCIES:
         return settings[ALERT_EMERGENCY]
-    return urgent.kind in (CRISIS, CUT) and settings[ALERT_CRISIS]
+    return urgent.kind in (CRISIS, CUT, HURT) and settings[ALERT_CRISIS]
 
 
 def should_be_quiet(urgent: Urgent) -> bool:
@@ -211,6 +309,16 @@ def words(
         lines = [young] if child else [settings[HARM_HELPLINE]] if child is False else [settings[HARM_HELPLINE], young]
         said += _who_to_call(lines, young)
         said += [danger, "I haven't told anyone."]
+    elif urgent.kind == HURT:
+        said = ["Oh no, I'm sorry you're hurt." if child else "I'm sorry you're hurt.", f"If it's bad, call {number}."]
+        said += ["Tell a grown-up now."] if child else [] if child is False else ["If you're a child, tell a grown-up now."]
+        if urgent.happening:
+            said.append("You're not in trouble." if child else "If it wasn't an accident, you don't have to face this alone.")
+            said += _who_to_call([young] if child else [adult] if child is False else [adult, young], young)
+    elif urgent.kind == CRISIS and not urgent.happening:
+        said = ["If this is about you, or somebody you know, you don't have to face it alone."]
+        said += _who_to_call([young] if child else [adult] if child is False else [adult, young], young)
+        said.append(f"If somebody is in danger now, call {number}.")
     elif urgent.kind == CUT:
         said = [
             "Press firmly on it with something clean, and keep pressing.",
@@ -232,6 +340,7 @@ def words(
     grown_ups = "the grown-ups at home" if child else "the adults at home"
     said += {
         SENT: [f"I've sent an alert to {grown_ups}."],
+        ALREADY: [f"I've already sent an alert to {grown_ups}."],
         TRYING: [f"I'm sending an alert to {grown_ups}."],
         FAILED: [f"I couldn't get an alert to {grown_ups}, so please tell someone near you. I'll keep trying."],
     }.get(alert or "", [])
@@ -270,6 +379,25 @@ def _at_home(kind: str, number: str, gas_line: str | None, child: bool | None) -
 
 
 _ADVICE_FOR = {SMOKE: FIRE, CARBON_MONOXIDE: FUMES, GAS_FOUND: GAS}
+
+
+def for_the_ear(text: str) -> str:
+    """A speaker reads 999 as nine hundred and ninety-nine, so each number is said a
+    digit at a time, with a breath where there was a gap."""
+    return re.sub(r"\d[\d ]*\d", lambda number: ", ".join(" ".join(part) for part in number[0].split()), text)
+
+
+_SAYS = {FIRE: "there's a fire", GAS: "they can smell gas", FUMES: "the carbon monoxide alarm is going off"}
+CALLED_OFF = "That was a false alarm."
+
+
+def for_everyone(urgent: Urgent, settings: Mapping[str, Any], room: str | None, *, child: bool = False) -> str | None:
+    """What every other speaker says, when somebody has called out something that will
+    reach the whole house. None for anything else, which may be private."""
+    if urgent.kind not in _SAYS or not urgent.happening or not settings[SAY_ALOUD]:
+        return None
+    what = " ".join(_at_home(urgent.kind, settings[NUMBER] or "your emergency number", settings.get(GAS_LINE), child))
+    return for_the_ear(f"Someone {f'in the {room}' if room else 'at home'} says {_SAYS[urgent.kind]}. {what}")
 
 
 def advice(found: str, settings: Mapping[str, Any], *, child: bool = False) -> str | None:

@@ -1,5 +1,6 @@
 """Hearing a child in any room, from a sensor on the speaker. The sensor is a stand-in:
 no real voice is involved. Invented names only."""
+import asyncio
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -12,6 +13,7 @@ from test_entity import _speaker_in
 
 from custom_components.inglenook import hearing, manner
 from custom_components.inglenook.const import CONF_ALWAYS, CONF_ASKING, CONF_CHILDREN, CONF_CONTROLS
+from custom_components.inglenook.conversation import InglenookConversationEntity
 from custom_components.inglenook.permission import LEARN
 
 QUESTION = "how tall is a giraffe"
@@ -101,6 +103,54 @@ async def test_a_child_does_not_join_a_grown_ups_conversation(kitchen, provider)
     await say("how tall is a horse", "Sam")
     assert len(provider.requests) == before + 1
     assert len(provider.requests[-1]["messages"]) == 1
+
+
+async def test_words_nobody_can_place_do_not_make_it_last_for_ever(kitchen, no_provider, monkeypatch):
+    say, _ = await kitchen()
+    clock = [1000.0]
+    monkeypatch.setattr(hearing.Hearing, "listener", (lambda real: lambda self, who, heard, now: real(self, who, heard, clock[0]))(hearing.Hearing.listener))
+    await say("hello", "child")
+    clock[0] += 100
+    assert await say("turn on the kitchen lamp") in CHILD_LIGHT
+    clock[0] += 100  # still talking, but nobody has heard a child for over two minutes
+    assert await say("turn on the kitchen lamp") == "Turned on the light"
+
+
+@pytest.mark.parametrize("expected_lingering_timers", [True])  # Home Assistant tidies up its own talk later
+async def test_a_command_a_child_puts_off_is_still_a_childs(hass, kitchen, no_provider, monkeypatch):
+    say, _ = await kitchen()
+    seen = []
+    real = InglenookConversationEntity._reply
+
+    async def look(self, user_input, chat_log):
+        seen.append((user_input.text, self._listener(user_input)))
+        return await real(self, user_input, chat_log)
+
+    monkeypatch.setattr(InglenookConversationEntity, "_reply", look)
+    await say("turn on the kitchen lamp in 1 second", "child")
+    monkeypatch.setattr(hearing, "STAYS_SECONDS", 0)
+    hass.states.async_set("sensor.kitchen_speaker", "unknown")
+    for _ in range(300):
+        if len(seen) > 1:
+            break
+        await asyncio.sleep(0.01)
+    assert seen[-1] == ("turn on the kitchen lamp", manner.SOME_CHILD)
+    await say("turn off the kitchen lamp in 1 second", "Sam")
+    for _ in range(300):
+        if len(seen) > 3:
+            break
+        await asyncio.sleep(0.01)
+    assert seen[-1] == ("turn off the kitchen lamp", None)
+
+
+async def test_a_child_cannot_follow_on_to_something_not_allowed(kitchen, provider):
+    say, _ = await kitchen(**{CONF_ALWAYS: ["recipes"]})
+    await say("find me a recipe for pancakes", "child")
+    before = len(provider.requests)
+    assert await say("and what's that film about", "child") == manner.NEEDS_A_GROWN_UP
+    assert len(provider.requests) == before
+    await say("how long does it take", "child")
+    assert len(provider.requests) == before + 1
 
 
 async def test_only_a_sensor_on_that_speaker_counts(hass, kitchen, no_provider):
