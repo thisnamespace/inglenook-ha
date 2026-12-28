@@ -8,15 +8,21 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
+from datetime import time
 from pathlib import Path
+from typing import Any
 
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
-from .const import DOMAIN
+from .announce_words import Quiet
+from .const import (
+    CONF_ALOUD, CONF_QUIET_FROM, CONF_QUIET_ROOMS, CONF_QUIET_TO, DEFAULT_QUIET_FROM, DEFAULT_QUIET_TO, DOMAIN,
+)
+from .spaces import childrens_rooms
 from .voice import is_local
 
 _LOGGER = logging.getLogger(__name__)
@@ -34,6 +40,16 @@ _BUSY = ("listening", "processing", "responding", STATE_UNAVAILABLE)
 class Speaker:
     entity_id: str
     area_id: str | None
+
+
+def quiet_times(options: Mapping[str, Any]) -> Quiet:
+    """The children's rooms in the evening, until the home says otherwise."""
+    kept = options.get(CONF_ALOUD, {})
+    return Quiet(
+        time.fromisoformat(kept.get(CONF_QUIET_FROM, DEFAULT_QUIET_FROM)),
+        time.fromisoformat(kept.get(CONF_QUIET_TO, DEFAULT_QUIET_TO)),
+        frozenset(kept.get(CONF_QUIET_ROOMS, childrens_rooms(options))),
+    )
 
 
 async def async_ready(hass: HomeAssistant) -> None:

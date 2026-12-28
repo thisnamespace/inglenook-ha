@@ -28,9 +28,11 @@ from homeassistant.helpers.selector import (
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
+    TimeSelector,
 )
 
 from .const import (
+    CONF_ALOUD,
     CONF_ALWAYS,
     CONF_API_KEY,
     CONF_ASKING,
@@ -56,6 +58,9 @@ from .const import (
     CONF_OLDER,
     CONF_OLDER_NAMES,
     CONF_PRIVATE_WORDS,
+    CONF_QUIET_FROM,
+    CONF_QUIET_ROOMS,
+    CONF_QUIET_TO,
     CONF_SAFETY,
     CONF_SCENES,
     CONF_SCREEN,
@@ -74,13 +79,15 @@ from .const import (
     DEFAULT_CAMERA_MINUTES,
     DEFAULT_DAILY_LIMIT,
     DEFAULT_MODEL,
+    DEFAULT_QUIET_FROM,
+    DEFAULT_QUIET_TO,
     DEFAULT_SCREEN_REST,
     DOMAIN,
     MODELS,
 )
 from . import safety
 from .alerts import phones
-from .controls import ALARMS, CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
+from .controls import ALARMS, ANNOUNCE, CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .finding import every_app
 from .levels import BALANCED, LEVELS
 from .names import guessed
@@ -91,7 +98,7 @@ from .scenes import unsafe_scenes
 from .spaces import childrens_rooms
 from .watch import allowed_from_a_room
 
-BOXES = [*CONTROLS, ALARMS, WATCH, DAY, QUESTIONS, WEB_SEARCH, FOLLOW_UPS, LISTEN]
+BOXES = [*CONTROLS, ALARMS, ANNOUNCE, WATCH, DAY, QUESTIONS, WEB_SEARCH, FOLLOW_UPS, LISTEN]
 
 _SITE = re.compile(r"(?:[a-z0-9-]+\.)+[a-z]{2,}")
 
@@ -217,6 +224,23 @@ def _screen_form(kept: dict[str, Any]) -> section:
                 vol.Required(
                     CONF_SCREEN_REST, default=kept.get(CONF_SCREEN_REST, DEFAULT_SCREEN_REST)
                 ): vol.All(vol.Coerce(int), vol.Range(min=1, max=60)),
+            }
+        ),
+        {"collapsed": False},
+    )
+
+
+def _aloud_form(options: dict[str, Any]) -> section:
+    """When it may speak without being spoken to, and where not."""
+    kept = options.get(CONF_ALOUD, {})
+    return section(
+        vol.Schema(
+            {
+                vol.Required(CONF_QUIET_FROM, default=kept.get(CONF_QUIET_FROM, DEFAULT_QUIET_FROM)): TimeSelector(),
+                vol.Required(CONF_QUIET_TO, default=kept.get(CONF_QUIET_TO, DEFAULT_QUIET_TO)): TimeSelector(),
+                vol.Optional(
+                    CONF_QUIET_ROOMS, default=kept.get(CONF_QUIET_ROOMS, sorted(childrens_rooms(options)))
+                ): AreaSelector(AreaSelectorConfig(multiple=True)),
             }
         ),
         {"collapsed": False},
@@ -444,6 +468,7 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                     CONF_SHARED, default=current.get(CONF_SHARED, [])
                 ): AreaSelector(AreaSelectorConfig(multiple=True)),
                 vol.Optional(CONF_SCREEN): _screen_form(current.get(CONF_SCREEN, {})),
+                vol.Optional(CONF_ALOUD): _aloud_form(current),
                 vol.Optional(CONF_CAMERAS): _cameras_form(current.get(CONF_CAMERAS, {})),
                 vol.Optional(CONF_CHILDREN): _children_form(
                     self.hass, current.get(CONF_CHILDREN, {})
