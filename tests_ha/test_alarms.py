@@ -423,6 +423,18 @@ async def test_a_speaker_that_comes_back_still_wakes_them(hass, home, freezer, m
     await ask("stop")
 
 
+async def test_two_taps_on_snooze_are_one(hass, home, freezer):
+    ask, there, _ = await home()
+    await ask("wake me at 7")
+    await later(hass, freezer, hours=11)
+    await until(lambda: there["Bedroom"].played)
+    store = hass.data[reminders.REMINDERS]
+    ringing = next(iter(store._ringing.values()))
+    await store.snooze(ringing, 9)
+    await store.snooze(ringing, 9)
+    assert [k.snoozed for k in kept(hass)].count(True) == 1
+
+
 async def test_removing_inglenook_forgets_them(hass, home, freezer, hass_storage):
     ask, _, _ = await home()
     await ask("wake me at 7")

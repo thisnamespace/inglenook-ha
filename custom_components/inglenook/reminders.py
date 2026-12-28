@@ -101,7 +101,7 @@ class Reminders:
         """Called once Home Assistant is up, so there are speakers to ring on."""
         now = dt_util.now()
         for item in list(self._kept.values()):
-            if now - item.at > STILL_USEFUL:
+            if now.timestamp() - item.at.timestamp() > STILL_USEFUL.total_seconds():
                 _LOGGER.warning("An alarm or reminder was missed while Home Assistant was off")
                 self._tell_the_owner(item)
                 self._move_on(item, now)
@@ -146,8 +146,11 @@ class Reminders:
         ringing.stop()
 
     async def snooze(self, ringing: Ringing, minutes: int) -> None:
-        later = dt_util.now() + timedelta(minutes=minutes)
+        if ringing.stopped:
+            return  # a second tap, or one from another screen
         ringing.stop()
+        # Real minutes, even across a change of the clocks
+        later = dt_util.as_local(dt_util.utcnow() + timedelta(minutes=minutes))
         await self.add(replace(ringing.item, id=uuid4().hex, at=later, days=(), snoozed=True))
 
     # --- keeping time -------------------------------------------------------

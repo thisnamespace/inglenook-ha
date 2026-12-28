@@ -4,10 +4,10 @@ How each part works, how to set it up, and what it can't do. The README has how 
 
 ## The place rule
 
-`custom_components/inglenook/place_rule.py` decides, in code, what a request from
-a room-class place may do, and refuses everything else with one fixed answer and
-no model call. Resolution of words into an intent and a category happens upstream
-in Home Assistant; the rule judges the resolved category, never the raw text.
+Where a request came from decides what it may do, never whose voice it is. Home Assistant
+works out what the words mean. `routing.py` then looks at that, drops everything that isn't
+on the allow-list in `controls.py`, and gives anything else one fixed answer with no model
+call. A new kind of request is refused until somebody adds it.
 
 ## What the guard cannot see
 

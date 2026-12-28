@@ -38,6 +38,7 @@ class Welcome:
         self._hass, self._options = hass, options
         self._sensors = options.get(CONF_ALOUD, {}).get(CONF_WELCOME, [])
         self._arrived: dict[str, datetime] = {}
+        self._left: dict[str, datetime] = {}  # since when, whatever places they've been to
         self._greeted: dict[str, datetime] = {}
         self._seen: tuple[datetime, str] | None = None
         self._stops: list[Any] = []
@@ -62,10 +63,14 @@ class Welcome:
         if not event.data["entity_id"].startswith("person."):
             return
         before, after, now = event.data["old_state"], event.data["new_state"], dt_util.utcnow()
+        who = event.data["entity_id"]
         if after is None or after.state != "home":
-            self._arrived.pop(event.data["entity_id"], None)
+            self._arrived.pop(who, None)
+            if before is not None and before.state == "home":
+                self._left[who] = now
             return
-        if before is None or before.state in _NOT_A_PLACE or now - before.last_changed < _AWAY_FOR:
+        left = self._left.pop(who, before.last_changed if before else now)
+        if before is None or before.state in _NOT_A_PLACE or now - left < _AWAY_FOR:
             return
         if now - self._greeted.get(after.entity_id, now - _NOT_AGAIN_FOR) < _NOT_AGAIN_FOR:
             return
@@ -85,8 +90,8 @@ class Welcome:
     @callback
     def _greet(self, sensor: str) -> None:
         now = dt_util.utcnow()
-        home = [who for who, when in self._arrived.items() if now - when <= _SOON_AFTER]
-        self._arrived.clear()
+        self._arrived = {who: when for who, when in self._arrived.items() if now - when <= _SOON_AFTER}
+        home = list(self._arrived)
         if not home or aloud.quiet_times(self._options).now(dt_util.now().time()):
             return
         if any(s.state in ("pending", "triggered") for s in self._hass.states.async_all("alarm_control_panel")):
@@ -94,7 +99,8 @@ class Welcome:
         rooms = within_reach(self._area_of(sensor), self._options)
         speaker = next((s for s in aloud.speakers(self._hass, rooms) if aloud.is_free(self._hass, s)), None) if rooms else None
         if speaker is None:
-            return
+            return  # somebody's talking to it, so the next step in the hall will do
+        self._arrived.clear()
         self._greeted |= dict.fromkeys(home, now)
         names = [state.name.split()[0] for who in home if (state := self._hass.states.get(who)) and state.name]
         self._hass.async_create_background_task(self._say_hello(speaker, names), "inglenook welcome")

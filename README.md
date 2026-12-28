@@ -33,9 +33,10 @@ time it starts.
 
 | | |
 | --- | --- |
-| Lights, timers, alarms, lists, the calendar, the screen | Nothing |
+| Lights, timers, alarms, lists, the calendar, the screen | Nothing from Inglenook. A light or a calendar that lives in somebody's cloud still talks to it |
 | Speech | Nothing. It refuses to work through a cloud voice |
-| A general question you've said yes to | The words, to Anthropic, with your family's names swapped for aliases |
+| A general question you've said yes to | The words, to Anthropic, with your family's names swapped for aliases, and your country. A nickname, a friend or a street it hasn't been told goes as it is |
+| Trying your key when you type it in | The key, to Anthropic, and nothing about your home |
 | An alert to your phones | The kind of alarm and the room, through Apple's or Google's notifications |
 
 There's no Inglenook server and no account. You can set it up with no AI at all.
@@ -88,7 +89,7 @@ Then:
   monitor. An alert can fail for many reasons. In an emergency, call for help yourself.
 - **The safety wording is the UK's.** Elsewhere the numbers start blank, so fill them in. It
   follows official advice, and hasn't been reviewed by a professional.
-- **It's young.** About 1,200 quick tests and 600 in a real Home Assistant pass on every
+- **It's young.** About 1,500 quick tests and 700 in a real Home Assistant pass on every
   change. It hasn't been widely used on real speakers, phones or TVs.
 - Anyone who runs your Home Assistant can read what it keeps.
 
