@@ -48,7 +48,7 @@ from homeassistant.helpers.httpx_client import get_async_client
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .brain import Brain, DailyBudget, Reply, Search, answer, anthropic_brain
+from .brain import Brain, DailyBudget, Reply, Search, answer, anthropic_brain, in_plain_words
 from .const import (
     CONF_ALWAYS,
     CONF_API_KEY,
@@ -80,7 +80,7 @@ from .const import (
     MODELS,
     count_store_key,
 )
-from . import board, cameras, manner, pages, permission as ask_first, safety, watch
+from . import board, cameras, manner, pages, permission as ask_first, recipes, safety, watch
 from .alerts import async_alert
 from .controls import DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .convert import convert
@@ -104,6 +104,7 @@ from .scenes import unsafe_scenes
 from .shield import Shield
 from .showing import SCREENS
 from .voice import async_speech_is_at_home
+from .timer_words import reworded
 from .voice_words import DAY_OFF, KEEP_ASKING, NO_TV, NOT_AT_HOME
 
 
@@ -279,6 +280,8 @@ class InglenookConversationEntity(ConversationEntity):
             return await self._after_asking(user_input, pending, said)
         if self._ticked(WATCH) and (tv := await self._chose(user_input)):
             return tv
+        if cooking := self._turn_the_recipe(user_input):
+            return cooking
         if at_home := await self._answer_at_home(user_input):
             return at_home
         if camera := await self._show_a_camera(user_input):
@@ -298,7 +301,10 @@ class InglenookConversationEntity(ConversationEntity):
 
         try:
             response = await conversation.async_handle_intents(
-                self.hass, user_input, chat_log, intent_filter=guard
+                self.hass,
+                replace(user_input, text=reworded(user_input.text) or user_input.text),
+                chat_log,
+                intent_filter=guard,
             )
         except intent.UnknownIntent:
             # Allowed, but nothing here handles it: the weather, say, in a home
@@ -502,6 +508,8 @@ class InglenookConversationEntity(ConversationEntity):
         speaker = self._speaker(user_input)
         shield = self._shield(speaker)
         question = shield.hide(user_input.text)
+        area_id = self._area_id(user_input)
+        recipe = recipes.asked_for(user_input.text) and board.is_open_in(self.hass, area_id)
         reply = await answer(
             question,
             self._brain,
@@ -510,9 +518,16 @@ class InglenookConversationEntity(ConversationEntity):
             self._save_count,
             self._talks.earlier(speaker, question) if speaker else (),
             self._listener(user_input),
+            recipe=recipe,
         )
         if speaker and reply.answered:
-            self._remember(speaker, shield, question, reply)
+            self._remember(speaker, shield, question, reply)  # as it came, private words still hidden
+        if recipe and reply.answered:
+            if laid_out := recipes.read(shield.reveal(reply.text), reply.sites):
+                board.async_put_up_recipe(self.hass, area_id, laid_out)
+                reply = replace(reply, text=recipes.on_screen(laid_out, child=bool(self._listener(user_input))))
+            else:
+                reply = replace(reply, text=in_plain_words(reply.text))
         words = shield.reveal(reply.spoken)
         asks = bool(speaker) and reply.answered and words.endswith("?")
         if offer and reply.answered and not asks and kind:
@@ -546,6 +561,21 @@ class InglenookConversationEntity(ConversationEntity):
         if await screens.show(camera, area_id):
             return self._speak(user_input, cameras.showing(name, screens.minutes))
         return self._speak(user_input, cameras.no_picture(name))
+
+    def _turn_the_recipe(self, user_input: ConversationInput) -> ConversationResult | None:
+        """"Next step", from the recipe that's up in this room. Nothing is sent."""
+        area_id = self._area_id(user_input)
+        cooking = board.cooking_in(self.hass, area_id)
+        if cooking is None:
+            return None
+        if recipes.asked_to_close(user_input.text):
+            board.async_put_up_recipe(self.hass, area_id, None)
+            return self._speak(user_input, recipes.CLOSED)
+        said = recipes.turned(user_input.text, cooking, child=bool(self._listener(user_input)))
+        if said is None:
+            return None
+        board.async_show_recipe(self.hass, area_id)
+        return self._speak(user_input, said)
 
     def _turn_the_page(self, user_input: ConversationInput) -> ConversationResult | None:
         """The family's screen in this room. It shows what anyone in the room can see

@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 from .const import DEFAULT_MODEL, MAX_TOKENS, SEARCH_TIMEOUT_SECONDS, TIMEOUT_SECONDS
 from .follow_ups import Turn
 from .persona import DEFAULT_NAME
+from .recipes import LAYOUT
 
 OFF = "Looking things up is switched off"
 CAPPED = "That's all the questions I can look up today. Lights and timers still work"
@@ -99,7 +100,7 @@ class Reply:
         return f"{self.text} That's from {' and '.join(self.sites)}."
 
 
-Brain = Callable[[str, Sequence[Turn], str | None], Awaitable[Reply | None]]
+Brain = Callable[..., Awaitable[Reply | None]]
 
 
 class BrainOffline(Exception):
@@ -139,6 +140,8 @@ async def answer(
     save: Callable[[], Awaitable[None]],
     earlier: Sequence[Turn] = (),
     listener: str | None = None,
+    *,
+    recipe: bool = False,
 ) -> Reply:
     """What to say to a general question. The question is counted, and the count
     saved, before the call, so failures and restarts can't be used to get past
@@ -149,7 +152,7 @@ async def answer(
         return Reply(CAPPED, answered=False)
     await save()
     try:
-        reply = await brain(question, earlier, listener)
+        reply = await brain(question, earlier, listener, **({"recipe": True} if recipe else {}))
     except BrainOffline:
         return Reply(OFFLINE, answered=False)
     except BrainRejected:
@@ -172,6 +175,7 @@ def request_for(
     earlier: Sequence[Turn] = (),
     name: str = DEFAULT_NAME,
     listener: str | None = None,
+    recipe: bool = False,
 ) -> dict[str, Any]:
     """Everything that is sent for one question."""
     messages = [
@@ -184,8 +188,8 @@ def request_for(
     ]
     request: dict[str, Any] = {
         "model": model,
-        "max_tokens": MAX_TOKENS,
-        "system": _PROMPT.format(name=name)
+        "max_tokens": MAX_TOKENS * (2 if recipe else 1),
+        "system": (LAYOUT if recipe else _PROMPT).format(name=name)
         + (_NO_SEARCH if search is None else _SEARCH)
         + (_FOLLOWS_ON if earlier else "")
         + (_CHILD[listener] + _TO_A_CHILD if listener else ""),
@@ -206,24 +210,28 @@ def request_for(
     return request
 
 
-def read_reply(message: Any) -> Reply | None:
+def read_reply(message: Any, *, laid_out: bool = False) -> Reply | None:
     """The answer in a message, or None if there isn't one. Anything said before a
     search is dropped ("I'll look that up"), and the sources are named."""
     if message.stop_reason in ("refusal", "pause_turn"):
         return None
+    if laid_out and message.stop_reason == "max_tokens":
+        return None  # half a recipe is worse than none
     texts: list[Any] = []
     for block in message.content:
         if block.type == "web_search_tool_result":
             texts = []
         elif block.type == "text":
             texts.append(block)
-    text = _plain("".join(block.text for block in texts))
+    text = "".join(block.text for block in texts)
+    if not laid_out:
+        text = in_plain_words(text)
     if message.stop_reason == "max_tokens":
         text = whole_sentences(text)
     return Reply(text, tuple(_sites(texts)))
 
 
-def _plain(text: str) -> str:
+def in_plain_words(text: str) -> str:
     """Drop formatting that would be read aloud."""
     text = re.sub(r"^\s*(?:[-*#>]+|\d+\.)\s+", "", text, flags=re.MULTILINE)
     return " ".join(re.sub(r"[*_`]{1,3}", "", text).split())
@@ -252,13 +260,13 @@ def anthropic_brain(
     )
 
     async def ask(
-        question: str, earlier: Sequence[Turn], listener: str | None
+        question: str, earlier: Sequence[Turn], listener: str | None, recipe: bool = False
     ) -> Reply | None:
         import anthropic  # here, so the fast tests don't need it installed
 
         try:
             message = await client.messages.create(
-                **request_for(question, search, model, earlier, name, listener)
+                **request_for(question, search, model, earlier, name, listener, recipe)
             )
         except anthropic.APIConnectionError as err:  # timeouts included
             raise BrainOffline from err
@@ -269,6 +277,6 @@ def anthropic_brain(
         except anthropic.APIError as err:
             raise BrainRejected from err
 
-        return read_reply(message)
+        return read_reply(message, laid_out=recipe)
 
     return ask
