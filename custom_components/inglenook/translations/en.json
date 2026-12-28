@@ -85,14 +85,18 @@
               "shopping": "Shopping lists",
               "pins": "Let people pin photos to it",
               "picture": "Make a picture of the week, for a TV on the wall",
-              "rest_after": "Go back to the corkboard after (minutes)"
+              "rest_after": "Go back to the corkboard after (minutes)",
+              "picture_tv": "The TV on the wall",
+              "picture_send": "What to do to send it there"
             },
             "data_description": {
               "calendars": "Each event shows the name of its calendar, so name them after people. Don't pick one kept for travel.",
               "meals": "With \"the day ahead\" ticked above, these answer \"what's for dinner?\" aloud too, and so do the calendars and lists here, even with the screen off.",
               "chores": "Things can be ticked off on the screen. Nothing else can be changed there.",
               "pins": "A flyer or a school letter, say. Anyone who can sign in to Home Assistant can add one or take one down. They're kept on this machine and in its backups, never sent to an AI, and deleted when they come down.",
-              "picture": "One still picture of the corkboard, redrawn when something changes. Anything in Home Assistant that can show a picture can use it. A copy sent to a TV stays there until it's deleted from the TV."
+              "picture": "One still picture of the corkboard, redrawn when something changes. Anything in Home Assistant that can show a picture can use it. A copy sent to a TV stays there until it's deleted from the TV.",
+              "picture_tv": "A new picture then waits until this TV is showing art. It isn't sent while someone is watching, or while the TV is asleep.",
+              "picture_send": "The action that gives your TV a picture, from the integration for your TV. Use {{ picture }} for the file. The set-up guide has an example that also deletes the old one."
             }
           },
           "aloud": {
@@ -178,7 +182,8 @@
       "bad_scene": "A room can't run these, because they change something else or don't say what they change: {scenes}",
       "bad_site": "Enter each website like example.com.",
       "childs_room": "A child's room can't be part of an open space.",
-      "bad_name": "Use letters only, and not the name of someone at home or of another company's assistant."
+      "bad_name": "Use letters only, and not the name of someone at home or of another company's assistant.",
+      "bad_action": "Home Assistant doesn't understand the action for sending the picture. Try it in an automation first."
     }
   },
   "selector": {
@@ -268,6 +273,10 @@
     "guard_broken": {
       "title": "Inglenook has stopped, to be safe",
       "description": "When it started, Inglenook tested the rules that keep locks, doors and alarms away from a room, and they didn't hold. A Home Assistant update may have changed something. It will only answer in an emergency until this is fixed. Look for an update to Inglenook, or go back to the last version of Home Assistant that worked."
+    },
+    "picture_not_sent": {
+      "title": "The picture of the week isn't reaching the TV",
+      "description": "Inglenook has been trying for a day, and the action you chose for sending it isn't working. Try the same action in Home Assistant's developer tools to see what it says."
     }
   }
 }

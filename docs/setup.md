@@ -421,11 +421,42 @@ dinners, chores, shopping and the soonest pinned photos.
 - It has no timers or recipes, because whatever shows it can't be touched and may be slow
   to change.
 - Letters the handwriting font doesn't have, such as emoji, are left out.
-- Inglenook doesn't send it to a TV. Home Assistant's `image.snapshot` action can save it as
-  a file, and a TV with an art mode needs an integration that can upload one. Try one
-  picture by hand before automating it, delete the old one each time, and don't change it
-  while somebody is watching something.
-- A picture sent to a TV is a copy, and stays there until it's deleted from the TV.
+
+**Sending it to a TV.** TVs and digital frames each take a picture in their own way, so you
+choose the action that does it, in the settings under The family's screen.
+
+- Pick the TV too. A new picture then waits until that TV is on and showing art, so it
+  isn't sent over a film, and doesn't wake a TV that's asleep.
+- It's sent only when something on it has changed, and at most every 10 minutes. One that
+  fails is tried again, and after a day Home Assistant's repairs list says so.
+- The action is given `picture`, the file. Keep the TV's answer in a variable called `sent`
+  and next time it comes back as `before`, so the old picture can be deleted.
+- The file is kept in Home Assistant's media folder, which needs a sign-in. **Don't copy it
+  to the `www` folder**, which anyone on the network can open.
+
+For a Samsung Frame with the community integration `TheFab21/ha-samsungtv-smart` (read on
+28 December 2026, not tried on a TV):
+
+    - action: samsungtv_smart.art_upload
+      target:
+        entity_id: media_player.my_tv
+      data:
+        file_path: "{{ picture }}"
+        matte_id: none
+        show: true
+      response_variable: sent
+    - if:
+        - condition: template
+          value_template: "{{ before is not none }}"
+      then:
+        - action: samsungtv_smart.art_delete
+          target:
+            entity_id: media_player.my_tv
+          data:
+            content_id: "{{ before['media_player.my_tv'].content_id }}"
+
+Try the first action by hand in Home Assistant's developer tools before relying on it. A
+picture sent to a TV is a copy, and stays there until it's deleted from the TV.
 
 ### On a wall
 

@@ -1,7 +1,8 @@
 """The picture of the week, for anything in Home Assistant that can show a picture.
 
 It changes only when something on it does, and waits half a minute first, so a TV isn't
-sent a new one for every item ticked off. It's kept in memory and never saved here.
+sent a new one for every item ticked off. It's kept in memory, and saved only if
+the home has it sent somewhere (sending.py).
 """
 from __future__ import annotations
 
@@ -24,6 +25,8 @@ from homeassistant.helpers.event import (
 from homeassistant.util import dt as dt_util
 
 from . import board, picture
+from .const import CONF_SCREEN, CONF_SCREEN_SEND, CONF_SCREEN_SEND_TV
+from .sending import Sender
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -51,9 +54,15 @@ class WeekPicture(ImageEntity):
         self._board: dict[str, Any] | None = None
         self._drawn: bytes | None = None
         self._drawing = asyncio.Lock()
+        self._sender: Sender | None = None
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
+        kept = self._entry.options.get(CONF_SCREEN, {})
+        if actions := kept.get(CONF_SCREEN_SEND):
+            self._sender = Sender(self.hass, self._entry.entry_id, actions, kept.get(CONF_SCREEN_SEND_TV), self.async_image)
+            await self._sender.async_start()
+            self.async_on_remove(lambda: self.hass.async_create_task(self._sender.async_stop()))
         soon = Debouncer(self.hass, _LOGGER, cooldown=WAIT, immediate=False, function=self._look)
 
         @callback
@@ -77,6 +86,8 @@ class WeekPicture(ImageEntity):
         self._board, self._drawn = now, None
         self._attr_image_last_updated = dt_util.utcnow()
         self.async_write_ha_state()
+        if self._sender:
+            self._sender.changed()
 
     async def async_image(self) -> bytes | None:
         async with self._drawing:

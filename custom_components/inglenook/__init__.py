@@ -77,11 +77,13 @@ async def async_remove_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> Non
     from .links import async_forget_links
     from .pins import async_forget
     from .reminders import async_forget_reminders
+    from .sending import async_forget_sent
 
     await Store(hass, 1, count_store_key(entry.entry_id)).async_remove()
     await async_forget(hass, entry.entry_id)
     await async_forget_links(hass, entry.entry_id)
     await async_forget_reminders(hass, entry.entry_id)
+    await async_forget_sent(hass, entry.entry_id)
 
 
 def _settings(entry: "ConfigEntry") -> tuple[dict, dict]:
