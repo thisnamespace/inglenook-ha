@@ -223,6 +223,23 @@ them. A level only ticks boxes, and every box can still be changed.
 Heating limits, cameras, calendars, scenes and a child's apps aren't part of a level.
 They stay off until the home sets them. No level can add a lock, a door or an alarm.
 
+## The family's own questions
+
+"What's for dinner", "what's on Thursday", "when is Ella's swimming", "is it bin day
+tomorrow", "what's on the shopping list". `family.py` answers these from the calendars and
+lists that were picked, with "the day ahead" ticked. A model couldn't know the answers, so
+a question that's plainly about this family is answered at home or not at all.
+
+- It goes by names, "our" and "my", bins, and set phrases. "When is swimming" could be about
+  anything, so it looks in the next 60 days of the calendar first and only then carries on
+  as a general question.
+- Trips are found and not told. "Where is Mum", "are we away next week" and "what's the wifi
+  password" get the usual refusal and are never sent.
+- `little_things.py` does the date, simple sums, a coin and a dice.
+- `everyday_words.py` turns "turn on film night" and "take milk off the shopping list" into
+  words Home Assistant knows, and splits "turn on the lamp and the hall light". Both halves
+  are checked before either is done.
+
 ## Rooms that are one open space
 
 Home Assistant keeps a kitchen and a family room apart even when there's no wall between
