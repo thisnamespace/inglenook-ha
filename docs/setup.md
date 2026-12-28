@@ -220,6 +220,21 @@ shopping, and it goes back to the corkboard after 2 minutes, unless that's chang
 - Each event shows the name of its calendar, so name calendars after people. A meal plan is
   any calendar with a meal as the title of each event.
 
+### Asking for a page or a camera
+
+Touch the screen, choose "This screen" and pick its room. That's kept in that browser only.
+Then the speaker in the same room can turn it: "show me the meal plan", "show me what's on
+the fridge", "go back to the corkboard". `pages.py` has the words, and only the whole
+sentence counts.
+
+- If no screen is open in the room, it says so. It counts the ones that are connected.
+- A child may turn the page, since anyone in the room can do that by touch.
+- A camera shows there too, by the rules under "Cameras on a screen". The room has to be
+  picked in the options as well. The camera is only ever opened by asking in the room, and
+  can be closed by voice or by touch.
+- If the picture doesn't arrive, the screen says to go and check. It can't tell if a
+  picture that did arrive has frozen.
+
 ### Pinned photos
 
 Off until its box is switched on. Then anyone signed in to Home Assistant can pin a flyer,
@@ -253,7 +268,8 @@ puts it on a screen in the same room as the speaker, for 10 minutes unless that'
 changed. "Close the camera" ends it sooner.
 
 - **A TV or screen** has to accept a video stream from Home Assistant's `camera.play_stream`.
-- **A dashboard,** such as one open in a browser, uses a sensor. Each room picked gets one,
+- **The family's screen** shows it by itself, once it knows which room it's in.
+- **A dashboard of your own** uses a sensor. Each room picked gets one,
   `sensor.inglenook_kitchen_screen` for the kitchen, with the camera to show or `none`.
   Add this card for each camera:
 
