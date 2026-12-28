@@ -2,7 +2,9 @@
 Home Assistant, so that manner.py and the fast tests can read them."""
 
 DAY_OFF = "I can't see the calendar from here. It can be switched on in Inglenook's settings"
+NO_MEALS = "I can't see a meal plan from here. A calendar of meals can be picked in Inglenook's settings"
 NO_TV = "I can't find a TV that I can use. It has to be shown to Assist in Home Assistant"
+HALF_DONE = "I may only have done half of that. Could you check?"
 KEEP_ASKING = "All right, I'll keep asking."
 NOT_GUARDED = (
     "I've stopped, because something in Home Assistant could let a request get past my rules. "

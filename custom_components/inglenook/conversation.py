@@ -28,7 +28,7 @@ from __future__ import annotations
 import random
 from contextvars import ContextVar
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from homeassistant.components import conversation
 from homeassistant.components.conversation import (
@@ -70,6 +70,11 @@ from .const import (
     CONF_OLDER,
     CONF_OLDER_NAMES,
     CONF_PRIVATE_WORDS,
+    CONF_SCREEN,
+    CONF_SCREEN_CALENDARS,
+    CONF_SCREEN_CHORES,
+    CONF_SCREEN_MEALS,
+    CONF_SCREEN_SHOPPING,
     CONF_SAFETY,
     CONF_SCENES,
     CONF_VOICE_SENSORS,
@@ -81,15 +86,17 @@ from .const import (
     MODELS,
     count_store_key,
 )
-from . import board, cameras, guard_check, manner, pages, permission as ask_first, recipes, safety, watch
+from . import board, cameras, family, guard_check, manner, pages, permission as ask_first, recipes, safety, watch
 from .alerts import async_alert
 from .controls import DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .convert import convert
 from .day import anything_else, day_report
+from .everyday_words import a_scene, off_a_list, two_things
 from .finding import App, Film, Finder, Player
 from .follow_ups import KEEP_SECONDS, FollowUps, Turn
 from .hearing import Hearing, heard_at
-from .household import async_read
+from .household import async_events, async_lists, async_read
+from .little_things import little_thing
 from .names import everyone
 from .persona import DEFAULT_NAME, asks_for_the_day, courtesy, without_name
 from .place_rule import Config, Place, ROOM_REFUSAL, valid_band
@@ -108,7 +115,7 @@ from .showing import SCREENS
 from .voice import async_speech_is_at_home
 from .spaces import within_reach
 from .timer_words import reworded
-from .voice_words import DAY_OFF, KEEP_ASKING, NO_TV, NOT_AT_HOME, NOT_GUARDED
+from .voice_words import DAY_OFF, HALF_DONE, KEEP_ASKING, NO_MEALS, NO_TV, NOT_AT_HOME, NOT_GUARDED
 
 
 # People and places are the shield's job. The rest aren't things in the home.
@@ -325,11 +332,14 @@ class InglenookConversationEntity(ConversationEntity):
             return camera
         if turned := self._turn_the_page(user_input):
             return turned
-        if self._ticked(WATCH) and (tv := await self._answer_about_tv(user_input)):
+        scene = a_scene(user_input.text, self._scene_names())
+        if not scene and self._ticked(WATCH) and (tv := await self._answer_about_tv(user_input)):
             return tv
 
         guard = self._guard(self._config(child=bool(self._listener(user_input))))
 
+        if both := await self._two_at_once(user_input, chat_log, guard):
+            return both
         try:
             response = await conversation.async_handle_intents(
                 self.hass,
@@ -372,9 +382,39 @@ class InglenookConversationEntity(ConversationEntity):
 
     def _as_home_assistant_needs_it(self, user_input: ConversationInput) -> ConversationInput:
         """In words it knows, and from beside the TV if that's what it's about."""
-        user_input = replace(user_input, text=reworded(user_input.text) or user_input.text)
+        text = user_input.text
+        text = a_scene(text, self._scene_names()) or reworded(text) or off_a_list(text) or text
+        user_input = replace(user_input, text=text)
         beside = self._tvs.across_the_room(user_input.text, self._reach(user_input))
         return replace(user_input, satellite_id=beside, device_id=None) if beside else user_input
+
+    def _scene_names(self) -> list[str]:
+        """The scenes a room may run, by name."""
+        states = map(self.hass.states.get, self._entry.options.get(CONF_SCENES, ()))
+        return [state.name for state in states if state]
+
+    async def _two_at_once(
+        self, user_input: ConversationInput, chat_log: conversation.ChatLog, guard: RoomGuard
+    ) -> ConversationResult | None:
+        """"Turn on the lamp and the hall light." Both are looked at before either is
+        done, so a room never does half of something it may not do."""
+        parts = two_things(user_input.text)
+        if parts is None:
+            return None
+        asked = [replace(user_input, text=part) for part in parts]
+        agent = get_agent_manager(self.hass).default_agent
+        for part in asked:
+            results = await agent.async_recognize_intents(part, strict_intents_only=True)
+            if not results or any(guard(result) for result in results):
+                return None
+        response = None
+        for part in asked:
+            response = await conversation.async_handle_intents(self.hass, part, chat_log, intent_filter=guard)
+            if response is None or response.response_type is intent.IntentResponseType.ERROR:
+                return self._speak(user_input, HALF_DONE)
+        if self._listener(user_input):
+            self._soften(response)
+        return ConversationResult(response=response, conversation_id=user_input.conversation_id)
 
     async def _handle_urgent(
         self, user_input: ConversationInput, urgent: safety.Urgent
@@ -834,10 +874,8 @@ class InglenookConversationEntity(ConversationEntity):
         and what it says never joins a talk."""
         now, origin = self.hass.loop.time(), _origin(user_input)
         child = bool(self._listener(user_input))
-        asked = asks_for_the_day(
-            user_input.text,
-            just_asked=now - self._asked_the_day.get(origin, -KEEP_SECONDS) < KEEP_SECONDS,
-        )
+        just_asked = now - self._asked_the_day.get(origin, -KEEP_SECONDS) < KEEP_SECONDS
+        asked = asks_for_the_day(user_input.text, just_asked=just_asked)
         if asked and self._ticked(DAY):
             today = dt_util.now()
             household = await async_read(
@@ -857,7 +895,51 @@ class InglenookConversationEntity(ConversationEntity):
             if said.goodbye:
                 self._forget(self._speaker(user_input))
             return self._speak(user_input, said.text, ask=said.ask)
-        return None
+        if said := little_thing(user_input.text, dt_util.now().date()):
+            return self._speak(user_input, said)
+        return await self._answer_about_the_family(user_input, just_asked)
+
+    async def _answer_about_the_family(
+        self, user_input: ConversationInput, just_asked: bool
+    ) -> ConversationResult | None:
+        """From the calendars and lists the home picked, or not at all."""
+        now, options = dt_util.now(), self._entry.options
+        today, screen = now.date(), options.get(CONF_SCREEN, {})
+        chores, shopping = screen.get(CONF_SCREEN_CHORES, []), screen.get(CONF_SCREEN_SHOPPING, [])
+        lists = list(dict.fromkeys([*options.get(CONF_LISTS, ()), *chores, *shopping]))
+        calendars = list(dict.fromkeys([*options.get(CONF_CALENDARS, ()), *screen.get(CONF_SCREEN_CALENDARS, ())]))
+        called = {each: state.name for each in lists if (state := self.hass.states.get(each))}
+        names = everyone(self.hass, options)
+        asked = family.asked(user_input.text, today, names=names, lists=called.values(), just_asked=just_asked)
+        if asked is None:
+            return None
+        if asked.what == family.PRIVATE:
+            return self._speak(user_input, ROOM_REFUSAL)
+        if asked.what in (family.COUNT, family.WHEN) and not asked.sure and (day := family.fixed_day(asked.about, today)):
+            return self._speak(user_input, family.say_count(day, today, asked.about, asked.weeks))
+        if not self._ticked(DAY):
+            return self._speak(user_input, DAY_OFF) if asked.sure else None
+        if asked.what == family.LIST:
+            groups = {"chores": [called.get(c) for c in chores], "shopping": [called.get(s) for s in shopping]}
+            return self._speak(user_input, family.say_list(asked, await async_lists(self.hass, lists), groups))
+        if asked.what == family.MEALS:
+            if not (menus := screen.get(CONF_SCREEN_MEALS, [])):
+                return self._speak(user_input, NO_MEALS)
+            meals = await async_events(self.hass, menus, asked.days.first, asked.days.last)
+            return self._speak(user_input, family.say_meals(asked, meals and [m for _, m in meals]))
+        if not calendars:
+            return self._speak(user_input, DAY_OFF) if asked.sure else None
+        if asked.what == family.DAYS:
+            if origin := _origin(user_input):
+                self._asked_the_day[origin] = self.hass.loop.time()
+            events = await async_events(self.hass, calendars, asked.days.first, asked.days.last)
+            return self._speak(user_input, family.say_days(asked, events))
+        ahead = family.LOOK_FAR if asked.what == family.COUNT else family.LOOK_AHEAD
+        events = await async_events(self.hass, calendars, today, today + timedelta(days=ahead))
+        said = family.say_when(asked, events, now)
+        if said is family.GIVES_AWAY:
+            return self._speak(user_input, ROOM_REFUSAL)
+        return self._speak(user_input, said) if said else None
 
     def _speaker(self, user_input: ConversationInput) -> str | None:
         """Which speaker this came from, if it may have follow-up questions. With
