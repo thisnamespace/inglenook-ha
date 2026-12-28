@@ -7,6 +7,7 @@
     "automation",
     "frontend",
     "http",
+    "intent",
     "mobile_app",
     "panel_custom",
     "script",
@@ -25,8 +26,7 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/thisnamespace/inglenook-ha/issues",
   "requirements": [
-    "anthropic==2.3.0",
-    "Pillow>=11"
+    "anthropic>=2.3.0"
   ],
   "single_config_entry": true,
   "version": "0.1.0"
