@@ -80,7 +80,7 @@ from .const import (
 )
 from . import safety
 from .alerts import phones
-from .controls import CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
+from .controls import ALARMS, CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .finding import every_app
 from .levels import BALANCED, LEVELS
 from .names import guessed
@@ -91,7 +91,7 @@ from .scenes import unsafe_scenes
 from .spaces import childrens_rooms
 from .watch import allowed_from_a_room
 
-BOXES = [*CONTROLS, WATCH, DAY, QUESTIONS, WEB_SEARCH, FOLLOW_UPS, LISTEN]
+BOXES = [*CONTROLS, ALARMS, WATCH, DAY, QUESTIONS, WEB_SEARCH, FOLLOW_UPS, LISTEN]
 
 _SITE = re.compile(r"(?:[a-z0-9-]+\.)+[a-z]{2,}")
 

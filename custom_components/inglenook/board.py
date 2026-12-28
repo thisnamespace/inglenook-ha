@@ -46,6 +46,8 @@ from .links import PAGE_URL, Links, ScreenConnection, ScreenPage, ScreenSocket
 from .pins import CannotPin, Pins
 from .planner import DAYS, items, week
 from .recipes import KEEP_SECONDS, Cooking, Recipe
+from .reminder_words import SNOOZE_MINUTES, on_a_screen
+from .reminders import REMINDERS, RINGING
 from .showing import CAMERA_CHANGED, SCREENS
 from .spaces import within_reach
 
@@ -79,7 +81,7 @@ async def async_open_screen(hass: HomeAssistant, entry: ConfigEntry) -> None:
         hass.data[_READY] = True
         await hass.http.async_register_static_paths([StaticPathConfig(_FILES_URL, str(_FILES), False)])
         websocket_api.async_register_command(hass, _read_board)
-        commands = (_read_board, _tick, _listen, _unpin, _hide_camera, _timer, _step)
+        commands = (_read_board, _tick, _listen, _unpin, _hide_camera, _timer, _step, _ring)
         for command in (*commands[1:], _links):
             websocket_api.async_register_command(hass, command)
         age = await hass.async_add_executor_job(lambda: max(int(f.stat().st_mtime) for f in _FILES.glob("*.*")))
@@ -312,6 +314,11 @@ def _listen(
                 keep=cooking.until - hass.loop.time() if cooking else 0)
 
     @callback
+    def ringing(area_id: str) -> None:
+        if area_id in _reach(hass, room):
+            say(ringing=_ringing_in(hass, room))
+
+    @callback
     def timing(now: list[timers.Timer], done: list[timers.Timer]) -> None:
         near = _reach(hass, room)
 
@@ -325,6 +332,7 @@ def _listen(
     watch = hass.data.setdefault(_WATCH, timers.Watch(hass))
     stops = [
         async_dispatcher_connect(hass, _RECIPE, recipe),
+        async_dispatcher_connect(hass, RINGING, ringing),
         watch.listen(timing),
         async_dispatcher_connect(hass, CHANGED, changed),
         async_dispatcher_connect(hass, _TURN, turn),
@@ -353,8 +361,36 @@ def _listen(
         say(camera=now)  # opened while one was already up
     if room and cooking_in(hass, room):
         recipe(room)
+    if room and _ringing_in(hass, room):
+        ringing(room)
     if now := timers.running(hass):
         timing(now, [])
+
+
+def _ringing_in(hass: HomeAssistant, room: str) -> dict[str, str] | None:
+    """The alarm or reminder going off here, in words for the screen."""
+    kept = hass.data.get(REMINDERS)
+    if (now := kept.ringing_near(_reach(hass, room)) if kept else None) is None:
+        return None
+    return {"kind": now.item.kind, "words": on_a_screen(now.item.kind, now.item.what, now.item.who, now.item.at)}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "inglenook/board/ring",
+        vol.Required("room"): str,
+        vol.Required("do"): vol.In(["stop", "snooze"]),
+    }
+)
+@websocket_api.async_response
+async def _ring(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Stop what's ringing in this room by touch, or have it ring again shortly."""
+    kept = hass.data.get(REMINDERS)
+    if now := kept.ringing_near(_reach(hass, msg["room"])) if kept else None:
+        await (kept.stop(now) if msg["do"] == "stop" else kept.snooze(now, SNOOZE_MINUTES))
+    connection.send_result(msg["id"])
 
 
 def _camera_in(hass: HomeAssistant, room: str) -> str | None:

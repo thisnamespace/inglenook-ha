@@ -283,6 +283,7 @@ class InglenookBoard extends HTMLElement {
     if ("camera" in what) this._show(what.camera);
     if ("timers" in what) this._timing(what);
     if ("recipe" in what) this._cook(what);
+    if ("ringing" in what) this._ringingNow(what.ringing);
     if (!what.page || this._form) return; // nobody loses what they were typing
     if (what.page === "rest") this._rest();
     else if (what.page === "timers") this._setTimer();
@@ -292,7 +293,7 @@ class InglenookBoard extends HTMLElement {
   _show(camera) {
     this._camera?.remove();
     this._camera = null;
-    if (camera) this._alarm?.classList.remove("big");
+    if (camera) for (const each of [this._alarm, this._called]) each?.classList.remove("big");
     if (!camera) return this._draw();
     const state = this._hass.states[camera];
     const name = state?.attributes.friendly_name ?? "Camera";
@@ -307,7 +308,7 @@ class InglenookBoard extends HTMLElement {
     };
     this._camera = el("div", { class: "app camera", role: "dialog", "aria-label": name }, el("div", { class: "over" }, trouble, image,
       el("div", { class: "buttons" }, el("strong", { style: { alignSelf: "center" } }, name), el("button", { type: "button", class: "strong", onclick: close }, "Close"))));
-    this.shadowRoot.insertBefore(this._camera, this._last ?? this._alarm ?? null);
+    this.shadowRoot.insertBefore(this._camera, this._last ?? this._alarm ?? this._called ?? null);
   }
 
   // --- timers ---------------------------------------------------------------
@@ -458,6 +459,20 @@ class InglenookBoard extends HTMLElement {
     };
     ring();
     this._ringing = setInterval(ring, 1800);
+  }
+
+  /** An alarm or reminder going off on this room's speaker. The speaker makes the sound. */
+  _ringingNow(now) {
+    this._called?.remove();
+    this._called = null;
+    if (!now) return;
+    const say = (what) => {
+      this._ringingNow(null);
+      this._hass.callWS({ type: "inglenook/board/ring", room: this._room, do: what }).catch(() => {});
+    };
+    this._called = el("div", { class: `app done${this._canTakeOver() ? " big" : ""}`, role: "alert" }, el("strong", {}, now.words),
+      el("div", { class: "buttons" }, el("button", { type: "button", class: "plain", onclick: () => say("snooze") }, "Snooze"), el("button", { type: "button", class: "strong", onclick: () => say("stop") }, now.kind === "alarm" ? "Stop" : "Done")));
+    this.shadowRoot.append(this._called);
   }
 
   _stopRinging() {
@@ -805,7 +820,7 @@ class InglenookBoard extends HTMLElement {
     const view = this._cooking && this._recipe && !this._form && !this._setting ? this._recipeView() : this._page === null ? this._cork() : this._app();
     const at = this.shadowRoot.activeElement?.getAttribute("data-key");
     const scrolled = this.shadowRoot.querySelector(".body")?.scrollTop ?? 0;
-    this.shadowRoot.replaceChildren(...[style, view, this._camera, this._last, this._alarm].filter(Boolean));
+    this.shadowRoot.replaceChildren(...[style, view, this._camera, this._last, this._alarm, this._called].filter(Boolean));
     if (at) this.shadowRoot.querySelector(`[data-key="${CSS_escape(at)}"]`)?.focus();
     const body = this.shadowRoot.querySelector(".body");
     if (body) body.scrollTop = scrolled;

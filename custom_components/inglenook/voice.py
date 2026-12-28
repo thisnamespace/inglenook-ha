@@ -28,10 +28,10 @@ async def async_speech_is_at_home(hass: HomeAssistant, agent_id: str) -> bool:
         for engine in (pipeline.stt_engine, pipeline.tts_engine)
         if engine
     }
-    return all([await _is_local(hass, engine) for engine in engines])
+    return all([await is_local(hass, engine) for engine in engines])
 
 
-async def _is_local(hass: HomeAssistant, engine: str) -> bool:
+async def is_local(hass: HomeAssistant, engine: str) -> bool:
     """Going by what the engine's integration declares. If it doesn't, no."""
     entry = er.async_get(hass).async_get(engine)
     domain = entry.platform if entry else engine.split(".")[-1]
