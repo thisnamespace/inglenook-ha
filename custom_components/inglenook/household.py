@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.components import conversation
@@ -12,7 +12,7 @@ from homeassistant.components.homeassistant.exposed_entities import async_should
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from .day import Household, Weather, parse_events
+from .day import Event, Household, Weather, parse_events
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -44,6 +44,35 @@ async def async_read(
             if not item.get("due") or item["due"][:10] <= now.date().isoformat()
         ]
     return household
+
+
+async def async_events(
+    hass: HomeAssistant, calendars: Sequence[str], first: date, last: date
+) -> list[tuple[str, Event]] | None:
+    """Every event in these days, with the name of its calendar. None if any calendar
+    couldn't be read, since "nothing on" might then be wrong."""
+    found: list[tuple[str, Event]] = []
+    for calendar in calendars:
+        read = await ask(
+            hass, "calendar", "get_events", calendar,
+            start_date_time=dt_util.start_of_local_day(first).isoformat(),
+            end_date_time=dt_util.start_of_local_day(last + timedelta(days=1)).isoformat(),
+        )
+        if read is None:
+            return None
+        state = hass.states.get(calendar)
+        found += [(state.name if state else "", event) for event in parse_events(read["events"], dt_util.as_local)]
+    return found
+
+
+async def async_lists(hass: HomeAssistant, lists: Sequence[str]) -> dict[str, list[str] | None]:
+    """What still needs doing or buying on each, by the list's name."""
+    kept: dict[str, list[str] | None] = {}
+    for entity_id in lists:
+        state = hass.states.get(entity_id)
+        found = await ask(hass, "todo", "get_items", entity_id, status=["needs_action"])
+        kept[state.name if state else "a list"] = found and [item["summary"] for item in found["items"]]
+    return kept
 
 
 async def ask(
