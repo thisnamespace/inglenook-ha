@@ -27,17 +27,23 @@ async def async_setup_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool
     from .spaces import within_reach
     from .welcome import WELCOME, Welcome
 
+    # The detectors first, so nothing that goes wrong below can leave them unwatched
+    if left := hass.data.pop(DETECTORS, None):
+        await left.async_stop()
+    detectors = hass.data[DETECTORS] = Detectors(hass, entry.options)
+    detectors.async_start()
+    # Then what's kept, before there's an assistant to add to it
+    kept = hass.data[REMINDERS] = Reminders(hass, entry.entry_id, lambda room: within_reach(room, entry.options))
+    await kept.async_load()
+
     hass.data.setdefault(SCREENS, {})[entry.entry_id] = Screens(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, _platforms(entry))
     await async_open_screen(hass, entry)
     await async_ready(hass)
-    kept = hass.data[REMINDERS] = Reminders(hass, entry.entry_id, lambda room: within_reach(room, entry.options))
-
     welcome = hass.data[WELCOME] = Welcome(hass, entry.options)
-    detectors = hass.data[DETECTORS] = Detectors(hass, entry.options)
 
     async def started(_hass: "HomeAssistant") -> None:
-        detectors.async_start()
+        detectors.async_look_round()
         welcome.async_start()
         await kept.async_start()
 
@@ -79,11 +85,14 @@ async def async_remove_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> Non
     """Removing Inglenook removes everything it kept."""
     from homeassistant.helpers.storage import Store
 
+    from .detectors import DETECTORS
     from .links import async_forget_links
     from .pins import async_forget
     from .reminders import async_forget_reminders
     from .sending import async_forget_sent
 
+    if left := hass.data.pop(DETECTORS, None):  # still watching, if it never finished setting up
+        await left.async_stop()
     await Store(hass, 1, count_store_key(entry.entry_id)).async_remove()
     await async_forget(hass, entry.entry_id)
     await async_forget_links(hass, entry.entry_id)

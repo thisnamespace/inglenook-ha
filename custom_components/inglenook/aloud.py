@@ -33,6 +33,8 @@ _SOUNDS_URL = "/inglenook_sounds"
 ALARM_SOUND = f"{_SOUNDS_URL}/alarm.mp3"
 _READY = f"{DOMAIN}_sounds_ready"
 _LONGEST_SECONDS = 60
+LIFE_AND_LIMB, WAKING = 0.8, 0.4  # the quietest a smoke warning, or an alarm clock, may be
+_VOLUME_SET = 4  # Home Assistant's own number for "can set the volume"
 _BUSY = ("listening", "processing", "responding", STATE_UNAVAILABLE)
 
 
@@ -116,9 +118,55 @@ async def _in_a_home_voice(hass: HomeAssistant, words: str) -> str | None:
     return None
 
 
-async def async_say(hass: HomeAssistant, speaker: Speaker, words: str, *, sound: str | None = None) -> bool:
+async def async_say(
+    hass: HomeAssistant, speaker: Speaker, words: str, *, sound: str | None = None, at_least: float | None = None
+) -> bool:
     """Say this on one speaker, after a sound. True once it has been played. With no
-    voice at home, it plays the sound alone if there is one."""
+    voice at home, or one that's broken, it plays the sound alone if there is one."""
+    turned_up = await _turn_up(hass, speaker, at_least) if at_least else None
+    try:
+        if await _announce(hass, speaker, words, sound):
+            return True
+        return bool(words and sound) and await _announce(hass, speaker, "", sound)
+    finally:
+        if turned_up:
+            await _set_volume(hass, *turned_up)
+
+
+def _player(hass: HomeAssistant, speaker: Speaker) -> tuple[str, float] | None:
+    """The part of the speaker that has a volume, and what it's at."""
+    registry = er.async_get(hass)
+    entry = registry.async_get(speaker.entity_id)
+    if entry is None or entry.device_id is None:
+        return None
+    for other in er.async_entries_for_device(registry, entry.device_id):
+        state = hass.states.get(other.entity_id) if other.domain == "media_player" else None
+        level = state and state.attributes.get("volume_level")
+        if isinstance(level, (int, float)) and state.attributes.get("supported_features", 0) & _VOLUME_SET:
+            return other.entity_id, float(level)
+    return None
+
+
+async def _turn_up(hass: HomeAssistant, speaker: Speaker, at_least: float) -> tuple[str, float] | None:
+    """Turned down for the night is too quiet for a smoke alarm. What to put it back to."""
+    found = _player(hass, speaker)
+    if found is None or found[1] >= at_least:
+        return None
+    await _set_volume(hass, found[0], at_least)
+    return found
+
+
+async def _set_volume(hass: HomeAssistant, player: str, level: float) -> None:
+    try:
+        async with asyncio.timeout(5):
+            await hass.services.async_call(
+                "media_player", "volume_set", {"entity_id": player, "volume_level": level}, blocking=True
+            )
+    except Exception:  # noqa: BLE001  too quiet is better than not at all
+        _LOGGER.warning("The volume of %s couldn't be changed", player)
+
+
+async def _announce(hass: HomeAssistant, speaker: Speaker, words: str, sound: str | None) -> bool:
     speech = await _in_a_home_voice(hass, words) if words else None
     if speech is None and sound is None:
         return False
