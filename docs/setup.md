@@ -288,6 +288,25 @@ the ingredients to tick and the steps to turn. "Next step", "say that again", "s
   the screen goes back to the recipe and not to the corkboard.
 - With no screen open in that room, a recipe is read out as before.
 
+### A picture of the week, for a TV on the wall
+
+Off until its box is switched on. Then Home Assistant has a picture called
+`image.inglenook_week`: the corkboard as a still, 3840 x 2160, with the next seven days,
+dinners, chores, shopping and the soonest pinned photos.
+
+- `picture.py` draws it here, by the same rules as the family's screen. Nothing is sent to
+  a model, and nothing is saved.
+- It changes only when something on it does, and waits 30 seconds first. If a calendar or
+  list can't be read, the last picture stays.
+- It has no timers or recipes, because whatever shows it can't be touched and may be slow
+  to change.
+- Letters the handwriting font doesn't have, such as emoji, are left out.
+- Inglenook doesn't send it to a TV. Home Assistant's `image.snapshot` action can save it as
+  a file, and a TV with an art mode needs an integration that can upload one. Try one
+  picture by hand before automating it, delete the old one each time, and don't change it
+  while somebody is watching something.
+- A picture sent to a TV is a copy, and stays there until it's deleted from the TV.
+
 To use it on a tablet, make a Home Assistant user that isn't an administrator, turn on "Can
 only log in from the local network", and sign in as them. That user can still reach
 whatever Home Assistant lets its users reach, so this keeps the page tidy and isn't a lock.

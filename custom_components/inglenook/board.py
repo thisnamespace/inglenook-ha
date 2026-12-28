@@ -51,7 +51,7 @@ _FILES = Path(__file__).parent / "screen"
 _FILES_URL = "/inglenook_screen"
 _READY = f"{DOMAIN}_screen_ready"
 _PINS = f"{DOMAIN}_pins"
-_CHANGED = f"{DOMAIN}_screen_changed"
+CHANGED = f"{DOMAIN}_screen_changed"
 _TURN = f"{DOMAIN}_screen_turn"
 _RECIPE = f"{DOMAIN}_screen_recipe"
 _COOKING = f"{DOMAIN}_cooking"
@@ -160,7 +160,28 @@ async def _read_board(
     if (found := _settings(hass)) is None:
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "The family screen is off")
         return
-    entry, kept = found
+    connection.send_result(msg["id"], await async_board(hass, found[0]))
+
+
+def picked(entry: ConfigEntry) -> list[str]:
+    """Every calendar and list on the board."""
+    kept = entry.options.get(CONF_SCREEN, {})
+    return [
+        each
+        for key in (CONF_SCREEN_CALENDARS, CONF_SCREEN_MEALS, CONF_SCREEN_CHORES, CONF_SCREEN_SHOPPING)
+        for each in kept.get(key, [])
+    ]
+
+
+async def async_photos(hass: HomeAssistant, pins: list[dict[str, Any]], most: int) -> list[bytes]:
+    """The first few pinned photos, for the picture of the week."""
+    paths = [await hass.data[_PINS].photo(pin["id"]) for pin in pins[:most]]
+    return await hass.async_add_executor_job(lambda: [path.read_bytes() for path in paths if path])
+
+
+async def async_board(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
+    """Everything on the board, read now and stored nowhere."""
+    kept = entry.options.get(CONF_SCREEN, {})
     today = dt_util.now().date()
     calendars, unread = {}, False
     for entity_id in kept.get(CONF_SCREEN_CALENDARS, []):
@@ -170,19 +191,16 @@ async def _read_board(
     meals = []
     for entity_id in kept.get(CONF_SCREEN_MEALS, []):
         meals += await _events(hass, entity_id, today) or []
-    connection.send_result(
-        msg["id"],
-        {
-            "name": entry.options.get(CONF_NAME, DEFAULT_NAME),
-            "days": week(today, calendars, meals),
-            "unread": unread,
-            "has_meals": bool(kept.get(CONF_SCREEN_MEALS)),
-            "chores": [await _list(hass, each) for each in kept.get(CONF_SCREEN_CHORES, [])],
-            "shopping": [await _list(hass, each) for each in kept.get(CONF_SCREEN_SHOPPING, [])],
-            "pins": await hass.data[_PINS].showing(today) if kept.get(CONF_SCREEN_PINS) else None,
-            "rest_after": int(kept.get(CONF_SCREEN_REST, DEFAULT_SCREEN_REST)) * 60,
-        },
-    )
+    return {
+        "name": entry.options.get(CONF_NAME, DEFAULT_NAME),
+        "days": week(today, calendars, meals),
+        "unread": unread,
+        "has_meals": bool(kept.get(CONF_SCREEN_MEALS)),
+        "chores": [await _list(hass, each) for each in kept.get(CONF_SCREEN_CHORES, [])],
+        "shopping": [await _list(hass, each) for each in kept.get(CONF_SCREEN_SHOPPING, [])],
+        "pins": await hass.data[_PINS].showing(today) if kept.get(CONF_SCREEN_PINS) else None,
+        "rest_after": int(kept.get(CONF_SCREEN_REST, DEFAULT_SCREEN_REST)) * 60,
+    }
 
 
 @websocket_api.websocket_command(
@@ -263,7 +281,7 @@ def _listen(
     stops = [
         async_dispatcher_connect(hass, _RECIPE, recipe),
         watch.listen(timing),
-        async_dispatcher_connect(hass, _CHANGED, changed),
+        async_dispatcher_connect(hass, CHANGED, changed),
         async_dispatcher_connect(hass, _TURN, turn),
         async_dispatcher_connect(hass, CAMERA_CHANGED, camera),
     ]
@@ -317,7 +335,7 @@ async def _unpin(
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Pinning is off")
         return
     await pins.remove(msg["pin"])
-    async_dispatcher_send(hass, _CHANGED)
+    async_dispatcher_send(hass, CHANGED)
     connection.send_result(msg["id"])
 
 
@@ -398,7 +416,7 @@ class PinView(HomeAssistantView):
             return self.json_message(words, 400)
         except ValueError:
             return self.json_message("That date doesn't look right.", 400)
-        async_dispatcher_send(hass, _CHANGED)
+        async_dispatcher_send(hass, CHANGED)
         return self.json({"ok": True})
 
 
