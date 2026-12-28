@@ -1,24 +1,27 @@
 {
   "domain": "inglenook",
   "name": "Inglenook",
-  "version": "0.0.0",
-  "documentation": "https://github.com/thisnamespace/inglenook-ha",
-  "config_flow": true,
-  "dependencies": [
-    "conversation"
-  ],
   "after_dependencies": [
     "assist_pipeline",
     "frontend",
     "http",
     "panel_custom"
   ],
-  "codeowners": [],
-  "iot_class": "cloud_polling",
+  "codeowners": [
+    "@thisnamespace"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "conversation"
+  ],
+  "documentation": "https://github.com/thisnamespace/inglenook-ha",
   "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/thisnamespace/inglenook-ha/issues",
   "requirements": [
     "anthropic>=2.3.0",
     "Pillow>=11"
   ],
-  "single_config_entry": true
+  "single_config_entry": true,
+  "version": "0.1.0"
 }

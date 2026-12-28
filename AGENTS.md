@@ -6,8 +6,7 @@ These rules do not bend.
    within limits, timers, its own alarms and
    reminders, saying something in the home's other rooms, general questions and
    what is "on the fridge".
-   Recognising a voice never unlocks anything. No personal information and no
-   product plans belong in this repo, only code, tests and neutral dev notes.
+   Recognising a voice never unlocks anything.
 2. **A room never gets:** private things, locks, doors, burglar alarms, cameras, ovens
    or hobs, buying, sending messages, or when the house will be empty. The
    answer is always "Ask me that on your phone". In a child's room it is always
@@ -19,18 +18,20 @@ These rules do not bend.
    it must not use. If you can't tell where a request came from, treat it as a
    room.
 4. **No Inglenook server.** Everything runs on the family's own machine. The
-   only outside call is to the AI provider, on the family's own key.
+   only outside call it makes itself is to the AI provider, on the family's own key.
 5. **Urgent alerts never wait for an AI** (smoke, CO, leaks, alarms).
 6. **The owner says yes** before anything is bought, cancelled, deleted,
    restarted while the household is using it, or opened to the internet.
-7. **No secrets in git:** no tokens, keys, addresses or real family names. Use
-   invented names in tests: Sam, Ella, Pip.
+7. **This repository is public.** No tokens, keys, addresses, real names or
+   details of anyone's home, and no plans or promises about what's coming. Tests
+   and pictures use invented people: Sam, Ella, Pip.
+8. **Nothing is tied to one home.** Go by what Home Assistant says a device can
+   do. No make of device, TV app or service is named in the code.
 
 ## How to work
 - Tests for the place rule come **before** the feature, and run in CI on every
   pull request: every forbidden thing, asked from a room, from an unknown
   place, and by trick wording, refused with no model call.
-- One change at a time on the live system, with how to undo it written down.
+- Try it on a spare Home Assistant, never one a family relies on.
 - Read Home Assistant's current developer docs before writing code; the
   assistant interfaces change often.
-- Do not touch the app repo (`thisnamespace/inglenook`); it is another session's.

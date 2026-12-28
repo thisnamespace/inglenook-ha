@@ -471,7 +471,7 @@ class InglenookBoard extends HTMLElement {
       this._hass.callWS({ type: "inglenook/board/ring", room: this._room, do: what }).catch(() => {});
     };
     this._called = el("div", { class: `app done${this._canTakeOver() ? " big" : ""}`, role: "alert" }, el("strong", {}, now.words),
-      el("div", { class: "buttons" }, el("button", { type: "button", class: "plain", onclick: () => say("snooze") }, "Snooze"), el("button", { type: "button", class: "strong", onclick: () => say("stop") }, now.kind === "alarm" ? "Stop" : "Done")));
+      el("div", { class: "buttons" }, el("button", { type: "button", class: "strong", onclick: () => say("snooze") }, "Snooze"), el("button", { type: "button", class: "plain", onclick: () => say("stop") }, now.kind === "alarm" ? "Stop" : "Done")));
     this.shadowRoot.append(this._called);
   }
 

@@ -115,12 +115,10 @@ def _site(typed: str) -> str:
     return host.removeprefix("www.")
 
 
-_KEY = {
-    vol.Required(CONF_API_KEY): TextSelector(
-        TextSelectorConfig(type=TextSelectorType.PASSWORD)
-    )
-}
-_KEY_FORM = vol.Schema(_KEY)
+_KEY_BOX = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+# Blank at set-up means no general questions, and nothing is ever sent
+_KEY = {vol.Optional(CONF_API_KEY): _KEY_BOX}
+_KEY_FORM = vol.Schema({vol.Required(CONF_API_KEY): _KEY_BOX})
 
 
 def _tidy_name(hass: HomeAssistant, typed: str) -> str | None:
@@ -132,7 +130,7 @@ def _tidy_name(hass: HomeAssistant, typed: str) -> str | None:
 
 def _typed(user_input: dict[str, Any]) -> dict[str, str]:
     """The key, without stray spaces from pasting it."""
-    return {CONF_API_KEY: user_input[CONF_API_KEY].strip()}
+    return {CONF_API_KEY: user_input.get(CONF_API_KEY, "").strip()}
 
 
 def _children_form(hass: HomeAssistant, kept: dict[str, Any]) -> section:
@@ -176,7 +174,7 @@ def _children_form(hass: HomeAssistant, kept: dict[str, Any]) -> section:
                 ): BooleanSelector(),
             }
         ),
-        {"collapsed": False},
+        {"collapsed": True},
     )
 
 
@@ -199,7 +197,7 @@ def _cameras_form(kept: dict[str, Any]) -> section:
                 ): vol.All(vol.Coerce(int), vol.Range(min=1, max=120)),
             }
         ),
-        {"collapsed": False},
+        {"collapsed": True},
     )
 
 
@@ -238,7 +236,7 @@ def _screen_form(kept: dict[str, Any]) -> section:
                 ): vol.All(vol.Coerce(int), vol.Range(min=1, max=60)),
             }
         ),
-        {"collapsed": False},
+        {"collapsed": True},
     )
 
 
@@ -260,7 +258,7 @@ def _aloud_form(options: dict[str, Any]) -> section:
                 ),
             }
         ),
-        {"collapsed": False},
+        {"collapsed": True},
     )
 
 
@@ -318,7 +316,7 @@ def _safety_form(hass: HomeAssistant, kept: dict[str, Any]) -> section:
                 },
             }
         ),
-        {"collapsed": False},
+        {"collapsed": True},
     )
 
 

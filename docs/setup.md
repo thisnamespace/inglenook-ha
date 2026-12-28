@@ -1,12 +1,6 @@
-# Developer notes
+# The guide
 
-## Running the tests
-
-    pip install pytest
-    pytest -q
-
-CI runs the same on every pull request. The place-rule tests are the spec the
-integration must satisfy; keep them green.
+How each part works, how to set it up, and what it can't do. The README has how to install it.
 
 ## The place rule
 
@@ -296,7 +290,7 @@ dentist". Off until ticked. Nothing about them is sent anywhere.
 - They're kept in Home Assistant's storage and its backups, so a restart doesn't lose one,
   and deleted once they've rung. One that was due while Home Assistant was off still rings
   if that was under half an hour ago. Otherwise a notification in Home Assistant says so.
-  So does one that no speaker could play.
+  So does one that no speaker could play. If the voice isn't working, it chimes instead.
 - "Turn off the alarm" is refused as the burglar alarm, unless one of these is ringing in
   that room.
 - It won't say another assistant's name out loud, since that could set the other one off.

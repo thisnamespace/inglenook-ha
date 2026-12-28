@@ -76,7 +76,7 @@ async def async_holds(hass: HomeAssistant, drops: Callable[[Any], bool], languag
 
     try:
         # A filter that says yes to everything has to mean that nothing happens
-        with async_get_chat_session(hass) as session, async_get_chat_log(hass, session) as log:
+        with async_get_chat_session(hass, context=None) as session, async_get_chat_log(hass, session) as log:
             for drop_everything in (True, False):
                 done = await conversation.async_handle_intents(
                     hass, ask("what time is it"), log, intent_filter=lambda _, drop=drop_everything: drop
