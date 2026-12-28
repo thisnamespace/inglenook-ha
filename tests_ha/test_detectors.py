@@ -4,25 +4,27 @@ from datetime import timedelta
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 from speakers import Clock, area, put_speakers_in
 from test_questions import _setup_hidden
 
-from custom_components.inglenook import detectors
+from custom_components.inglenook import alerts, detectors
 from custom_components.inglenook.aloud import ALARM_SOUND
 from custom_components.inglenook.const import CONF_CHILDREN, CONF_SAFETY, CONF_YOUNGER, DOMAIN
 from custom_components.inglenook.safety import LEAVE_OUT, PHONES, SAY_ALOUD, SMOKE, TELL_FOR, WAKE_FOR, WATER
 
 BOTH = ["mobile_app_mum", "mobile_app_dad"]
+GOING = "The smoke alarm in the Hall is going off. Go home or call home now."
 pytestmark = pytest.mark.usefixtures("no_provider")
 
 
 @pytest.fixture(autouse=True)
 def quick(monkeypatch):
-    monkeypatch.setattr(detectors, "_TRY_AGAIN", 0.02)
+    monkeypatch.setattr(alerts, "TRY_AGAIN", 0.02)
+    monkeypatch.setattr(detectors, "_CALM", 1)
     monkeypatch.setattr(detectors, "_BETWEEN", 0.02)
 
 
@@ -145,23 +147,130 @@ async def test_one_that_drops_off_the_network_has_not_stopped(hass, home):
     now(hass, smoke, "on")
     await until(lambda: len(phones.got) == 2)
     now(hass, smoke, "unavailable")  # burnt, perhaps
-    await asyncio.sleep(1.1)
+    await asyncio.sleep(1.5)
     assert len(phones.got) == 2
 
 
 async def test_one_that_comes_and_goes_tells_people_once(hass, home):
     phones, _ = await home()
     smoke = detector(hass, "one", "smoke", "Hall")
-    for _ in range(3):
+    for _ in range(6):
         now(hass, smoke, "on")
-        await asyncio.sleep(1.1)
+        await asyncio.sleep(0.2)
         now(hass, smoke, "off")
-        await asyncio.sleep(1.1)
-    assert phones.said.count("The smoke alarm in the Hall is going off. Go home or call home now.") == 2  # both phones, once
+        await asyncio.sleep(0.2)
+    assert phones.said == [GOING] * 2  # both phones once, and not told it was over
+
+
+async def test_one_that_starts_again_is_always_told(hass, home):
+    """It was once ignored for five minutes after stopping, and then for good."""
+    phones, _ = await home()
+    smoke = detector(hass, "one", "smoke", "Hall")
+    for time in (1, 2, 3):
+        now(hass, smoke, "on")
+        await until(lambda: phones.said.count(GOING) == 2 * time)  # noqa: B023
+        now(hass, smoke, "off")
+        await until(lambda: phones.said.count("The smoke alarm in the Hall has stopped.") == 2 * time)  # noqa: B023
+
+
+async def test_a_phone_that_says_seen_is_not_told_again(hass, home, monkeypatch):
+    monkeypatch.setattr(detectors, "_AGAIN", 1)
+    phones, _ = await home()
+    smoke = detector(hass, "one", "smoke", "Hall")
+    now(hass, smoke, "on")
+    still = "The smoke alarm in the Hall is still going off. Go home or call home now."
+    await until(lambda: still in phones.said)
+    hass.bus.async_fire("mobile_app_notification_action", {"action": f"INGLENOOK_SEEN_{smoke}"})
+    await asyncio.sleep(0.1)
+    told = len(phones.got)
+    await asyncio.sleep(2.2)
+    assert len(phones.got) == told
+
+
+async def test_a_night_volume_is_too_quiet_for_smoke(hass, home):
+    phones, there = await home("Kitchen")
+    speaker = er.async_get(hass).async_get(there["Kitchen"].entity_id)
+    player = er.async_get(hass).async_get_or_create("media_player", "homevoice", "p", device_id=speaker.device_id).entity_id
+    hass.states.async_set(player, "idle", {"volume_level": 0.1, "supported_features": 4})
+    levels = []
+
+    async def volume_set(call):
+        levels.append(call.data["volume_level"])
+
+    hass.services.async_register("media_player", "volume_set", volume_set)
+    now(hass, detector(hass, "one", "smoke", "Hall"), "on")
+    await until(lambda: len(levels) >= 2)
+    assert levels[:2] == [0.8, 0.1]  # up for the warning, then back
+
+
+async def test_they_are_watched_even_if_the_rest_will_not_start(hass, home, monkeypatch):
+    phones, _ = await home()
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+
+    async def breaks(*_):
+        raise RuntimeError("no screen today")
+
+    monkeypatch.setattr("custom_components.inglenook.board.async_open_screen", breaks)
+    assert not await hass.config_entries.async_reload(entry.entry_id)
+    now(hass, detector(hass, "one", "smoke", "Hall"), "on")
+    await until(lambda: phones.said.count(GOING) == 2)
+    watching = hass.data[detectors.DETECTORS]
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert detectors.DETECTORS not in hass.data and not watching._stops
+
+
+async def test_a_heat_alarm_counts(hass, home):
+    phones, _ = await home()
+    now(hass, detector(hass, "one", "heat", "Kitchen"), "on")
+    await until(lambda: phones.got)
+    assert phones.got[0][1:3] == ("Heat alarm going off", "The heat alarm in the Kitchen is going off. Go home or call home now.")
+
+
+async def test_the_owner_is_told_when_nobody_would_be(hass, home):
+    issues = ir.async_get(hass)
+    await home(**{PHONES: []})
+    assert issues.async_get_issue(DOMAIN, "no_phones")
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    for chosen, wrong in ((["mobile_app_old"], "phone_gone"), (BOTH, None)):
+        hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_SAFETY: {PHONES: chosen}})
+        await hass.async_block_till_done()
+        assert {i for i in ("no_phones", "phone_gone") if issues.async_get_issue(DOMAIN, i)} == ({wrong} if wrong else set())
+    assert "mobile_app_old" not in str(issues.issues.get((DOMAIN, "phone_gone")))
+
+
+@pytest.mark.parametrize("answer, told", [(201, 1), (500, 6), (429, 6)])
+async def test_a_push_that_is_turned_away_is_noticed(hass, aioclient_mock, answer, told, no_provider):
+    """Home Assistant's own app code, which logs a refused push and calls it sent."""
+    aioclient_mock.post("https://push.test/send", status=answer, json={"errorMessage": "no"} if answer == 500 else {})
+    entry = MockConfigEntry(
+        domain="mobile_app", title="Sam's phone",
+        data={
+            "app_data": {"push_token": "x", "push_url": "https://push.test/send"}, "app_id": "a", "app_name": "a", "app_version": "1",
+            "device_id": "d", "device_name": "Sams", "manufacturer": "Other", "model": "m", "os_name": "o", "os_version": "1",
+            "supports_encryption": False, "user_id": "u", "webhook_id": "w",
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await async_setup_component(hass, "mobile_app", {})
+    await hass.async_block_till_done()
+    assert hass.services.has_service("notify", "mobile_app_sams")
+    assert await alerts.async_tell(hass, "mobile_app_sams", "T", "M", alerts.LOUD) is (answer == 201)
+    before = aioclient_mock.call_count
+    await alerts.async_keep_telling(hass, "mobile_app_sams", "T", "M", alerts.LOUD)
+    assert aioclient_mock.call_count - before == told
+
+
+async def test_an_emergency_somebody_calls_out_is_tried_again_too(hass, home):
+    phones = Phones(hass)
+    phones.dead = set(BOTH)
+    say, _ = await _setup_hidden(hass, {CONF_SAFETY: {PHONES: BOTH}})
+    assert "I couldn't get an alert to the adults at home" in await say("she's not breathing")
+    phones.dead = set()
+    await until(lambda: len(phones.got) == 2)
 
 
 async def test_still_going(hass, home, monkeypatch):
-    monkeypatch.setattr(detectors, "_REMIND", 1)
+    monkeypatch.setattr(detectors, "_AGAIN", 1)
     phones, _ = await home()
     now(hass, detector(hass, "one", "smoke", "Hall"), "on")
     await until(lambda: "The smoke alarm in the Hall is still going off. Go home or call home now." in phones.said)

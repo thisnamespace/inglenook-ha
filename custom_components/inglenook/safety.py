@@ -233,7 +233,7 @@ def words(
     said += {
         SENT: [f"I've sent an alert to {grown_ups}."],
         TRYING: [f"I'm sending an alert to {grown_ups}."],
-        FAILED: [f"I couldn't get an alert to {grown_ups}, so please tell someone near you."],
+        FAILED: [f"I couldn't get an alert to {grown_ups}, so please tell someone near you. I'll keep trying."],
     }.get(alert or "", [])
     return " ".join(said)
 

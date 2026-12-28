@@ -147,9 +147,15 @@ each one, no AI is involved, and it works even while Inglenook has stopped answe
   silent mode, and a detector that isn't working sends an ordinary notification.
 - **Smoke, carbon monoxide and gas are also said on every speaker,** three times, with what
   to do, in the children's rooms and at any hour. A leak or the burglar alarm isn't.
-- A phone that can't be reached is tried six times over two minutes.
-- It says so once more after 10 minutes, and when it stops. One that comes and goes alerts
-  once in 5 minutes. One that drops off the network while sounding isn't taken as over.
+- A phone that can't be reached is tried six times over two minutes. So is one whose alert
+  Apple or Google turned away, which Home Assistant only writes in its log.
+- The ones that wake people are sent again every 2 minutes, six times at most, until
+  somebody taps "I've seen it".
+- It's over after a minute of quiet, and the phones are told. If it starts again after that,
+  they're told again. One that drops off the network while sounding isn't taken as over.
+- A speaker that's turned down is turned up for the warning, then put back.
+- If no phone is chosen, or one that was chosen has gone, it's under Repairs in Home
+  Assistant's settings.
 - Every 15 minutes it looks for a detector that's been silent for an hour, or is at 10%
   battery or less.
 - **Press "Inglenook test alert"** after choosing the phones, with each one on silent. An

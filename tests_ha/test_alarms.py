@@ -361,6 +361,37 @@ async def test_no_recording_is_kept(hass, home, freezer):
     assert hass.data["tts_manager"].file_cache == before
 
 
+async def test_one_set_as_home_assistant_starts_does_not_lose_the_rest(hass, home, freezer, hass_storage):
+    from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+    from homeassistant.core import CoreState
+
+    ask, _, _ = await home()
+    await ask("wake me at 7")
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    hass.set_state(CoreState.starting)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await ask("what alarms are set") == "There's one alarm, for 7 tomorrow morning."
+    await ask("remind me in an hour to check the oven")
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done()
+    assert sorted(k.kind for k in kept(hass)) == ["alarm", "reminder"]
+
+
+async def test_a_speaker_that_comes_back_still_wakes_them(hass, home, freezer, monkeypatch):
+    monkeypatch.setattr(reminders, "_TRY_FOR", 0.05)
+    ask, there, _ = await home()
+    await ask("wake me at 7")
+    there["Bedroom"].broken = True
+    await later(hass, freezer, hours=11)
+    await until(lambda: hass.data.get("persistent_notification"))
+    there["Bedroom"].broken = False
+    await until(lambda: there["Bedroom"].played)
+    await ask("stop")
+
+
 async def test_removing_inglenook_forgets_them(hass, home, freezer, hass_storage):
     ask, _, _ = await home()
     await ask("wake me at 7")

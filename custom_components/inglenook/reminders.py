@@ -63,6 +63,7 @@ class Ringing:
     item: Kept
     stopped: bool = False
     another_due: bool = False
+    owner_told: bool = False
     stir: asyncio.Event = field(default_factory=asyncio.Event)
 
     def stop(self) -> None:
@@ -88,13 +89,16 @@ class Reminders:
         self._cancel_next: Callable[[], None] | None = None
         self._tasks: set[asyncio.Task] = set()
 
-    async def async_start(self) -> None:
-        """Called once Home Assistant is up, so there are speakers to ring on."""
+    async def async_load(self) -> None:
+        """Before anything can be added, or saving that would lose the rest."""
         for key, raw in (await self._store.async_load() or {}).items():
             try:
                 self._kept[key] = Kept(**{**raw, "at": dt_util.as_local(datetime.fromisoformat(raw["at"])), "days": tuple(raw["days"])})
             except (KeyError, TypeError, ValueError):
                 _LOGGER.warning("Left out an alarm or reminder that couldn't be read")
+
+    async def async_start(self) -> None:
+        """Called once Home Assistant is up, so there are speakers to ring on."""
         now = dt_util.now()
         for item in list(self._kept.values()):
             if now - item.at > STILL_USEFUL:
@@ -199,7 +203,7 @@ class Reminders:
                 del self._ringing[item.area_id]
             async_dispatcher_send(self._hass, RINGING, item.area_id)
         # Not reached if this was cut short by a restart, so it's still kept
-        if not heard and not ringing.stopped:
+        if not heard and not ringing.stopped and not ringing.owner_told:
             self._tell_the_owner(item)
         self._move_on(item, dt_util.now())
         await self._save()
@@ -210,16 +214,18 @@ class Reminders:
         item, clock = ringing.item, self._hass.loop.time
         started, times, heard = clock(), 0, False
         while not ringing.stopped and clock() - started < RING_FOR.total_seconds():
+            if not heard and not ringing.owner_told and clock() - started > _TRY_FOR:
+                # Said early, and it carries on trying in case the speaker comes back
+                ringing.owner_told = True
+                self._tell_the_owner(item)
             speaker = self._speaker(item.area_id)
             if speaker is None:
-                if not heard and clock() - started > _TRY_FOR:
-                    return False
                 await self._wait(ringing, 1)
                 continue
             words = say_ringing(item.kind, item.what, item.who, item.at, dt_util.now(), child=item.child)
             if item.kind == ALARM:
                 played = await aloud.async_say(
-                    self._hass, speaker, words if times % _WORDS_EVERY == 0 else "", sound=aloud.ALARM_SOUND
+                    self._hass, speaker, words if times % _WORDS_EVERY == 0 else "", sound=aloud.ALARM_SOUND, at_least=aloud.WAKING
                 )
             else:
                 played = await aloud.async_say(self._hass, speaker, words) or (
@@ -228,8 +234,6 @@ class Reminders:
                 )
             heard = heard or played
             times += played
-            if not heard and clock() - started > _TRY_FOR:
-                return False
             if item.kind != ALARM and (times >= 2 or times and ringing.another_due):
                 break
             await self._wait(ringing, _BETWEEN if item.kind == ALARM or not played else _SAY_AGAIN)

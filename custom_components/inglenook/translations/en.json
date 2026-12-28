@@ -247,7 +247,7 @@
     },
     "found": {
       "options": {
-        "smoke": "Smoke",
+        "smoke": "Smoke or heat",
         "carbon_monoxide": "Carbon monoxide",
         "gas": "Gas",
         "water": "Water leaks",
@@ -279,6 +279,14 @@
     "picture_not_sent": {
       "title": "The picture of the week isn't reaching the TV",
       "description": "Inglenook has been trying for a day, and the action you chose for sending it isn't working. Try the same action in Home Assistant's developer tools to see what it says."
+    },
+    "no_phones": {
+      "title": "No phone will be told about smoke, gas or an emergency",
+      "description": "Inglenook can alert your phones, but none has been chosen. Open Inglenook in Settings, Devices & services, press Configure, and pick them under Safety and medical. Then press the \"Inglenook test alert\" button with each phone on silent."
+    },
+    "phone_gone": {
+      "title": "A phone chosen for alerts has gone",
+      "description": "Home Assistant no longer knows: {names}. That can happen with a new phone, or when the app is signed in again. Pick the phones again in Inglenook's settings, under Safety and medical, and press the \"Inglenook test alert\" button."
     }
   }
 }
