@@ -25,6 +25,7 @@ from homeassistant.components.media_player import (
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 
+from .spaces import about_the_tv, about_what_is_playing
 from .watch import films_like, plain
 
 _LOGGER = logging.getLogger(__name__)
@@ -66,6 +67,14 @@ class Film:
     title: str
     content_id: str
     content_type: str
+
+
+def _nearest_first(players: list[Player], rooms: Sequence[str]) -> tuple[list[Player], list[Player]]:
+    """Those in the speaker's own room, and those in the rest of its space."""
+    return (
+        [p for p in players if rooms and p.area_id == rooms[0]],
+        [p for p in players if p.area_id in rooms[1:]],
+    )
 
 
 class Finder:
@@ -110,32 +119,59 @@ class Finder:
         )
 
     def around(
-        self, where: str | None, area_id: str | None, *, screens: bool = True
+        self, where: str | None, rooms: Sequence[str], *, screens: bool = True
     ) -> list[Player]:
-        """The players someone means: the ones they named, or else those in the
-        same room, or else all of them. Screens come before speakers,
-        or after them for music."""
-        players = self._in_scope(self.players(), where, area_id)
+        """The players someone means: the ones they named, or else those in the same
+        room, or the rest of the space it shares, or else all of them. Screens come
+        before speakers, or after them for music."""
+        every = self.players()
+        if not self._named(every, where):  # a TV across the room beats a speaker in this one
+            for group in _nearest_first(every, rooms):
+                if wanted := [p for p in group if p.is_a_screen is screens]:
+                    return wanted
+        players = self._in_scope(every, where, rooms)
         return [p for p in players if p.is_a_screen is screens] or players
 
-    def with_films(self, where: str | None, area_id: str | None) -> list[Player]:
+    def with_films(self, where: str | None, rooms: Sequence[str]) -> list[Player]:
         """The players that could have films. A library is often a player of its own,
         next to the TV it plays on, so this looks past the TV itself."""
         players = [p for p in self._every_player() if not p.is_a_speaker and Can.PLAY_MEDIA in p.can]
-        return sorted(self._in_scope(players, where, area_id), key=lambda p: not p.is_a_screen)
+        return sorted(self._in_scope(players, where, rooms), key=lambda p: not p.is_a_screen)
 
     @staticmethod
-    def _in_scope(players: list[Player], where: str | None, area_id: str | None) -> list[Player]:
-        if where:
-            named = [
-                p for p in players
-                if where in (plain(p.name), plain(p.area or ""))
-                or (p.area and where.startswith(f"{plain(p.area)} ") and not p.is_a_speaker)
-            ]
-            players = named or [p for p in players if area_id and p.area_id == area_id] or players
-        elif area_id:
-            players = [p for p in players if p.area_id == area_id] or players
-        return players
+    def _named(players: list[Player], where: str | None) -> list[Player]:
+        if not where:
+            return []
+        return [
+            p for p in players
+            if where in (plain(p.name), plain(p.area or ""))
+            or (p.area and where.startswith(f"{plain(p.area)} ") and not p.is_a_speaker)
+        ]
+
+    def _in_scope(self, players: list[Player], where: str | None, rooms: Sequence[str]) -> list[Player]:
+        if named := self._named(players, where):
+            return named
+        return next((group for group in _nearest_first(players, rooms) if group), players)
+
+    def across_the_room(self, text: str, rooms: Sequence[str]) -> str | None:
+        """The one TV this is about, if it's in the same space but not
+        in the speaker's own room. Home Assistant only looks in that one room, so "pause"
+        said in the kitchen would miss the TV everyone is watching."""
+        own, rest = _nearest_first(self.players(), rooms)
+        if about_the_tv(text):
+            if any(p.is_a_screen for p in own):
+                return None
+            tvs = [p for p in rest if p.is_a_screen]
+        elif about_what_is_playing(text):
+            if any(self._is_on(p) for p in own):
+                return None
+            tvs = [p for p in rest if self._is_on(p)]
+        else:
+            return None
+        return tvs[0].entity_id if len(tvs) == 1 else None
+
+    def _is_on(self, player: Player) -> bool:
+        return self._hass.states.get(player.entity_id).state in ("playing", "paused", "buffering", "on")
 
     def spoken_name(self, player: Player) -> str:
         """What to call it. A library's player has a name nobody would say, so it goes
