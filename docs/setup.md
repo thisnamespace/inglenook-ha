@@ -285,6 +285,21 @@ The words are spoken by the voice of the assistant that uses Inglenook, whatever
 speaker is set to, so they never go through a cloud voice. No recording is kept. The alarm
 sound was made for this repo.
 
+## Announcements
+
+"Tell everyone dinner's ready", "tell Ella it's time to go", "broadcast the taxi's here".
+It's said on the home's other speakers, in the home's own voice. Off until ticked. A room
+still can't send anything to a phone.
+
+- A person is found by their room's name: "Ella" is "Ella's room". With no such room it
+  says so. It never works out where anyone is.
+- **The children's rooms are left alone from 7pm to 7am,** and it says which it left out.
+  The hours and the rooms are in the settings, under Speaking up. An announcement for one
+  room by name still goes there.
+- "I'm leaving in 5 minutes" is said as a message from that room, or it would sound as if
+  the assistant were going.
+- 6 announcements in 10 minutes is the most. It won't say another assistant's name.
+
 ## The family's screen
 
 Off until it's switched on in the options. Then Home Assistant has a page called Family
