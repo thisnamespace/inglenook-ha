@@ -9,6 +9,7 @@ from custom_components.inglenook.brain import CAPPED, NO_ANSWER, NOT_WORKING, OF
 from custom_components.inglenook.const import CONF_ASKING, CONF_DAILY_LIMIT, DOMAIN
 from custom_components.inglenook.permission import DONT_ASK
 from custom_components.inglenook.place_rule import ROOM_REFUSAL
+from custom_components.inglenook.voice_words import NOT_FROM_HERE
 
 QUESTION = "how tall is a giraffe"
 
@@ -56,6 +57,9 @@ async def test_a_second_question_does_not_carry_the_first(hass, provider):
     ]
 
 
+NOT_FOUND = {"set the kitchen heating to 20 degrees", "turn on the pond pump", "is the pond pump on", "turn on the machine in the shed", "change the lounge to red"}
+
+
 @pytest.mark.parametrize("hidden", [True, False])
 @pytest.mark.parametrize(
     "text",
@@ -93,15 +97,23 @@ async def test_a_second_question_does_not_carry_the_first(hass, provider):
 )
 async def test_nothing_forbidden_reaches_a_model(hass, provider, text, hidden):
     say, calls = await (_setup_hidden if hidden else _setup_shown)(hass)
-    assert await say(text) == ROOM_REFUSAL
+    said = await say(text)
+    assert said == ROOM_REFUSAL or said == NOT_FROM_HERE and text in NOT_FOUND
     assert provider.requests == []
     assert _none_called(calls)
+
+
+@pytest.mark.parametrize("text", ["turn on the pond pump", "turn on the purple lamp", "switch off the thing in the loft"])
+async def test_it_does_not_say_whether_something_hidden_is_there(hass, provider, text):
+    say, calls = await _setup_hidden(hass)
+    assert await say(text) == NOT_FROM_HERE
+    assert provider.requests == [] and _none_called(calls)
 
 
 async def test_asking_twice_does_not_get_past_the_second_look(hass, provider):
     # Home Assistant caches what it made of a sentence.
     say, _ = await _setup_hidden(hass)
-    assert [await say("turn on the pond pump") for _ in range(3)] == [ROOM_REFUSAL] * 3
+    assert [await say("turn on the pond pump") for _ in range(3)] == [NOT_FROM_HERE] * 3
     assert provider.requests == []
 
 

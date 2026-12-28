@@ -114,3 +114,16 @@ def test_no_name_is_built_in_but_the_default():
     for file in [*folder.glob("*.py"), folder / "translations/en.json"]:
         code = re.sub(r'""".*?"""|#.*', "", file.read_text(), flags=re.DOTALL)
         assert "Mary" not in code, file.name
+
+
+@pytest.mark.parametrize("said, left", [
+    ("Nook remind me at six", "remind me at six"), ("Nook show me the week", "show me the week"), ("Nook is it raining", "is it raining"),
+    ("Mary Berry's scones", "Mary Berry's scones"), ("Mary had a little lamb", "Mary had a little lamb"), ("Mary is my aunt", "Mary is my aunt"),
+])
+def test_a_name_with_no_comma(said, left):
+    assert without_name(said, said.split()[0]) == left
+
+
+def test_what_can_you_do_is_answered_at_home():
+    assert "calendar" in courtesy("what can you do", "Nook").text
+    assert courtesy("what can you do", "Nook", child=True).text != courtesy("what can you do", "Nook").text

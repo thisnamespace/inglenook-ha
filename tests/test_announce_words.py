@@ -72,3 +72,9 @@ def test_what_it_says_back():
     assert say_done(told, []) == "I've told everyone."
     assert say_done(told, ["Ella's room"]) == "I've told everyone, except in Ella's room, where it's quiet time."
     assert say_done(_asked("tell the kitchen hello there"), []) == "I've said it in the kitchen."
+
+
+def test_a_light_is_not_spoken_to():
+    rooms = {"Hall": "h", "Kitchen": "k"}
+    assert asked("tell the hall light to go off", rooms) is None and asked("tell the kitchen lights to turn on", rooms) is None
+    assert asked("tell the hall that dinner's ready", rooms).words == "Dinner's ready."

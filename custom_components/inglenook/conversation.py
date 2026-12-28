@@ -93,6 +93,7 @@ from . import announce_words, board, cameras, family, guard_check, manner, pages
 from .alerts import PLAIN, async_alert, async_keep_telling
 from .aloud import ALARM_SOUND, LIFE_AND_LIMB, async_say, is_there, quiet_times, speakers
 from .aloud_words import NOT_ALOUD, fit_to_say, wakes_nobody
+from .clock_words import say_how_long, time_of_day
 from .controls import ALARMS, ANNOUNCE, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .convert import convert
 from .day import anything_else, day_report
@@ -111,6 +112,7 @@ from .routing import (
     decide_after_local,
     is_home_request,
     names_a_device,
+    says_only_it,
     sounds_like_a_command,
     without_lead_in,
 )
@@ -121,7 +123,7 @@ from .voice import async_speech_is_at_home
 from .spaces import within_reach
 from .timer_words import reworded
 from .wiring import async_check
-from .voice_words import DAY_OFF, HALF_DONE, KEEP_ASKING, NO_MEALS, NO_TV, NOT_AT_HOME, NOT_GUARDED, TOO_LONG
+from .voice_words import DAY_OFF, HALF_DONE, KEEP_ASKING, NO_MEALS, NO_TV, NOT_AT_HOME, NOT_FROM_HERE, NOT_GUARDED, TOO_LONG, WHAT_TO_DO
 
 
 # People and places are the shield's job. The rest aren't things in the home.
@@ -237,6 +239,10 @@ class InglenookConversationEntity(ConversationEntity):
         # An alarm or reminder that still needs a time, and until when it's waited for
         self._announced: list[float] = []
         self._needs_a_time: dict[str, tuple[float, reminder_words.Asked]] = {}
+        # "Which one?" and "What should I say?", waiting for the answer
+        self._which_one: dict[str, tuple[float, list[reminders.Kept]]] = {}
+        self._to_say: dict[str, tuple[float, announce_words.Announcement]] = {}
+        self._just_set: dict[str, tuple[float, reminders.Kept]] = {}
         self._talks = FollowUps()
         self._forget_later: dict[str, CALLBACK_TYPE] = {}
         self._gone = False
@@ -451,13 +457,20 @@ class InglenookConversationEntity(ConversationEntity):
         if decision == "refuse":
             if music := await self._music_for_a_child(user_input):
                 return music
+            if reminder_words.while_ringing(user_input.text):
+                return self._speak(user_input, reminder_words.NOTHING_RINGING)
             return self._speak(user_input, ROOM_REFUSAL)
 
         if sum_done := convert(user_input.text, uk=self.hass.config.country != "US"):
             return self._speak(user_input, sum_done)
 
-        if await self._is_about_the_home(user_input):
+        if asks_for_forbidden(user_input.text):
             return self._speak(user_input, ROOM_REFUSAL)
+        if await self._is_about_the_home(user_input):
+            # Not there, or not shown to a room. It doesn't say which
+            ringing = reminder_words.while_ringing(user_input.text)  # "stop", with nothing to stop
+            why = reminder_words.NOTHING_RINGING if ringing else WHAT_TO_DO if says_only_it(user_input.text) else NOT_FROM_HERE
+            return self._speak(user_input, why)
 
         if pending and ask_first.half_an_answer(user_input.text):
             self._wait_for_yes(user_input, pending)
@@ -612,7 +625,8 @@ class InglenookConversationEntity(ConversationEntity):
             self._forget(origin)
             self._asked_the_day.pop(origin, None)
             self._offered_to_watch.pop(origin, None)
-            self._needs_a_time.pop(origin, None)
+            for waiting in (self._needs_a_time, self._which_one, self._to_say, self._just_set):
+                waiting.pop(origin, None)
             self._last_said.pop(origin, None)
         return listener
 
@@ -628,6 +642,8 @@ class InglenookConversationEntity(ConversationEntity):
     async def _ask_or_look_up(self, user_input: ConversationInput) -> ConversationResult:
         """The last step before anything is sent."""
         text, options = user_input.text, self._entry.options
+        if not self._speaker(user_input) and (stray := ask_first.reply_to_ask(text)):
+            return self._speak(user_input, ask_first.LEFT_IT if stray == ask_first.NO else ask_first.LOST_TRACK)
         if not self._budget.any_left(dt_util.now().date()):
             return await self._look_up(user_input, None)  # says why, and sends nothing
         in_a_talk = bool((speaker := self._speaker(user_input)) and self._talks.shield(speaker))
@@ -821,13 +837,19 @@ class InglenookConversationEntity(ConversationEntity):
     async def _remind(self, user_input: ConversationInput) -> ConversationResult | None:
         """Alarms and reminders. All kept at home, and none of it is ever sent."""
         now, place, child = dt_util.now(), _waiting_place(user_input), bool(self._listener(user_input))
+        clock = self.hass.loop.time()
         until, waiting = self._needs_a_time.pop(place, (0.0, None))
         ask = reminder_words.asked(user_input.text, now)
-        if ask is None and waiting and self.hass.loop.time() < until:
+        if ask is None and waiting and clock < until:
             if ask_first.reply_to_ask(user_input.text) == ask_first.NO:
                 return self._speak(user_input, ask_first.LEFT_IT)
             if said := reminder_words.answer_to_what_time(user_input.text, now):
                 ask = replace(waiting, said=said)
+            elif reminder_words.sounds_like_when(user_input.text):
+                self._needs_a_time[place] = (clock + OFFER_SECONDS, waiting)
+                return self._speak(user_input, reminder_words.A_CLOCK_TIME, listen=self._ticked(LISTEN))
+        if ask is None and (settled := await self._which_or_undo(user_input, now)):
+            return settled
         if ask is None:
             return None
         if not self._ticked(ALARMS):
@@ -844,7 +866,9 @@ class InglenookConversationEntity(ConversationEntity):
             if not meant:
                 return self._speak(user_input, reminder_words.say_none(ask))
             if len(meant) > 1 and not ask.every:
-                return self._speak(user_input, reminder_words.say_which(ask, [shown[n] for n in meant], now))
+                self._which_one[place] = (clock + OFFER_SECONDS, [here[n] for n in meant])
+                which = reminder_words.say_which(ask, [shown[n] for n in meant], now)
+                return self._speak(user_input, which, listen=self._ticked(LISTEN))
             await kept.remove([here[n] for n in meant])
             gone = shown[meant[0]] if len(meant) == 1 else None
             return self._speak(user_input, reminder_words.say_cancelled(ask, gone, now, child=child))
@@ -860,13 +884,41 @@ class InglenookConversationEntity(ConversationEntity):
         if kept.is_full():
             return self._speak(user_input, reminder_words.TOO_MANY)
         days = ask.said.days if ask.said else ()
-        await kept.add(reminders.new(ask.kind, at, area_id, days=days, what=ask.what, who=ask.who, child=child))
+        item = reminders.new(ask.kind, at, area_id, days=days, what=ask.what, who=ask.who, child=child)
+        await kept.add(item)
+        self._just_set[place] = (clock + OFFER_SECONDS, item)
         return self._speak(user_input, reminder_words.say_set(ask, at, now, child=child))
+
+    async def _which_or_undo(self, user_input: ConversationInput, now: datetime) -> ConversationResult | None:
+        """The answer to "Which one?", or "cancel that" straight after setting one."""
+        place, clock, child = _waiting_place(user_input), self.hass.loop.time(), bool(self._listener(user_input))
+        kept = self.hass.data[reminders.REMINDERS]
+        until, items = self._which_one.pop(place, (0.0, []))
+        if items and clock < until:
+            if ask_first.reply_to_ask(user_input.text) == ask_first.NO:
+                return self._speak(user_input, ask_first.LEFT_IT)
+            shown = [item.shown() for item in items]
+            if meant := reminder_words.which_one(user_input.text, shown, now):
+                await kept.remove([items[n] for n in meant])
+                gone = shown[meant[0]] if len(meant) == 1 else None
+                ask = reminder_words.Asked(reminder_words.CANCEL, items[0].kind)
+                return self._speak(user_input, reminder_words.say_cancelled(ask, gone, now, child=child))
+        until, item = self._just_set.pop(place, (0.0, None))
+        if item and clock < until and reminder_words.takes_it_back(user_input.text):
+            await kept.remove([item])
+            return self._speak(user_input, reminder_words.TAKEN_BACK)
+        return None
 
     async def _announce(self, user_input: ConversationInput) -> ConversationResult | None:
         """"Tell everyone dinner's ready", on the other speakers. It never leaves the home."""
         areas = {area.name: area.id for area in ar.async_get(self.hass).async_list_areas()}
-        told = announce_words.asked(user_input.text, areas, everyone(self.hass, self._entry.options))
+        told, place = announce_words.asked(user_input.text, areas, everyone(self.hass, self._entry.options)), _waiting_place(user_input)
+        until, waiting = self._to_say.pop(place, (0.0, None))
+        if told is None and waiting and self.hass.loop.time() < until:
+            if ask_first.reply_to_ask(user_input.text) == ask_first.NO:
+                return self._speak(user_input, ask_first.LEFT_IT)
+            if not asks_for_forbidden(user_input.text):
+                told = replace(waiting, words=announce_words.worded(user_input.text))
         if told is None:
             return None
         if not self._ticked(ANNOUNCE):
@@ -874,7 +926,8 @@ class InglenookConversationEntity(ConversationEntity):
         if told.unknown:
             return self._speak(user_input, announce_words.NOT_A_ROOM)
         if not told.words:
-            return self._speak(user_input, announce_words.WHAT_TO_SAY)
+            self._to_say[place] = (self.hass.loop.time() + OFFER_SECONDS, told)
+            return self._speak(user_input, announce_words.WHAT_TO_SAY, listen=self._ticked(LISTEN))
         if not fit_to_say(told.words):
             return self._speak(user_input, NOT_ALOUD)
         now, here = self.hass.loop.time(), self._area_id(user_input)
@@ -1138,7 +1191,7 @@ class InglenookConversationEntity(ConversationEntity):
             household = await async_read(
                 self.hass,
                 today,
-                self._entry.options.get(CONF_CALENDARS, ()),
+                self._calendars(),
                 self._entry.options.get(CONF_LISTS, ()),
                 tomorrow=asked.tomorrow,
             )
@@ -1156,6 +1209,11 @@ class InglenookConversationEntity(ConversationEntity):
             return self._speak(user_input, said)
         return await self._answer_about_the_family(user_input, just_asked)
 
+    def _calendars(self) -> list[str]:
+        """The same ones, whichever day is asked about."""
+        options = self._entry.options
+        return list(dict.fromkeys([*options.get(CONF_CALENDARS, ()), *options.get(CONF_SCREEN, {}).get(CONF_SCREEN_CALENDARS, ())]))
+
     async def _answer_about_the_family(
         self, user_input: ConversationInput, just_asked: bool
     ) -> ConversationResult | None:
@@ -1164,7 +1222,7 @@ class InglenookConversationEntity(ConversationEntity):
         today, screen = now.date(), options.get(CONF_SCREEN, {})
         chores, shopping = screen.get(CONF_SCREEN_CHORES, []), screen.get(CONF_SCREEN_SHOPPING, [])
         lists = list(dict.fromkeys([*options.get(CONF_LISTS, ()), *chores, *shopping]))
-        calendars = list(dict.fromkeys([*options.get(CONF_CALENDARS, ()), *screen.get(CONF_SCREEN_CALENDARS, ())]))
+        calendars = self._calendars()
         called = {each: state.name for each in lists if (state := self.hass.states.get(each))}
         names = everyone(self.hass, options)
         asked = family.asked(user_input.text, today, names=names, lists=called.values(), just_asked=just_asked)
@@ -1173,7 +1231,13 @@ class InglenookConversationEntity(ConversationEntity):
         if asked.what == family.PRIVATE:
             return self._speak(user_input, ROOM_REFUSAL)
         if asked.what in (family.COUNT, family.WHEN) and not asked.sure and (day := family.fixed_day(asked.about, today)):
+            if asked.what == family.WHEN:
+                return self._speak(user_input, family.say_which_day(day, today, asked.about))
             return self._speak(user_input, family.say_count(day, today, asked.about, asked.weeks))
+        if asked.what == family.NO_SUCH_DAY:
+            return self._speak(user_input, family.NOT_A_DAY)
+        if asked.what == family.COUNT and not asked.sure and (at := time_of_day(asked.about, now)):
+            return self._speak(user_input, say_how_long(at, now))
         if not self._ticked(DAY):
             return self._speak(user_input, DAY_OFF) if asked.sure else None
         if asked.what == family.LIST:
@@ -1191,6 +1255,9 @@ class InglenookConversationEntity(ConversationEntity):
                 self._asked_the_day[origin] = self.hass.loop.time()
             events = await async_events(self.hass, calendars, asked.days.first, asked.days.last)
             return self._speak(user_input, family.say_days(asked, events))
+        if asked.what == family.WHO:
+            found = family.say_who(asked, await async_events(self.hass, calendars, asked.days.first, asked.days.last))
+            return self._speak(user_input, found) if found else None
         ahead = family.LOOK_FAR if asked.what == family.COUNT else family.LOOK_AHEAD
         events = await async_events(self.hass, calendars, today, today + timedelta(days=ahead))
         said = family.say_when(asked, events, now)
@@ -1239,8 +1306,6 @@ class InglenookConversationEntity(ConversationEntity):
     async def _is_about_the_home(self, user_input: ConversationInput) -> bool:
         """The last check before a model: a home request that wasn't recognised
         the first time, such as one naming a hidden lock."""
-        if asks_for_forbidden(user_input.text):
-            return True
         areas = {area.name.casefold() for area in ar.async_get(self.hass).async_list_areas()}
         things = {
             state.name

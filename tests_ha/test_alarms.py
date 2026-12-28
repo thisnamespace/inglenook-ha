@@ -9,7 +9,8 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from speakers import Clock, area, put_speakers_in
 from test_questions import _setup_hidden
 
-from custom_components.inglenook import reminders
+from custom_components.inglenook import reminder_words, reminders
+from custom_components.inglenook.permission import LEFT_IT
 from custom_components.inglenook.aloud import ALARM_SOUND
 from custom_components.inglenook.aloud_words import NOT_ALOUD
 from custom_components.inglenook.const import CONF_CHILDREN, CONF_CONTROLS, CONF_SHARED, CONF_YOUNGER, DOMAIN
@@ -92,7 +93,7 @@ async def test_an_alarm_rings_in_the_room_it_was_set_in_until_it_is_stopped(hass
 async def test_a_reminder_is_said_twice_and_then_forgotten(hass, home, freezer):
     ask, there, _ = await home()
     assert await ask("remind me in 20 minutes to take my pie out", "Kitchen") == (
-        "All right, I'll remind you in 20 minutes, at 8:20 this evening."
+        "All right, I'll remind you to take your pie out, in 20 minutes, at 8:20 this evening."
     )
     await later(hass, freezer, minutes=20)
     await until(lambda: not kept(hass))
@@ -256,17 +257,47 @@ async def test_another_room_is_not_told_what_was_set_here(hass, home, freezer):
 async def test_it_asks_what_time(hass, home, freezer):
     ask, _, _ = await home()
     assert await ask("remind me to post the letter") == WHAT_TIME
-    assert await ask("9") == "All right, I'll remind you at 9 this evening."
+    assert await ask("9") == "All right, I'll remind you to post the letter, at 9 this evening."
     assert kept(hass)[0].what == "post the letter"
     assert await ask("set an alarm") == WHAT_TIME
-    assert await ask("no") == "No problem, I'll leave it." or True
+    assert await ask("no") == LEFT_IT
     assert len(kept(hass)) == 1
 
 
 async def test_a_time_that_has_gone(hass, home, freezer):
     ask, _, _ = await home()
     assert await ask("remind me at 3pm today to post the letter") == GONE
-    assert await ask("tomorrow at 3") == "All right, I'll remind you at 3 tomorrow afternoon."
+    assert await ask("tomorrow at 3") == "All right, I'll remind you to post the letter, at 3 tomorrow afternoon."
+
+
+async def test_an_answer_that_is_not_a_clock_time_does_not_lose_it(hass, home, freezer):
+    ask, _, _ = await home()
+    assert await ask("remind me to post the letter") == WHAT_TIME
+    assert await ask("after tea") == reminder_words.A_CLOCK_TIME
+    assert await ask("Seven, please") == "All right, I'll remind you to post the letter, at 7 tomorrow morning."
+    assert [k.what for k in kept(hass)] == ["post the letter"]
+
+
+async def test_taking_it_back_straight_away(hass, home, freezer):
+    ask, _, _ = await home()
+    await ask("wake me at 7")
+    await ask("remind me at 9 to ring Sam")
+    assert await ask("no, that's wrong") == reminder_words.TAKEN_BACK
+    assert [k.kind for k in kept(hass)] == ["alarm"]
+    await ask("cancel that")  # only ever the last one
+    assert [k.kind for k in kept(hass)] == ["alarm"]
+
+
+@pytest.mark.parametrize("answer, left", [
+    ("the 7 o'clock one", ["8"]), ("the second one", ["7"]), ("both", []), ("all of them", []), ("no, never mind", ["7", "8"]), ("7", ["8"]),
+])
+async def test_saying_which_one(hass, home, freezer, answer, left):
+    ask, _, _ = await home()
+    await ask("set an alarm for 7")
+    await ask("set an alarm for 8")
+    assert (await ask("cancel my alarm")).startswith("There are 2")
+    await ask(answer)
+    assert sorted(str(k.at.hour % 12) for k in kept(hass)) == left
 
 
 @pytest.mark.parametrize("text", ["done", "I'm up", "snooze", "five more minutes"])

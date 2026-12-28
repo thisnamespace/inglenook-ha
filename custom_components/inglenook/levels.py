@@ -17,8 +17,8 @@ from .permission import EACH_TIME, LEARN
 PRIVATE, BALANCED, OPEN = "private", "balanced", "open"
 
 LEVELS: Mapping[str, tuple[frozenset[str], str]] = {
-    # Nothing is sent to an AI
-    PRIVATE: ((DEFAULT_CONTROLS | {ALARMS}) - {QUESTIONS}, EACH_TIME),
-    BALANCED: (DEFAULT_CONTROLS | {DAY, ALARMS, ANNOUNCE}, LEARN),
+    # Nothing is sent to an AI. The calendar and lists are read at home, once they're picked
+    PRIVATE: ((DEFAULT_CONTROLS | {DAY, ALARMS}) - {QUESTIONS}, EACH_TIME),
+    BALANCED: (DEFAULT_CONTROLS | {DAY, ALARMS, ANNOUNCE, LISTEN}, LEARN),
     OPEN: (frozenset({*CONTROLS, ALARMS, ANNOUNCE, WATCH, DAY, QUESTIONS, WEB_SEARCH, FOLLOW_UPS, LISTEN}), LEARN),
 }

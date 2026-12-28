@@ -12,6 +12,7 @@ from test_questions import _setup_hidden
 from custom_components.inglenook.const import CONF_CONTROLS, CONF_DAILY_LIMIT, DOMAIN
 from custom_components.inglenook.controls import DEFAULT_CONTROLS, FOLLOW_UPS, WEB_SEARCH
 from custom_components.inglenook.place_rule import ROOM_REFUSAL
+from custom_components.inglenook.voice_words import NOT_FROM_HERE
 
 ON = {CONF_CONTROLS: [*DEFAULT_CONTROLS, FOLLOW_UPS]}
 RECIPE = "find me a recipe for pancakes"
@@ -149,7 +150,7 @@ async def test_a_talk_is_no_way_round_the_place_rule(hass, provider, text):
     say, calls = await _setup_hidden(hass, ON)
     kitchen = _speaker_in(hass, "Kitchen")
     await say("how do door locks work", kitchen)
-    assert await say(text, kitchen) == ROOM_REFUSAL
+    assert await say(text, kitchen) == (NOT_FROM_HERE if "pump" in text else ROOM_REFUSAL)
     assert len(provider.requests) == 1
     assert _none_called(calls)
     # What was refused isn't sent with the next one either

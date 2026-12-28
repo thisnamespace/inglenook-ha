@@ -102,3 +102,27 @@ def test_what_goes_to_a_model_cannot_reach_the_household():
         tree = ast.parse((folder / sender).read_text())
         imported = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
         assert not imported & {"day", "household", "conversation"}, sender
+
+
+def test_last_nights_party_is_not_tomorrows():
+    from datetime import datetime, timedelta
+
+    from custom_components.inglenook.day import Event, Household, day_report
+
+    now = datetime(2027, 1, 12, 20, 0)
+    party = Event("Party", now.replace(hour=22), now.replace(hour=1) + timedelta(1))
+    school = Event("School", now.replace(hour=9) + timedelta(1), now.replace(hour=15) + timedelta(1))
+    home = Household(events=[party, school], has_calendars=True)
+    assert "One thing tomorrow: School at 9 am." in day_report(home, now, tomorrow=True)
+    late = now.replace(hour=0, minute=30) + timedelta(1)
+    assert "2 things today: Party until 1 am and School at 9 am." in day_report(home, late)
+
+
+@pytest.mark.parametrize("title, away", [
+    ("Take away night", False), ("Takeaway", False), ("Bank holiday", False), ("Trip to the dentist", False), ("Holiday club", False),
+    ("Put the washing away", False), ("Holiday", True), ("Trip to Spain", True), ("Weekend away", True), ("Holiday club then flight to Rome", True),
+])
+def test_what_says_the_house_is_empty(title, away):
+    from custom_components.inglenook.day import says_the_house_is_empty
+
+    assert says_the_house_is_empty(title) is away

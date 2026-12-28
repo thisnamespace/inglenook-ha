@@ -185,3 +185,35 @@ def test_what_sends_questions_cannot_reach_the_calendar():
     for file in ("brain.py", "follow_ups.py", "shield.py", "permission.py", "recipes.py"):
         tree = ast.parse((folder / file).read_text())
         assert not {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)} & {"family", "day", "household"}, file
+
+
+@pytest.mark.parametrize("said", ["what's on the 31st of June", "what's for dinner on the 30th of February", "what's on the 45th"])
+def test_a_date_that_never_comes(said):
+    assert _ask(said).what == "no_such_day"
+
+
+@pytest.mark.parametrize("said, what", [
+    ("is there anything on the calendar", "days"), ("do we have anything on the 1st of January", "days"), ("is football on the TV", None),
+    ("are the lights on the tree", None), ("is milk on the shopping list", "list"), ("is milk on the shopping", "list"),
+])
+def test_only_a_list_the_home_has_is_a_list(said, what):
+    found = _ask(said)
+    assert (found and found.what) == what or what is None and found.what != "list"
+
+
+def test_who_has_swimming():
+    from custom_components.inglenook.family import say_who
+
+    events = [("Ella", _at("Swimming lesson")), ("Family", _at("Swimming lesson")), ("Pip", _at("Football", 1)), ("Pip", _at("Swimming trip", 2))]
+    assert say_who(_ask("who has swimming today"), events) == "Today: Swimming lesson at 5 pm, in Ella and Family."
+    assert say_who(_ask("who's got football on Tuesday"), events).endswith("Football at 5 pm, in Pip.")
+    assert say_who(_ask("who has swimming on Wednesday"), events) is None  # that would say who's away
+    assert say_who(_ask("who has won today"), events) is None  # not ours, so it carries on
+    assert _ask("who is the prime minister") is None
+
+
+def test_what_day_is_christmas():
+    from custom_components.inglenook.family import fixed_day, say_which_day
+
+    today = date(2026, 12, 1)
+    assert say_which_day(fixed_day("christmas", today), today, "christmas") == "Christmas is on Friday the 25th of December."

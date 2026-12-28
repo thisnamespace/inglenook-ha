@@ -27,6 +27,7 @@ _AP = r"(?:[ap]\.? ?m\b\.?)"
 _DAY = "(?:" + "|".join(DAYS) + ")"
 _MONTH = "(?:" + "|".join(_MONTHS) + ")"
 _LEAD = r"(?:(?:at|for|by|around|about) )?"
+_TWELVE = r"(?:(?:12|twelve) )?(?:midnight|noon|midday)"
 FAR = timedelta(days=366)
 
 
@@ -55,7 +56,7 @@ def _offset(match: re.Match, _now: datetime) -> dict:
     if match["half"]:
         return {"offset": timedelta(minutes=30)}
     gone = timedelta(**{unit[match["unit"][0]]: _n(match["n"])})
-    if match["and_half"]:
+    if match["and_half"] or match["and_half2"]:
         gone += timedelta(**{unit[match["unit"][0]]: 1}) / 2
     if match["n2"]:
         gone += timedelta(minutes=_n(match["n2"]))
@@ -82,7 +83,8 @@ def _hour(match: re.Match, _now: datetime) -> dict | None:
 
 
 def _past_or_to(match: re.Match, _now: datetime) -> dict | None:
-    hour, half = _n(match["h"]), match["ap"]
+    twelve, half = match["twelve"], match["ap"]
+    hour = 12 if twelve else _n(match["h"])
     if not 0 < hour < 13:
         return None
     if match["half"]:
@@ -93,6 +95,9 @@ def _past_or_to(match: re.Match, _now: datetime) -> dict | None:
             return None
         if match["to"] == "to":
             hour, minute = 12 if hour == 1 else hour - 1, 60 - minute
+    if twelve:  # which twelve was said, so there's nothing to guess
+        later = 0 if twelve.endswith("midnight") else 12
+        return {"hour": later if hour == 12 else (later - 1) % 24, "minute": minute, "exact": True}
     return {"hour": hour, "minute": minute, "half": half and f"{half[0]}m"}
 
 
@@ -109,10 +114,14 @@ def _part(match: re.Match, now: datetime) -> dict:
 
 
 def _near_day(match: re.Match, now: datetime) -> dict:
-    if match["near"]:
-        return {"day": now.date() + timedelta(days=match["near"] == "tomorrow")}
-    ahead = (DAYS.index(match["day"]) - now.weekday()) % 7
-    return {"day": now.date() + timedelta(days=ahead or 7)}
+    found, today = match.groupdict(), now.date()
+    if found.get("after"):
+        return {"day": today + timedelta(days=2)}
+    ahead = timedelta(days=7 * any(found.get(each) for each in ("week", "week2", "week3")))
+    if found.get("near"):
+        return {"day": today + timedelta(days=found["near"] == "tomorrow") + ahead}
+    day = found.get("day") or found.get("day2")
+    return {"day": today + timedelta(days=(DAYS.index(day) - today.weekday()) % 7 or 7) + ahead}
 
 
 def _dated(match: re.Match, now: datetime) -> dict | None:
@@ -146,26 +155,30 @@ def _every(match: re.Match, _now: datetime) -> dict:
 _PIECES = [
     (re.compile(pattern), read)
     for pattern, read in (
-        (rf"(?:in|for) (?:(?P<half>half an hour|half hour)|(?P<n>{_NUM}) (?P<unit>seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?)(?P<and_half> and a half)?(?: (?:and )?(?P<n2>{_NUM}) (?:minutes?|mins?))?)(?:'s time| time)?\b", _offset),
-        (rf"(?:every|each) (?:(?:single )?(?P<part>day|morning|afternoon|evening|night)|weekdays?|weekends?|{_DAY}s?(?:(?:,? and|,) (?:every )?{_DAY}s?)*)\b|(?:on )?(?:weekdays|weekends|{_DAY}s)\b|daily\b", None),
+        (rf"(?:(?:in|for) )?(?=.* from now\b)(?:(?P<half>half an hour|half hour)|(?P<n>{_NUM})(?P<and_half2> and a half)? (?P<unit>seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?)(?P<and_half> and a half)?(?: (?:and )?(?P<n2>{_NUM}) (?:minutes?|mins?))?) from now\b", _offset),
+        (rf"(?:in|for) (?:(?P<half>half an hour|half hour)|(?P<n>{_NUM})(?P<and_half2> and a half)? (?P<unit>seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?)(?P<and_half> and a half)?(?: (?:and )?(?P<n2>{_NUM}) (?:minutes?|mins?))?)(?:'s time| time)?\b", _offset),
+        (rf"(?:for )?(?:every|each) (?:(?:single )?(?P<part>day|morning|afternoon|evening|night)|weekdays?|weekends?|{_DAY}s?(?:(?:,? and|,) (?:every )?{_DAY}s?)*)\b|(?:(?:on|for) )?(?:weekdays|weekends|{_DAY}s)\b|daily\b", _every),
         (rf"{_LEAD}(?P<h>\d{{1,2}})(?::|\.)(?P<m>\d{{2}})(?!\d) ?(?P<ap>{_AP})?", _digits),
-        (rf"{_LEAD}(?:(?P<half>half)(?: past)?|(?P<n>quarter|{_NUM})(?: minutes?)? (?P<to>past|to)) (?P<h>{_HOUR})\b(?: o'clock)?(?: ?(?P<ap>{_AP}))?", _past_or_to),
+        (rf"{_LEAD}(?:(?P<half>half)(?: past)?|(?:a )?(?P<n>quarter|{_NUM})(?: minutes?)? (?P<to>past|to)) (?:(?P<twelve>{_TWELVE})|(?P<h>{_HOUR}))\b(?: o'clock)?(?: ?(?P<ap>{_AP}))?", _past_or_to),
         (rf"{_LEAD}(?P<h>{_HOUR}) (?P<m>\d{{2}}|fifteen|twenty five|twenty|thirty five|thirty|forty five|forty|fifty five|fifty|ten)\b(?! (?:minutes?|mins?|hours?|days?))(?: ?(?P<ap>{_AP}))?", _hour),
         (rf"{_LEAD}(?P<h>{_HOUR}) ?(?P<ap>{_AP})", _hour),
         (rf"{_LEAD}(?P<h>{_HOUR}) o'clock\b(?: ?(?P<ap>{_AP}))?", _hour),
-        (r"(?:at |by |around )?(?P<name>noon|midday|midnight)\b", _named_time),
+        (r"(?:at |by |around |for )?(?:(?:12|twelve) )?(?P<name>noon|midday|midnight)\b", _named_time),
+        (r"(?:at|for|by|around) (?P<h>\d{1,2})(?P<m>[0-5]\d)\b(?: hours)?(?! (?:people|minutes?|mins?|hours?|days?|weeks?|of|or|more|grams?|ml)\b)(?P<ap>(?!))?", _digits),
         (rf"(?:at|for|by|around) (?P<h>{_HOUR})\b(?!:|\.\d| (?:minutes?|mins?|hours?|days?|weeks?|people|of|or|more)\b)", _hour),
         (r"(?:in the |this |at |on the )?(?P<part>morning|afternoon|evening|night|tonight)\b", _part),
-        (rf"(?:(?:for )?(?P<near>today|tomorrow)\b(?!')|(?:on |this |next |for )+(?P<day>{_DAY})\b(?!'))", _near_day),
-        (rf"(?:on )?(?:the )?(?:(?P<n>\d{{1,2}})(?:st|nd|rd|th)(?: (?:of )?(?P<month>{_MONTH}))?|(?P<month2>{_MONTH}) (?:the )?(?P<n2>\d{{1,2}})(?:st|nd|rd|th)?)\b", _dated),
+        (r"(?:on |for )?(?:the )?(?P<after>day after tomorrow)\b", _near_day),
+        (rf"(?:on |for )?(?:(?P<week>(?:a )?week (?:on )?)?(?P<near>today|tomorrow)\b(?!')|(?:a )?(?P<week2>week) on (?P<day>{_DAY})\b(?!')|(?P<day2>{_DAY}) (?P<week3>week)\b)", _near_day),
+        (rf"(?:on |this |next |for )+(?P<day>{_DAY})\b(?!')", _near_day),
+        (rf"(?:(?:on|for) )?(?:the )?(?:(?P<n>\d{{1,2}})(?:st|nd|rd|th)(?: (?:of )?(?P<month>{_MONTH}))?|(?P<month2>{_MONTH}) (?:the )?(?P<n2>\d{{1,2}})(?:st|nd|rd|th)?)\b", _dated),
     )
 ]
-_PIECES[1] = (re.compile(_PIECES[1][0].pattern.replace("|daily", r"|daily")), _every)
 
 
 def tidy(text: str) -> str:
     """Lower case, with the marks that matter in a time left in."""
     text = text.casefold().replace("\u2019", "'").replace("o clock", "o'clock")
+    text = re.sub(r"\b(half|quarter|twenty|thirty|forty|fifty|o)-(?=[a-z])", r"\1 ", text).replace("o clock", "o'clock")
     text = re.sub(r"(?<=\d)[ap]\.m\.?", lambda m: f" {m[0][0]}m", text)
     text = re.sub(r"\b([ap])\. ?m\.?(?=\W|$)", r"\1m", text)
     text = re.sub(r"[?!;\"]|(?<!\d)\.|\.(?!\d)|,(?!\d)", " ", text)
@@ -201,19 +214,30 @@ def at_the_start(text: str, now: datetime) -> tuple[Said, str] | None:
     return (said, left) if said.seen else None
 
 
+# "Book a table for 4" and "the meeting is on Friday" end in something that isn't when
+_PART_OF_IT = re.compile(r"^(?:for|by|about|around)\b(?! (?:today|tomorrow|tonight)\b)")
+_LEFT_HANGING = re.compile(r"\b(?:is|are|was|were|be|for|at|by|of|on|to|with|the|a|an|and|from|until|till|before|after|about|than)$")
+
+
 def at_the_end(text: str, now: datetime) -> tuple[str, Said] | None:
-    """The longest time that this ends with, and what came before it."""
+    """The longest time that this ends with, and what came before it. Only one that can't
+    be part of what they said, or a reminder would lose its last words."""
     words = text.split()
     for start in range(len(words)):
         said, left = _read(" ".join(words[start:]), now, bare=False)
         if said.seen and not left:
-            return " ".join(words[:start]), said
+            before = " ".join(words[:start])
+            if _PART_OF_IT.match(" ".join(words[start:])) or _LEFT_HANGING.search(before):
+                continue
+            return before, said
     return None
 
 
 def the_whole(text: str, now: datetime) -> Said | None:
     """An answer to "what time?", where a bare number will do."""
-    said, left = _read(re.sub(r"^(?:um |er |at about |make it |let's say |say )+", "", text), now, bare=True)
+    text = re.sub(r"^(?:um |er |oh |yes |at about |make it |let's say |say |the )+", "", text)
+    text = re.sub(r"(?: (?:please|thanks|thank you|then|ish))+$", "", text)
+    said, left = _read(text, now, bare=True)
     return said if said.seen and not left else None
 
 
@@ -236,13 +260,13 @@ def settle(said: Said, now: datetime, *, waking: bool, alarm: bool) -> datetime 
         hours = [_PART_AT[said.part or "morning"]]
         minute = 0
     else:
-        hours, minute = _hours(said, waking=waking, alarm=alarm), said.minute
+        hours, minute = _hours(said, waking=waking, alarm=alarm, today=said.day == now.date()), said.minute
     days = [said.day] if said.day else [now.date() + timedelta(days=n) for n in range(8)]
     if said.days:
         days = [day for day in days if day.weekday() in said.days]
-    # Midnight tonight is the start of tomorrow
-    if said.day and hours == [0] and said.day == now.date():
-        days = [said.day + timedelta(days=1)]
+    # Midnight tonight is the start of tomorrow, and "2 am tonight" is just after it
+    if said.day == now.date() and (hours == [0] or said.part == "night" and hours[0] < 5):
+        days = [said.day, said.day + timedelta(days=1)]
     found = [
         at for day in days for hour in hours
         if (at := datetime.combine(day, time(hour, minute), now.tzinfo)).timestamp() > now.timestamp()
@@ -261,7 +285,7 @@ def _add(now: datetime, offset: timedelta) -> datetime:
     return datetime.fromtimestamp(now.timestamp() + offset.total_seconds(), now.tzinfo)
 
 
-def _hours(said: Said, *, waking: bool, alarm: bool) -> list[int]:
+def _hours(said: Said, *, waking: bool, alarm: bool, today: bool = False) -> list[int]:
     hour = said.hour
     if said.exact or hour is None:
         return [hour or 0]
@@ -276,6 +300,8 @@ def _hours(said: Said, *, waking: bool, alarm: bool) -> list[int]:
         return [early if hour in (12, 1, 2, 3, 4) else late]
     if waking or alarm and said.days:
         return [early if hour != 12 else 12]
+    if today:
+        return [early, late]  # whichever is still to come
     if said.days or said.day:
         # "Tomorrow at 3" is the afternoon, unless it's an alarm
         if alarm:
@@ -308,6 +334,8 @@ def spoken(at: datetime, now: datetime) -> str:
         when = "today" if plain else "tonight" if part == "night" else f"this {part}"
     elif ahead == 1:
         when = "tomorrow" if plain else f"tomorrow {part}"
+        if now.hour < 4:  # still up, so "tomorrow" could be either
+            when = f"on {at:%A}" if plain else f"on {at:%A} {part}"
     elif ahead < 7:
         when = f"on {at:%A}" if plain else f"on {at:%A} {part}"
     else:
@@ -344,3 +372,18 @@ def next_time(at: time, days: tuple[int, ...], after: datetime) -> datetime:
         if day.weekday() in days and when.timestamp() > after.timestamp():
             return when
     raise ValueError("No day to repeat on")
+
+
+def time_of_day(text: str, now: datetime) -> datetime | None:
+    """"5" or "half past three", in "how long until 5". Not a date."""
+    said = the_whole(tidy(text), now)
+    if said is None or not {"hour"} <= said.seen or said.day or said.days or said.offset:
+        return None
+    return settle(said, now, waking=False, alarm=True)
+
+
+def say_how_long(at: datetime, now: datetime) -> str:
+    minutes = max(1, round((at.timestamp() - now.timestamp()) / 60))
+    hours, spare = divmod(minutes, 60)
+    parts = [f"{n} {what}{'s' * (n != 1)}" for n, what in ((hours, "hour"), (spare, "minute")) if n]
+    return f"{' and '.join(parts)}, until {spoken(at, now).removeprefix('at ')}."

@@ -15,7 +15,8 @@ from datetime import date, datetime, timedelta
 
 from .day import Event, _join, _ordinal, _time, _title, gives_away_an_empty_house, says_the_house_is_empty
 
-MEALS, LIST, DAYS, WHEN, COUNT, PRIVATE = "meals", "list", "days", "when", "count", "private"
+MEALS, LIST, DAYS, WHEN, COUNT, WHO, PRIVATE, NO_SUCH_DAY = "meals", "list", "days", "when", "count", "who", "private", "no_such_day"
+NOT_A_DAY = "I don't know that date. Which day did you mean?"
 LOOK_AHEAD, LOOK_FAR = 60, 366  # days
 MOST_EVENTS = 8
 
@@ -59,7 +60,7 @@ _SURELY_A_LIST = re.compile(r"\blist$")
 _ASKS_DAYS = re.compile(
     r"(?:(?:what's|what is|what have we got|what do we have|what have i got|is there anything|there anything|anything|have we got anything|do we have anything|have we)"
     rf"(?: (?:on|happening|planned|going on|in|the|our|calendar|diary|coming up))*|what are we (?:doing|up to)|are we (?:free|busy|doing anything)|what does){_DAY}(?: look like)?"
-    r"|(?:what's|what is|read(?: me)?)(?: (?:on|in))? (?:the|our|my) (?:calendar|diary)(?: like)?(?P<diary>)"
+    r"|(?:what's|what is|read(?: me)?|(?:is there |there |have we got |do we have )?anything)(?: (?:on|in))? (?:the|our|my) (?:calendar|diary)(?: like)?(?P<diary>)"
 )
 _ABOUT_WHEN = re.compile(
     rf"(?:when(?:'s| is| are| does| do)|what time(?:'s| is| are| does| do)|what day(?:'s| is| are)) (?P<mine>the |our |my |we have |we've got )?(?:next )?(?P<about>.+?)(?: (?:start|begin|happening|again|next|due))*{_MAYBE_DAY}"
@@ -67,6 +68,8 @@ _ABOUT_WHEN = re.compile(
 _ABOUT_WHETHER = re.compile(
     rf"(?:is it|is there|is|have (?P<we>we) got|do (?P<we2>we) have|has|does|got) (?P<about>.+?){_DAY}"
 )
+# "Who has swimming today", "who's at football on Thursday", "whose turn is it for bins" isn't one
+_WHO_HAS = re.compile(rf"who(?:'s| has| is| have)(?: got| at| doing| going to| on)? (?!the )(?P<about>[\w' ]+?){_MAYBE_DAY}")
 _COUNT = re.compile(
     r"how (?:many (?P<unit>days|sleeps|weeks)|long)(?: (?:is it|are there|is there|have we got|left))*(?: (?:until|till|til|to go until|to|before)) (?P<mine>our |my |the )?(?P<about>.+)"
 )
@@ -155,17 +158,34 @@ def _one(day: date) -> Days:
     return Days(day, day, f"on {day:%A} the {_ordinal(day.day)}")
 
 
+class _NoSuchDay(Exception):
+    """The 31st of June."""
+
+
 def asked(
     text: str, today: date, *, names: Collection[str] = (), lists: Collection[str] = (), just_asked: bool = False
 ) -> Asked | None:
     """What a question about this family wants, or None if it isn't one."""
+    try:
+        return _asked(text, today, names=names, lists=lists, just_asked=just_asked)
+    except _NoSuchDay:
+        return Asked(NO_SUCH_DAY)
+
+
+def _asked(
+    text: str, today: date, *, names: Collection[str] = (), lists: Collection[str] = (), just_asked: bool = False
+) -> Asked | None:
     said, people = plain(text), {name.casefold() for name in names}
     who = "|".join(sorted(map(re.escape, people), key=len, reverse=True)) or r"(?!)"
     if _private(said, who):
         return Asked(PRIVATE)
 
     def days(match: re.Match[str], otherwise: Days | None = None) -> Days | None:
-        return days_in(match["day"], today) if match["day"] else otherwise
+        if not match["day"]:
+            return otherwise
+        if (found := days_in(match["day"], today)) is None:
+            raise _NoSuchDay
+        return found
 
     if just_asked and (match := re.fullmatch(rf"(?:(?:what|how) about )?{_SPEC}", re.sub(r"^(?:(?:what|how) about )?(?:on )?", "", said))):
         if spec := days_in(match.group(), today):
@@ -177,11 +197,18 @@ def asked(
         return Asked(LIST, list_name="chores")
     if _ASKS_SHOPPING.fullmatch(said):
         return Asked(LIST, list_name="shopping")
-    if match := _ON_A_LIST.fullmatch(said):
-        return Asked(LIST, list_name=match["list"], item=match["item"])
     known = {_list_words(name) for name in lists}
     if (match := _ASKS_LIST.fullmatch(said)) and (_list_words(match["list"]) in known or _SURELY_A_LIST.search(said)):
         return Asked(LIST, list_name=match["list"])
+    if match := _ASKS_DAYS.fullmatch(said):
+        return Asked(DAYS, days(match, Days(today, today + timedelta(6), "in the next seven days")))
+    # Only a list the home has, or "is football on the TV" would be about a TV list
+    if (match := _ON_A_LIST.fullmatch(said)) and (
+        _list_words(match["list"]) in known | {"shopping", "chores"} or _SURELY_A_LIST.search(said)
+    ):
+        return Asked(LIST, list_name=match["list"], item=match["item"])
+    if match := _WHO_HAS.fullmatch(said):
+        return Asked(WHO, days(match, Days(today, today + timedelta(6), "in the next seven days")), match["about"], sure=False)
     # Theirs: "what has Ella got on Thursday", "what's Pip doing tomorrow", "what's Mum's calendar like"
     if match := re.fullmatch(
         rf"(?:what(?:'s| is| has| does|'re| are)?|has|does|is) (?P<who>{who})(?:'s (?:calendar|diary|day|week))?"
@@ -190,8 +217,6 @@ def asked(
         return Asked(DAYS, days(match, Days(today, today, "today")), who=match["who"])
     if match := re.fullmatch(rf"what(?:'s| is) (?:on|in) (?P<who>{who})'s (?:calendar|diary){_MAYBE_DAY}", said):
         return Asked(DAYS, days(match, Days(today, today, "today")), who=match["who"])
-    if match := _ASKS_DAYS.fullmatch(said):
-        return Asked(DAYS, days(match, Days(today, today + timedelta(6), "in the next seven days")))
     if match := _COUNT.fullmatch(said):
         return _about(match, who, Asked(COUNT, weeks=match["unit"] == "weeks"))
     if match := _ABOUT_WHEN.fullmatch(said):
@@ -310,6 +335,25 @@ def say_days(question: Asked, events: Sequence[tuple[str, Event]] | None) -> str
     return " ".join(said)
 
 
+def say_who(question: Asked, events: Sequence[tuple[str, Event]] | None) -> str | None:
+    """Whose calendar it's in. None if nothing like it is there, since it may not be about
+    this family at all."""
+    if events is None:
+        return None
+    wanted, whose = _stems(question.about), {}
+    for calendar, event in events:
+        if wanted and wanted <= _stems(event.title) and question.days.first <= _day(event) <= question.days.last:
+            if not gives_away_an_empty_house(event):
+                whose.setdefault((_day(event), str(event.start), _title(event.title)), (event, []))[1].append(_title(calendar))
+    if not whose:
+        return None
+    said = []
+    for (day, _, _), (event, calendars) in sorted(whose.items())[:4]:
+        when = "" if question.days.one else f" on {day:%A}"
+        said.append(f"{_spoken(event)}{when}, in {_join(calendars, 3)}")
+    return f"{_opening(question.days) + ': ' if question.days.one else ''}{'; '.join(said)}."
+
+
 GIVES_AWAY = object()  # it was found, and a room can't be told
 
 
@@ -359,6 +403,12 @@ def say_count(day: date, today: date, about: str, weeks: bool) -> str:
     return f"{_until(day, today, weeks)} {name}."
 
 
+def say_which_day(day: date, today: date, about: str) -> str:
+    """"What day is Christmas" wants the day, not a count."""
+    name = about.title().replace("'S", "'s") if about in _FIXED else f"{day:%B} the {_ordinal(day.day)}"
+    return f"{name} is today." if day == today else f"{name} is on a {day:%A} this time." if about not in _FIXED else f"{name} is on {day:%A} the {_ordinal(day.day)} of {day:%B}."
+
+
 def _until(day: date, today: date, weeks: bool) -> str:
     ahead = (day - today).days
     if ahead == 0:
@@ -382,6 +432,7 @@ def _day(event: Event) -> date:
 
 
 def _by_day(events: Sequence[Event], days: Days) -> dict[date, list[Event]]:
+    """By the day each starts. One left over from last night belongs to last night."""
     found: dict[date, list[Event]] = {}
     for event in sorted(events, key=lambda e: (_day(e), not e.all_day, str(e.start))):
         if days.first <= _day(event) <= days.last:

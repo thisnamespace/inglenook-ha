@@ -258,7 +258,10 @@ def read_reply(message: Any, *, laid_out: bool = False) -> Reply | None:
 
 def in_plain_words(text: str) -> str:
     """Drop formatting that would be read aloud."""
-    text = re.sub(r"^[ \t]*(?:[-*#>]+|\d+\.)[ \t]+", "", text, flags=re.MULTILINE)
+    text = re.sub(r"^[ \t]*[-*#>]+[ \t]+", "", text, flags=re.MULTILINE)
+    # A list, not "1969. That was the year" or "7. It's a prime"
+    if len(re.findall(r"^[ \t]*\d{1,2}\.[ \t]", text, flags=re.MULTILINE)) > 1:
+        text = re.sub(r"^[ \t]*\d{1,2}\.[ \t]+", "", text, flags=re.MULTILINE)
     return " ".join(re.sub(r"[*_`]{1,3}", "", text).split())
 
 

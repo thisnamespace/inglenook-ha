@@ -28,7 +28,8 @@ _HAIL = r"(?:hi|hey|hello|hiya|ok|okay|thanks|thank you|good (?:morning|afternoo
 _ASKING = (
     r"(?:can|could|will|would|what|what's|who|who's|when|when's|where|why|how|how's|please"
     r"|turn|switch|set|play|pause|stop|skip|start|cancel|add|put|tell|find|give|convert"
-    r"|dim|activate|run|good|never|nevermind|thanks|thank|hi|hello|that's|no)\b"
+    r"|dim|activate|run|good|never|nevermind|thanks|thank|hi|hello|that's|no|yes|remind|wake|show|open|close|snooze|read|announce|let|let's|look|watch|which|count|say|repeat"
+    r"|i|i'm|i've|i'd|we|do (?:i|we|you)|did (?:i|we)|have (?:i|we)|is (?:it|the|there|anyone)|are (?:you|there|we)|am i|there's|help)\b"
 )
 
 
@@ -93,6 +94,13 @@ def courtesy(text: str, name: str, *, child: bool = False) -> Courtesy | None:
         said,
     ):
         return Courtesy("All right. I'm here if you need me.", goodbye=True)
+    if re.fullmatch(r"(?:what|which things) (?:can|do) you do|what (?:can|could) i (?:ask|say)(?: you| to you)?|what are you (?:for|able to do)|how (?:can|do) you help(?: me| us)?|help|what do you know", said):
+        if child:
+            return Courtesy("I can turn lights on, set timers, ring alarms, tell you what's on today, and lots more. Try asking me a question!")
+        return Courtesy(
+            "Lights, music and heating, timers, alarms and reminders, your calendar, meals and lists, and a message to another room. "
+            "I can look things up too, if you say yes. Doors, locks and anything private stay on your phone."
+        )
     if re.fullmatch(r"how are you(?: doing)?(?: today)?|how's it going|you ok(?:ay)?", said):
         return Courtesy("All well here, thank you.", HELP)
     if re.fullmatch(

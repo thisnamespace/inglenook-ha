@@ -194,16 +194,20 @@ _ASKS_ABOUT = re.compile(
 _POLITE = r"^(?:(?:please|hey|now|just|can you|could you|would you|will you|i want to|i need to) )*"
 _COMMANDS = re.compile(
     rf"\b(?:unlock|disarm|preheat)\b"
-    rf"|{_POLITE}(?:order|buy|purchase|text|message|email|phone|ring|call|send)\b"
+    # "Order of the planets" and "Call of Duty" aren't
+    rf"|{_POLITE}(?:order|buy|purchase|text|message(?! in a bottle)|email|phone|ring|call|send)\b(?! (?:of|a ring|numbers? in))"
     rf"|\b{_ACT}\b.*\b{_THING}\b"
 )
 _ALWAYS = re.compile(
     # When the house will be empty, or where anyone is
     r"\b(?:house|home|flat)\b.*\bempty\b|\bempty\b.*\b(?:house|home|flat)\b"
     r"|^who(?:'s| is| will be)(?: at)? (?:home|in|out|here|away)\b"
-    r"|^when(?:'s| is| are| will)(?: \w+){1,3}(?<! go) (?:home|back|away)\b"
+    # "When are the swallows coming back" isn't about anybody here
+    r"|^when(?:'s| is| are| will) (?:(?!the\b|my\b|our\b|a\b|it\b|summer\b|spring\b)\w+"
+    r"|(?:the|my|our) (?:kids|children|boys|girls|family|others|rest|lot|mum|dad|husband|wife|partner|son|daughter|brother|sister|parents|neighbours?|nan|gran|grandad|\w+(?='s )))"
+    r"(?: (?:be|coming|getting|going|due|arriving|expected)){0,2}(?<! go) (?:home|back|away)\b"
     # Private things
-    r"|\bprivate\b"
+    r"|\b(?:my|our|his|her|their|\w+'s) private\b|\bprivate (?:messages?|chats?|photos?|pictures?|notes?|calendar|diary|emails?|stuff|things|files?|documents?|list)\b"
     r"|\b(?:my|our) (?:e-?mails?|messages?|texts?|inbox|calendar|diary|bank)\b"
     # "Did I leave the oven on"
     rf"|^(?:is|are|did|have|has)\b.*\b(?:the|my|our)\b.*\b{_THING}\b.*"
@@ -261,6 +265,14 @@ def asks_for_forbidden(text: str) -> bool:
         or (_COMMANDS.search(part) and not _ASKS_ABOUT.search(part))
         for part in _parts(text)
     )
+
+
+_WHICH_THING = re.compile(rf"{_POLITE}(?:turn|switch|set|dim|make|put) (?:it|that|them|this)\b")
+
+
+def says_only_it(text: str) -> bool:
+    """"Turn it on." It has no way to know what "it" is."""
+    return bool(_WHICH_THING.search(without_lead_in(text.casefold())))
 
 
 _GENERAL = re.compile(r"^(?:how (?:do|to|long|often|much|many)|why do)\b")

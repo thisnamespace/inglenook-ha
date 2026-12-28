@@ -70,3 +70,13 @@ def test_anything_else_is_left_alone(text):
 def test_pints_are_left_alone_outside_the_uk():
     assert convert("how many ml in a pint", uk=False) is None
     assert convert("6 ounces in grams", uk=False) == "6 ounces is about 170 grams"
+
+
+@pytest.mark.parametrize("said", ["nineteen ninety grams in kilos", "one two grams in ounces", "10 stone 7 inches in kilos", "5 foot 10 pounds in metres"])
+def test_what_is_not_one_number_or_one_measure(said):
+    assert convert(said) is None
+
+
+def test_next_to_nothing_is_not_nothing():
+    assert convert("1 mg in stone") == "1 milligram is about less than 0.0001 stone" or "less than" in convert("1 mg in stone")
+    assert convert("two hundred and twenty six grams in kilos").startswith("226 grams")

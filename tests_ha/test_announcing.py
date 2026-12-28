@@ -7,11 +7,12 @@ from speakers import Clock, area, put_speakers_in
 from test_questions import _setup_hidden
 
 from custom_components.inglenook.aloud_words import NOT_ALOUD
-from custom_components.inglenook.announce_words import ANNOUNCE_OFF, NOT_A_ROOM, NOT_HEARD, NOWHERE, TOO_OFTEN
+from custom_components.inglenook.announce_words import ANNOUNCE_OFF, NOT_A_ROOM, NOT_HEARD, NOWHERE, TOO_OFTEN, WHAT_TO_SAY
 from custom_components.inglenook.const import (
     CONF_ALOUD, CONF_CHILDREN, CONF_CONTROLS, CONF_FAMILY, CONF_QUIET_FROM, CONF_QUIET_ROOMS, CONF_QUIET_TO, CONF_YOUNGER,
 )
 from custom_components.inglenook.controls import ANNOUNCE, DEFAULT_CONTROLS
+from custom_components.inglenook.place_rule import ROOM_REFUSAL
 
 ON = {CONF_CONTROLS: [*DEFAULT_CONTROLS, ANNOUNCE], CONF_FAMILY: ["Ella", "Sam"]}
 ROOMS = ("Kitchen", "Lounge", "Ella's room")
@@ -107,3 +108,15 @@ async def test_a_cloud_voice_never_gets_the_words(home):
     ask, there, _ = await home(cloud=True)
     assert await ask("tell everyone dinner's ready") == NOT_AT_HOME
     assert heard(there) == {}
+
+
+async def test_asked_what_to_say(home):
+    ask, there, _ = await home()
+    assert await ask("tell everyone") == WHAT_TO_SAY
+    assert await ask("dinner's ready") == "I've told everyone."
+    assert heard(there)["Lounge"] == ["Dinner's ready."]
+    assert await ask("tell everyone") == WHAT_TO_SAY
+    await ask("no, never mind")
+    assert await ask("tell everyone") == WHAT_TO_SAY
+    assert await ask("unlock the front door") == ROOM_REFUSAL
+    assert heard(there)["Lounge"] == ["Dinner's ready."]

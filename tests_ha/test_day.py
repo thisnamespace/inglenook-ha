@@ -33,6 +33,7 @@ from custom_components.inglenook.controls import (
 from custom_components.inglenook.conversation import DAY_OFF
 from custom_components.inglenook.place_rule import ROOM_REFUSAL
 from custom_components.inglenook.voice import NOT_AT_HOME
+from custom_components.inglenook.voice_words import NOT_FROM_HERE
 
 MARY = {
     CONF_NAME: "Mary",
@@ -249,7 +250,7 @@ async def test_thats_all_ends_the_talk(hass, home, provider):
 async def test_the_homes_own_things_stay_at_home(hass, home, provider):
     say, _, _ = await home()
     for text in ("the pond pump, is it on", "so what's our pond pump up to"):
-        assert await say(text) == ROOM_REFUSAL
+        assert await say(text) == NOT_FROM_HERE
     assert provider.requests == []
 
 

@@ -267,8 +267,8 @@ them. A level only ticks boxes, and every box can still be changed.
 
 | Level | What it ticks |
 | --- | --- |
-| Private | The home's own controls. Nothing goes to an AI |
-| Balanced | That, the day ahead, and general questions, asking first |
+| Private | The home's own controls, alarms, reminders and the day ahead. Nothing goes to an AI |
+| Balanced | That, announcements, listening on after its own questions, and general questions, asking first |
 | Open | Every box, web search included |
 
 Heating limits, cameras, calendars, scenes and a child's apps aren't part of a level.
@@ -311,10 +311,13 @@ for cameras. A child's room can't be added, and is ignored if it's made one late
 ## Alarms and reminders
 
 "Wake me at 7", "set an alarm for half six every weekday", "remind me at 5 to ring the
-dentist". Off until ticked. Nothing about them is sent anywhere.
+dentist". Every level ticks it. Nothing about them is sent anywhere.
 
 - **The room it's set in is the room it rings in.** Another room can't list or cancel it.
-- **It says the time back in full,** "7 tomorrow morning", so a mis-heard one is caught.
+- **It says it back in full,** what it's for and "7 tomorrow morning", so a mis-heard one is
+  caught. "Cancel that" within a minute takes it back.
+- A time at the end is only taken as the time if it couldn't be part of what you said. "Book
+  a table for 4" asks what time to remind you.
   With no morning or evening, "wake me" means the morning, and a reminder is for the next
   time people are up.
 - **An alarm rings until someone stops it,** for 10 minutes at most: "stop", "I'm up",
@@ -339,7 +342,7 @@ sound was made for this repo.
 ## Announcements
 
 "Tell everyone dinner's ready", "tell Ella it's time to go", "broadcast the taxi's here".
-It's said on the home's other speakers, in the home's own voice. Off until ticked. A room
+It's said on the home's other speakers, in the home's own voice. Balanced and Open tick it. A room
 still can't send anything to a phone.
 
 - A person is found by their room's name: "Ella" is "Ella's room". With no such room it
