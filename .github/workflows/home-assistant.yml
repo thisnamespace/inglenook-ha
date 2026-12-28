@@ -1,0 +1,32 @@
+name: Home Assistant
+# The place rule through a real Home Assistant. On a pull request it uses the versions the
+# tests were last run with. Once a week it uses the newest Home Assistant the test tools
+# know, so a change there shows here before it reaches a home.
+on:
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: tests_ha/requirements.txt
+      - name: The same versions as before
+        if: github.event_name == 'pull_request'
+        run: pip install -r tests_ha/requirements.txt
+      - name: The newest versions
+        if: github.event_name != 'pull_request'
+        run: |
+          sed 's/==.*//' tests_ha/requirements.txt | grep -v '^#' > newest.txt
+          pip install --upgrade -r newest.txt
+          pip show homeassistant | head -2
+      - run: python tests_ha/run.py -o asyncio_mode=auto -q tests_ha
