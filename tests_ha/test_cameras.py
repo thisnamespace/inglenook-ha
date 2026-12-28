@@ -176,6 +176,7 @@ async def test_a_level_picked_at_setup(hass, no_provider, level, asks):
     done = await hass.config_entries.flow.async_configure(
         form["flow_id"], {CONF_NAME: "Nook", CONF_LEVEL: level, CONF_API_KEY: "test"}
     )
+    await hass.async_block_till_done()  # it tries itself in the background first
     kept = done["result"].options
     assert (QUESTIONS in kept[CONF_CONTROLS]) is asks
     # Whatever the level, these wait for the home to choose
