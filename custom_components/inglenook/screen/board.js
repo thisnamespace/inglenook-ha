@@ -7,6 +7,10 @@
 const PAGES = ["Today", "Week", "Meals", "Chores", "Shopping", "Pinned"];
 const LONGEST_SIDE = 1800;
 const TURN_MS = 30_000;
+const MINUTES = [1, 3, 5, 10, 15, 20, 30, 45, 60];
+const LAST_SECONDS = 10;
+const RING_MS = 2 * 60_000;
+const DONE_MS = 5 * 60_000;
 const PINS = ["#C8322B", "#2A6FB0", "#E0A400", "#3E8E41", "#7A3FA0"];
 const TILTS = [-0.9, 0.7, -0.6, 1, -0.8, 0.6];
 const SVG = "http://www.w3.org/2000/svg";
@@ -104,6 +108,45 @@ nav button[aria-current="page"] { background: var(--tile); color: var(--on-tile)
 .form input, .form select { font: inherit; font-weight: 400; min-height: 48px; width: 100%; padding: 8px 14px; border: 1px solid #77777C; border-radius: 12px; background: var(--card); color: var(--ink); }
 .form img { max-height: 260px; object-fit: contain; }
 .form p { color: var(--muted); font-size: 15px; line-height: 20px; }
+.head { gap: 1em; }
+.head .timers { flex: 1; min-width: 0; display: flex; justify-content: center; gap: 1em; }
+.head .timers .card { padding: .5em 1.1em .45em; text-align: center; align-self: center; }
+.head .timers .card p { font-size: 1.1em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 11em; }
+.left { font-variant-numeric: tabular-nums; }
+.head .left { display: block; font-size: 1.9em; line-height: 1.1; }
+.app .timers { display: flex; flex-wrap: wrap; gap: 12px; padding: 0 32px 8px; }
+.app .timers:empty { display: none; }
+.running { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px 10px 18px; border-radius: 16px; background: var(--card); }
+.running .left { font-size: 30px; line-height: 36px; font-weight: 700; min-width: 92px; }
+.running .name { min-width: 84px; font-weight: 600; }
+.running .name span { display: block; font-size: 15px; line-height: 20px; font-weight: 400; color: var(--muted); }
+.minutes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.minutes button { min-height: 60px; font-size: 20px; }
+.done { position: absolute; left: 50%; bottom: 32px; z-index: 4; transform: translateX(-50%); width: min(620px, calc(100% - 32px)); top: auto; right: auto; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 20px 24px; border-radius: 20px; background: var(--tile); color: var(--on-tile); box-shadow: 0 10px 40px rgba(0, 0, 0, .4); }
+.done strong { font-size: 30px; line-height: 36px; overflow-wrap: anywhere; min-width: 0; }
+.done .plain { flex: none; min-height: 56px; padding: 0 24px; font-size: 20px; }
+.done .count { font-size: 44px; line-height: 48px; font-weight: 700; min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
+.done .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+/* The last ten seconds, and the end, take over the screen */
+.done.big { inset: 0; width: auto; transform: none; flex-direction: column; justify-content: center; gap: 28px; padding: 32px; border-radius: 0; text-align: center; }
+.done.big strong { font-size: min(9vw, 72px); line-height: 1.15; }
+.done.big .count { font-size: min(52vw, 48vh); line-height: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .done.big .count { animation: beat 1s ease-out infinite; }
+  @keyframes beat { from { transform: scale(1.12); } 40% { transform: scale(1); } }
+}
+.ending .left { color: #B3261E; }
+@media (prefers-color-scheme: dark) { .running.ending .left { color: #FF8A80; } }
+.recipe { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 1.7fr); gap: 24px; align-items: start; padding: 8px 32px 24px; }
+.recipe li { font-size: 21px; line-height: 28px; }
+.recipe .step { align-items: flex-start; padding: 14px 16px; font-size: 21px; line-height: 29px; }
+.recipe .step b { flex: none; min-width: 28px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.recipe .step[aria-current="step"] { background: var(--tile); color: var(--on-tile); font-size: 26px; line-height: 35px; }
+.recipe .step[aria-current="step"] b { color: inherit; }
+.recipe .notice { grid-column: 1 / -1; margin: 0; }
+.foot { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; padding: 12px 24px 16px; border-top: 1px solid var(--line); background: var(--card); }
+.foot button { min-height: 56px; min-width: 150px; font-size: 20px; }
 button:focus-visible, input:focus-visible { outline: 3px solid #0E5A61; outline-offset: 2px; }
 @media (max-aspect-ratio: 1/1) {
   .cork { font-size: min(2.7vw, 1.75vh); grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto minmax(0, 1fr) auto; }
@@ -114,10 +157,13 @@ button:focus-visible, input:focus-visible { outline: 3px solid #0E5A61; outline-
   .cork:not(.showing) .side { grid-column: 1 / -1; flex-direction: row; }
   .cork:not(.showing) .side .card { align-self: flex-start; }
   .soon { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .recipe { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) {
   .top { flex-direction: column; align-items: flex-start; padding: 16px 16px 8px; }
-  .body, .over { padding-left: 16px; padding-right: 16px; }
+  .body, .over, .recipe, .app .timers { padding-left: 16px; padding-right: 16px; }
+  .top > div:last-child { flex-wrap: wrap; }
+  .foot button { min-width: 0; flex: 1; }
   nav { gap: 2px; padding: 8px 6px 10px; }
   nav button { padding: 0; font-size: 13px; line-height: 18px; }
 }
@@ -167,6 +213,10 @@ class InglenookBoard extends HTMLElement {
     this._photos = new Map(); // each pinned photo, once it has been fetched
     this._form = null; // a photo being pinned
     this._looking = null; // a photo being looked at
+    this._counting = []; // every timer running at home, from Home Assistant
+    this._mine = new Set(); // the ones started here, which this screen rings for
+    this._recipe = null; // what's being cooked in this room
+    this._had = new Set(); // ingredients ticked, on this screen only
   }
 
   set panel(panel) {
@@ -190,6 +240,7 @@ class InglenookBoard extends HTMLElement {
     this._timers = [];
     clearTimeout(this._restTimer);
     clearTimeout(this._soonTimer);
+    this._stopRinging();
     this._stopListening?.then((stop) => stop()).catch(() => {});
     this._stopListening = null;
     this._awake?.release?.().catch(() => {});
@@ -206,7 +257,7 @@ class InglenookBoard extends HTMLElement {
     }
     this._read();
     this._listen();
-    this._timers = [setInterval(() => this._read(), 60_000), setInterval(() => this._clock(), 5_000)];
+    this._timers = [setInterval(() => this._read(), 60_000), setInterval(() => this._clock(), 5_000), setInterval(() => this._count(), 250)];
     this._stayAwake();
   }
 
@@ -228,14 +279,18 @@ class InglenookBoard extends HTMLElement {
   _heard(what) {
     if ("changed" in what) this._soon();
     if ("camera" in what) this._show(what.camera);
+    if ("timers" in what) this._timing(what);
+    if ("recipe" in what) this._cook(what);
     if (!what.page || this._form) return; // nobody loses what they were typing
     if (what.page === "rest") this._rest();
+    else if (what.page === "timers") this._setTimer();
     else this._open(Math.max(0, PAGES.findIndex((name) => name.toLowerCase() === what.page)));
   }
 
   _show(camera) {
     this._camera?.remove();
     this._camera = null;
+    if (camera) this._alarm?.classList.remove("big");
     if (!camera) return this._draw();
     const state = this._hass.states[camera];
     const name = state?.attributes.friendly_name ?? "Camera";
@@ -251,6 +306,210 @@ class InglenookBoard extends HTMLElement {
     this._camera = el("div", { class: "app camera", role: "dialog", "aria-label": name }, el("div", { class: "over" }, trouble, image,
       el("div", { class: "buttons" }, el("strong", { style: { alignSelf: "center" } }, name), el("button", { type: "button", class: "strong", onclick: close }, "Close"))));
     this.shadowRoot.append(this._camera);
+  }
+
+  // --- timers ---------------------------------------------------------------
+
+  /** Home Assistant says when one starts, changes or ends. The counting down is done here. */
+  _timing({ timers, done }) {
+    this._counting = timers.map((timer) => ({ ...timer, due: Date.now() + timer.left * 1000 }));
+    for (const old of this.shadowRoot.querySelectorAll(".timers")) old.replaceWith(this._running(old.hasAttribute("data-cork")));
+    this._count();
+    const finished = (done ?? []).filter((timer) => this._isHere(timer));
+    if (finished.length) this._finished(finished);
+  }
+
+  _count() {
+    for (const place of this.shadowRoot.querySelectorAll(".left")) {
+      const timer = this._counting.find((each) => each.id === place.getAttribute("data-id"));
+      if (!timer) continue;
+      const left = secondsLeft(timer);
+      place.textContent = countdown(left);
+      place.closest(".running, .card")?.classList.toggle("ending", !timer.paused && left <= LAST_SECONDS);
+    }
+    this._lastSeconds();
+  }
+
+  /** Is it this room's to show? One started here always is. */
+  _isHere(timer) {
+    return this._mine.has(timer.id) || !this._room || !timer.area || timer.area === this._room;
+  }
+
+  /** The last ten seconds of a timer, large enough to see across the room. */
+  _lastSeconds() {
+    const timer = this._counting.find((each) => !each.paused && secondsLeft(each) <= LAST_SECONDS && this._isHere(each));
+    if (!timer || this._alarm) {
+      this._last?.remove();
+      this._last = null;
+      return;
+    }
+    if (this._last?.getAttribute("data-id") !== timer.id) {
+      this._last?.remove();
+      this._last = el("div", { class: "app done", role: "timer", "data-id": timer.id, "aria-label": this._timerName(timer) },
+        el("strong", {}, this._timerName(timer)), el("span", { class: "count" }),
+        el("div", { class: "buttons" },
+          el("button", { type: "button", class: "plain", onclick: () => this._changeTimer(timer, "add") }, "Add a minute"),
+          el("button", { type: "button", class: "plain", onclick: () => this._changeTimer(timer, "cancel") }, "Cancel")));
+      this.shadowRoot.append(this._last);
+    }
+    this._last.classList.toggle("big", this._canTakeOver());
+    this._last.querySelector(".count").textContent = String(Math.max(0, Math.ceil(secondsLeft(timer))));
+  }
+
+  /** Not over the baby monitor, or over what someone is typing. */
+  _canTakeOver() {
+    return !this._camera && !this._form && !this._setting;
+  }
+
+  _running(cork) {
+    if (cork) {
+      return el("div", { class: "timers", "data-cork": "" }, this._counting.slice(0, 3).map((timer, number) => this._card(number + 3, "yellow",
+        el("span", { class: "left marker", "data-id": timer.id }), el("p", {}, this._timerName(timer) + (timer.paused ? ", paused" : "")))));
+    }
+    const press = (timer, what) => () => this._changeTimer(timer, what);
+    return el("div", { class: "timers" }, this._counting.map((timer) => {
+      const name = this._timerName(timer);
+      return el("section", { class: "running", "aria-label": name },
+        el("span", { class: "left", role: "timer", "data-id": timer.id }),
+        el("div", { class: "name" }, name, el("span", {}, timer.paused ? "Paused" : timer.name ? timer.room : "")),
+        el("button", { type: "button", class: "plain", onclick: press(timer, timer.paused ? "go" : "pause") }, timer.paused ? "Carry on" : "Pause"),
+        el("button", { type: "button", class: "plain", onclick: press(timer, "add") }, "Add a minute"),
+        el("button", { type: "button", class: "plain", onclick: press(timer, "cancel") }, "Cancel"));
+    }));
+  }
+
+  _timerName(timer) {
+    return timer.name ? timer.name[0].toUpperCase() + timer.name.slice(1) : timer.room ? `${timer.room} timer` : "Timer";
+  }
+
+  async _changeTimer(timer, what) {
+    try {
+      await this._hass.callWS({ type: "inglenook/board/timer", do: what, timer: timer.id, owner: timer.owner });
+    } catch { /* it had just finished, and the screen is about to hear so */ }
+  }
+
+  async _startTimer(minutes) {
+    if (!(minutes > 0)) return;
+    // A browser lets a page make a sound only after a touch, and this is one
+    this._sound ??= window.AudioContext ? new AudioContext() : null;
+    this._sound?.resume().catch(() => {});
+    const setting = this._setting;
+    try {
+      const { timer } = await this._hass.callWS({ type: "inglenook/board/timer", do: "start", seconds: Math.round(minutes * 60), name: setting.name, room: this._room });
+      this._mine.add(timer);
+      this._setting = null;
+    } catch {
+      setting.trouble = "That timer didn’t start. Please try again.";
+    }
+    this._draw();
+  }
+
+  _setTimer() {
+    this._setting = { name: "", minutes: "" };
+    this._settings = false;
+    this._looking = null;
+    if (this._page === null) this._page = 0;
+    this._draw();
+    this._inUse();
+  }
+
+  _timerForm() {
+    const setting = this._setting;
+    return el("div", { class: "over", role: "dialog", "aria-label": "Timers" }, el("div", { class: "form" },
+      el("h1", { style: { fontSize: "28px", lineHeight: "34px" } }, "Timers"),
+      setting.trouble ? el("p", { class: "notice", role: "alert", style: { margin: "0" } }, setting.trouble) : null,
+      this._running(false),
+      el("label", {}, "What is it for? You can leave this out", withValue(el("input", { type: "text", maxlength: "40", placeholder: "Pasta", "data-key": "timer-name", oninput: (event) => (setting.name = event.target.value) }), setting.name)),
+      el("div", { class: "minutes" }, MINUTES.map((minutes) => el("button", { type: "button", class: "plain", "data-key": `m${minutes}`, onclick: () => this._startTimer(minutes) }, minutes === 60 ? "1 hour" : `${minutes} min`))),
+      el("label", {}, "Or how many minutes?", withValue(el("input", { type: "number", min: "1", max: "1440", inputmode: "numeric", "data-key": "timer-minutes", oninput: (event) => (setting.minutes = event.target.value) }), setting.minutes)),
+      el("div", { class: "buttons" },
+        el("button", { type: "button", class: "plain", "data-key": "cancel", onclick: () => { this._setting = null; this._draw(); } }, "Close"),
+        el("button", { type: "button", class: "strong", "data-key": "start", onclick: () => this._startTimer(Math.min(1440, Number(setting.minutes))) }, "Start"))));
+  }
+
+  _finished(timers) {
+    this._stopRinging();
+    this._last?.remove();
+    this._last = null;
+    const names = timers.map((timer) => this._timerName(timer)).join(" and ");
+    const stop = () => this._stopRinging();
+    this._alarm = el("div", { class: `app done${this._canTakeOver() ? " big" : ""}`, role: "alert" }, el("strong", {}, timers.length > 1 ? `${names} are done` : `${names} is done`), el("button", { type: "button", class: "plain", onclick: stop }, "OK"));
+    this.shadowRoot.append(this._alarm);
+    this._alarmTimer = setTimeout(stop, DONE_MS);
+    // A speaker rings for its own timers. This rings only for one started here
+    if (!timers.some((timer) => this._mine.delete(timer.id)) || !this._sound) return;
+    const until = Date.now() + RING_MS;
+    const ring = () => {
+      if (Date.now() > until) return clearInterval(this._ringing);
+      for (const [note, wait] of [[784, 0], [988, 0.22]]) {
+        const tone = this._sound.createOscillator();
+        const volume = this._sound.createGain();
+        const start = this._sound.currentTime + wait;
+        tone.frequency.value = note;
+        volume.gain.setValueAtTime(0.0001, start);
+        volume.gain.exponentialRampToValueAtTime(0.35, start + 0.02);
+        volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.6);
+        tone.connect(volume).connect(this._sound.destination);
+        tone.start(start);
+        tone.stop(start + 0.65);
+      }
+    };
+    ring();
+    this._ringing = setInterval(ring, 1800);
+  }
+
+  _stopRinging() {
+    clearInterval(this._ringing);
+    clearTimeout(this._alarmTimer);
+    this._alarm?.remove();
+    this._alarm = null;
+  }
+
+  // --- a recipe -------------------------------------------------------------
+
+  _cook({ recipe, step, keep }) {
+    clearTimeout(this._cookTimer);
+    if (recipe?.title !== this._recipe?.title) this._had.clear();
+    this._recipe = recipe;
+    this._step = step;
+    this._cooking = Boolean(recipe);
+    if (recipe) this._cookTimer = setTimeout(() => this._cook({ recipe: null }), keep * 1000);
+    else this._inUse();
+    if (this._form) return; // nobody loses what they were typing
+    this._setting = null;
+    this._settings = false;
+    this._draw();
+    this.shadowRoot.querySelector('[aria-current="step"]')?.scrollIntoView({ block: "nearest" });
+  }
+
+  _goTo(step) {
+    this._hass.callWS({ type: "inglenook/board/step", room: this._room, step }).catch(() => {});
+  }
+
+  _recipeView() {
+    const { title, serves, time, ingredients, steps, sites } = this._recipe;
+    const here = this._step;
+    const tick = (number) => () => {
+      if (!this._had.delete(number)) this._had.add(number);
+      this._draw();
+    };
+    return el("div", { class: "app" },
+      el("header", { class: "top" },
+        el("div", {}, el("h1", {}, title), el("p", {}, [serves && `Serves ${serves}`, time, sites.length && `From ${sites.join(" and ")}`].filter(Boolean).join(", "))),
+        el("div", { style: { display: "flex", gap: "12px" } },
+          el("button", { type: "button", class: "plain", "data-key": "timer", onclick: () => this._setTimer() }, "Timer"),
+          el("button", { type: "button", class: "plain", "data-key": "else", onclick: () => { this._cooking = false; this._open(0); } }, "Look at something else"),
+          el("button", { type: "button", class: "plain", "data-key": "away", onclick: () => this._goTo(null) }, "Put it away"))),
+      this._running(false),
+      el("main", { class: "recipe body" },
+        el("p", { class: "notice" }, "Written by an AI, and it can’t check for allergies. Look through the ingredients, and check meat, fish and eggs are cooked."),
+        el("section", { class: "group" }, el("h2", {}, "Ingredients"), el("ul", {}, ingredients.map((item, number) => el("li", { class: "tap" },
+          el("button", { type: "button", class: "tick", "aria-pressed": String(this._had.has(number)), "data-key": `i${number}`, onclick: tick(number) }, el("span", { class: "ring", "aria-hidden": "true" }), el("span", {}, item)))))),
+        el("section", { class: "group" }, el("h2", {}, "Steps"), el("ul", {}, steps.map((step, number) => el("li", { class: "tap" },
+          el("button", { type: "button", class: "tick step", "aria-current": number === here ? "step" : null, "data-key": `s${number}`, onclick: () => this._goTo(number) }, el("b", {}, String(number + 1)), el("span", {}, step))))))),
+      el("footer", { class: "foot" },
+        el("button", { type: "button", class: "plain", "data-key": "back", disabled: here === 0 ? "" : null, onclick: () => this._goTo(here - 1) }, "Back a step"),
+        el("button", { type: "button", class: "strong", "data-key": "next", disabled: here >= steps.length - 1 ? "" : null, onclick: () => this._goTo(here + 1) }, "Next step")));
   }
 
   /** Browsers allow this only on a secure address. A tablet's own setting does the rest. */
@@ -288,12 +547,17 @@ class InglenookBoard extends HTMLElement {
     this._page = page;
     this._looking = null;
     this._settings = false;
+    this._setting = null;
+    this._cooking = false;
     this._draw();
     this._inUse();
   }
 
-  _rest() {
+  /** Back to the corkboard. Left alone while something is cooking, it's back to that. */
+  _rest(leftAlone = false) {
     clearTimeout(this._restTimer);
+    this._setting = null;
+    this._cooking = leftAlone && Boolean(this._recipe);
     this._page = null;
     this._form = null;
     this._looking = null;
@@ -305,7 +569,7 @@ class InglenookBoard extends HTMLElement {
 
   _inUse() {
     clearTimeout(this._restTimer);
-    this._restTimer = setTimeout(() => this._rest(), (this._form ? 600 : this._board?.rest_after ?? 120) * 1000);
+    this._restTimer = setTimeout(() => this._rest(true), (this._form ? 600 : this._board?.rest_after ?? 120) * 1000);
   }
 
   _leave() {
@@ -480,13 +744,14 @@ class InglenookBoard extends HTMLElement {
 
   _draw() {
     const style = el("style", {}, CSS);
-    const view = this._page === null ? this._cork() : this._app();
+    const view = this._cooking && this._recipe && !this._form && !this._setting ? this._recipeView() : this._page === null ? this._cork() : this._app();
     const at = this.shadowRoot.activeElement?.getAttribute("data-key");
     const scrolled = this.shadowRoot.querySelector(".body")?.scrollTop ?? 0;
-    this.shadowRoot.replaceChildren(...[style, view, this._camera].filter(Boolean));
+    this.shadowRoot.replaceChildren(...[style, view, this._camera, this._last, this._alarm].filter(Boolean));
     if (at) this.shadowRoot.querySelector(`[data-key="${CSS_escape(at)}"]`)?.focus();
     const body = this.shadowRoot.querySelector(".body");
     if (body) body.scrollTop = scrolled;
+    this._count();
     this._clock();
   }
 
@@ -495,7 +760,7 @@ class InglenookBoard extends HTMLElement {
     const now = new Date();
     if (clock) clock.textContent = now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
     const pins = this._board?.pins ?? [];
-    if (this._page === null && pins.length > 1 && this._turn !== `${Math.floor(Date.now() / TURN_MS) % pins.length} ${pins.length}`) this._draw();
+    if (this.shadowRoot.querySelector(".cork") && pins.length > 1 && this._turn !== `${Math.floor(Date.now() / TURN_MS) % pins.length} ${pins.length}`) this._draw();
     if (this._board && now.toDateString() !== dayOf(this._board.days[0].date).toDateString()) this._soon();
   }
 
@@ -531,6 +796,7 @@ class InglenookBoard extends HTMLElement {
     cork.append(
       el("div", { class: "head" },
         this._card(0, "", el("h1", { class: "marker" }, said(date, { weekday: "long", day: "numeric", month: "long" }))),
+        this._running(true),
         this._card(1, "", el("p", { class: "clock marker" }))),
       ...middle,
       el("div", { class: "soon" }, later.map((day, number) => this._card(number + 1, this._eventsOn(day).length < 3 ? "roomy" : "",
@@ -579,15 +845,18 @@ class InglenookBoard extends HTMLElement {
       el("header", { class: "top" },
         el("div", {}, el("h1", {}, PAGES[this._page]), el("p", {}, board ? said(dayOf(board.days[0].date), { weekday: "long", day: "numeric", month: "long" }) : "")),
         el("div", { style: { display: "flex", gap: "12px" } },
+          this._recipe ? el("button", { type: "button", class: "plain", "data-key": "recipe", onclick: () => { this._cooking = true; this._draw(); } }, "Recipe") : null,
+          el("button", { type: "button", class: "plain", "data-key": "timer", onclick: () => this._setTimer() }, "Timer"),
           el("button", { type: "button", class: "plain", "data-key": "this", onclick: () => { this._settings = true; this._draw(); } }, "This screen"),
           el("button", { type: "button", class: "plain", "data-key": "done", onclick: () => this._rest() }, "Back to the corkboard"))),
+      this._running(false),
       el("main", { class: "body" },
         this._trouble ? el("p", { class: "notice", role: "alert" }, this._trouble) : null,
         this._lost ? el("p", { class: "notice" }, "Can’t reach home just now, so this may be out of date.") : null,
         board?.unread && this._page < 2 ? el("p", { class: "notice" }, "A calendar couldn’t be read, so something may be missing.") : null,
         board ? el("div", { class: "cols" }, this._groups(board)) : null),
       el("nav", { "aria-label": "Pages" }, pages.map((name, page) => el("button", { type: "button", "data-key": `page${page}`, "aria-current": page === this._page ? "page" : null, onclick: go(page) }, name))),
-      this._form ? this._pinForm() : this._looking ? this._look() : this._settings ? this._thisScreen() : null);
+      this._form ? this._pinForm() : this._looking ? this._look() : this._settings ? this._thisScreen() : this._setting ? this._timerForm() : null);
     let from = null;
     app.addEventListener("pointerdown", (event) => {
       from = [event.clientX, event.clientY];
@@ -597,7 +866,7 @@ class InglenookBoard extends HTMLElement {
       if (!from) return;
       const [across, down] = [event.clientX - from[0], event.clientY - from[1]];
       from = null;
-      if (!this._form && !this._looking && !this._settings && Math.abs(across) > 80 && Math.abs(across) > 2 * Math.abs(down)) go(this._page + (across < 0 ? 1 : -1))();
+      if (!this._form && !this._looking && !this._settings && !this._setting && Math.abs(across) > 80 && Math.abs(across) > 2 * Math.abs(down)) go(this._page + (across < 0 ? 1 : -1))();
     });
     app.addEventListener("keydown", () => this._inUse());
     return app;
@@ -633,6 +902,15 @@ class InglenookBoard extends HTMLElement {
 function withValue(input, value) {
   input.value = value;
   return input;
+}
+
+const secondsLeft = (timer) => (timer.paused ? timer.left : (timer.due - Date.now()) / 1000);
+
+/** 1:05, or 1:02:05 for an hour or more. */
+function countdown(seconds) {
+  const left = Math.max(0, Math.ceil(seconds));
+  const [hours, minutes, rest] = [Math.floor(left / 3600), Math.floor(left / 60) % 60, String(left % 60).padStart(2, "0")];
+  return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
 }
 
 /** Shrunk here first, which is quicker and leaves behind where it was taken. */

@@ -252,6 +252,42 @@ corkboard shows one at a time, large, soonest first, and they take turns.
   typed in, because nothing here reads the flyer.
 - A pin isn't checked for trips, because someone chose to put it there.
 
+### Timers
+
+Every timer running at home shows on the corkboard and across the top of the pages, and
+counts down. Each can be paused, given another minute or cancelled by touch. "Show me the
+timers" opens them.
+
+- `timers.py` reads Home Assistant's own spoken timers, so nothing changes about how a
+  speaker keeps or rings them. A delayed command, such as "turn the lamp off in 5 minutes",
+  isn't shown.
+- The last 10 seconds fill the screen in that room, then it says it's done. With a camera
+  up, or somebody typing, that stays in a strip at the bottom.
+- One can be started by touch too. It goes in a list that Home Assistant's own words work
+  on, so "cancel the pasta timer" does. It's kept in memory and lost if Home Assistant
+  restarts, the same as a spoken one.
+- The screen where it was started rings for it. A browser won't let a page make a sound
+  until it's been touched, so if that page is reloaded, it shows "Pasta is done" silently.
+  Don't rely on it for anything that matters.
+- `timer_words.py` rewords "set a pasta timer for 5 minutes", which Home Assistant doesn't
+  know.
+
+### Recipes
+
+"Show me a recipe for fish pie", in a room with a screen open, puts it on that screen with
+the ingredients to tick and the steps to turn. "Next step", "say that again", "step 3" and
+"read me the ingredients" are answered from it at home, and nothing more is sent.
+
+- It's looked up like any other question: private words hidden, the same daily limit, and
+  it asks first unless recipes are allowed. A child needs a grown-up to have allowed them.
+- `recipes.py` asks the model for one layout and reads it with plain code. If it can't be
+  read, the reply is spoken. If the reply was cut short, it isn't used.
+- It's written by a model, so times and temperatures can be wrong, and it can't know about
+  allergies. The screen says so every time.
+- It's kept in memory for 3 hours, or until someone says "close the recipe". Left alone,
+  the screen goes back to the recipe and not to the corkboard.
+- With no screen open in that room, a recipe is read out as before.
+
 To use it on a tablet, make a Home Assistant user that isn't an administrator, turn on "Can
 only log in from the local network", and sign in as them. That user can still reach
 whatever Home Assistant lets its users reach, so this keeps the page tidy and isn't a lock.

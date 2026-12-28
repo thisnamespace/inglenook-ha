@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Collection
 
-from . import brain, cameras, pages, permission, persona
+from . import brain, cameras, pages, permission, persona, recipes
 from .place_rule import ROOM_REFUSAL
 from .voice_words import DAY_OFF, KEEP_ASKING, NO_TV, NOT_AT_HOME
 
@@ -34,6 +34,7 @@ _CHILD: dict[str, str] = {
     NO_TV: "I can't find the TV. A grown-up can help with that.",
     cameras.HIDDEN: "Okay, all gone!",
     pages.NO_SCREEN: "I can't see a family screen in here.",
+    recipes.CLOSED: "Okay, the recipe's all put away!",
     KEEP_ASKING: "Okay, I'll keep asking.",
     brain.OFF: "I can't look things up here. Try asking a grown-up.",
     brain.CAPPED: "I've answered lots of questions today, so I'm having a rest. Ask me again tomorrow!",
