@@ -93,7 +93,7 @@ async def test_it_can_do_nothing_else(hass, wall, no_provider):
     """Every command Home Assistant has, bar the six that are allowed."""
     screen, *_ = await wall()
     every = set(hass.data[websocket_api.DOMAIN])
-    assert links.MAY <= every and len(links.MAY) == 6
+    assert links.MAY <= every and len(links.MAY) == 7
     calls = []
     hass.bus.async_listen("call_service", lambda e: calls.append(e.data))
     for kind in sorted(every - links.MAY):
@@ -239,3 +239,22 @@ async def test_rubbish_does_not_stop_it(wall, no_provider):
         await screen._socket.send_str(rubbish)
     assert not (await screen.ask("inglenook/board/tick", list=5))["success"]
     assert (await screen.ask("inglenook/board"))["success"]
+
+
+async def test_a_ringing_alarm_shows_and_can_be_stopped_here_only(hass, wall, no_provider):
+    from custom_components.inglenook import reminders
+
+    it, *_ = await wall()
+    kept = hass.data[reminders.REMINDERS]
+    here = next(a.id for a in ar.async_get(hass).async_list_areas() if a.name == "Kitchen")
+    there = ar.async_get(hass).async_get_or_create("Bedroom").id
+    assert (await it.ask("inglenook/board/listen", room=None))["success"]
+    for area_id in (there, here):
+        await kept.add(reminders.new("reminder", dt_util.now() - timedelta(seconds=1), area_id, what="feed the cat"))
+        await asyncio.sleep(0.05)
+    assert (await it.hears())["event"] == {"ringing": {"kind": "reminder", "words": "Feed the cat"}}
+    # It names another room, and its own is the one that stops
+    assert (await it.ask("inglenook/board/ring", room=there, do="stop"))["success"]
+    assert (await it.hears())["event"] == {"ringing": None}
+    assert list(kept._ringing) == [there]
+    await kept.async_stop()

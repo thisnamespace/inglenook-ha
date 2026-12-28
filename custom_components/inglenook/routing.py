@@ -183,7 +183,7 @@ _THING = (
 )
 _ACT = (
     r"(?:show|see|watch|view|check|open|close|shut|pop|turn|switch|put|set|arm|start"
-    r"|stop|activate|deactivate|disable|enable|lock|let)"
+    r"|stop|cancel|silence|mute|reset|clear|activate|deactivate|disable|enable|lock|let)"
 )
 # "How do locks work" is fine. "How about you open the door" is a command.
 _ASKS_ABOUT = re.compile(

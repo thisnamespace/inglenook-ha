@@ -3,7 +3,7 @@ from datetime import datetime
 
 import pytest
 
-from custom_components.inglenook import brain, manner, permission, voice_words
+from custom_components.inglenook import aloud_words, brain, manner, permission, reminder_words, voice_words
 from custom_components.inglenook.brain import request_for
 from custom_components.inglenook.day import Household, Weather, anything_else, day_report
 from custom_components.inglenook.manner import (
@@ -21,18 +21,19 @@ from custom_components.inglenook.place_rule import ROOM_REFUSAL
 
 # Said only after asking someone if it may look something up, and a child isn't asked
 _NOT_TO_CHILDREN = {"NEVER", "ALWAYS", "YES", "NO", "LEARN", "EACH_TIME", "DONT_ASK", "PERSONAL", "HEALTH", "MONEY"}
+_JUST_NAMES = {"ALARM", "REMINDER", "SET", "CANCEL", "LIST", "STOP", "SNOOZE"}
 
 
 def _lines(module):
     return {
         name: value for name, value in vars(module).items()
-        if name.isupper() and not name.startswith("_") and isinstance(value, str) and name not in _NOT_TO_CHILDREN
+        if name.isupper() and not name.startswith("_") and isinstance(value, str) and name not in _NOT_TO_CHILDREN | _JUST_NAMES
     }
 
 
 @pytest.mark.parametrize(
     "line",
-    [ROOM_REFUSAL, HELP, *_lines(voice_words).values(), *_lines(permission).values()]
+    [ROOM_REFUSAL, HELP, *_lines(voice_words).values(), *_lines(permission).values(), *_lines(reminder_words).values(), *_lines(aloud_words).values()]
     + [brain.OFF, brain.CAPPED, brain.OFFLINE, brain.NOT_WORKING, brain.NO_ANSWER],
 )
 def test_every_fixed_line_has_a_childs_version(line):
