@@ -128,6 +128,7 @@ nav button[aria-current="page"] { background: var(--tile); color: var(--on-tile)
 .done .plain { flex: none; min-height: 56px; padding: 0 24px; font-size: 20px; }
 .done .count { font-size: 44px; line-height: 48px; font-weight: 700; min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
 .done .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.camera ~ .done { top: 24px; bottom: auto; } /* clear of its Close button */
 /* The last ten seconds, and the end, take over the screen */
 .done.big { inset: 0; width: auto; transform: none; flex-direction: column; justify-content: center; gap: 28px; padding: 32px; border-radius: 0; text-align: center; }
 .done.big strong { font-size: min(9vw, 72px); line-height: 1.15; }
@@ -305,7 +306,7 @@ class InglenookBoard extends HTMLElement {
     };
     this._camera = el("div", { class: "app camera", role: "dialog", "aria-label": name }, el("div", { class: "over" }, trouble, image,
       el("div", { class: "buttons" }, el("strong", { style: { alignSelf: "center" } }, name), el("button", { type: "button", class: "strong", onclick: close }, "Close"))));
-    this.shadowRoot.append(this._camera);
+    this.shadowRoot.insertBefore(this._camera, this._last ?? this._alarm ?? null);
   }
 
   // --- timers ---------------------------------------------------------------
