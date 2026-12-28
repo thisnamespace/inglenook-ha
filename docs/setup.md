@@ -202,6 +202,33 @@ them. A level only ticks boxes, and every box can still be changed.
 Heating limits, cameras, calendars, scenes and a child's apps aren't part of a level.
 They stay off until the home sets them. No level can add a lock, a door or an alarm.
 
+## The family's screen
+
+Off until it's switched on in the options. Then Home Assistant has a page called Family
+screen, at `/family-screen`, that any browser at home can open. It's a corkboard while
+nobody is using it. A touch opens plain pages for today, the week, meals, chores and
+shopping, and it goes back to the corkboard after 2 minutes, unless that's changed.
+
+- `board.py` reads the calendars and lists that were picked, live, and stores nothing.
+  `planner.py` lays out the week and `screen/board.js` draws it.
+- Anyone in the room can see it. Trips are left out by the same rule as what's read
+  aloud, going by words such as "flight" and by events longer than a day. A school trip is
+  shown. The words can be wrong, so don't pick a calendar kept for travel.
+- Ticking something off is the only change it can make, and only on a list that was picked.
+- Words are always drawn as text, never as markup, because a stranger can write a calendar
+  invitation. Tests check that, and that the page loads nothing from the internet.
+- Each event shows the name of its calendar, so name calendars after people. A meal plan is
+  any calendar with a meal as the title of each event.
+
+To use it on a tablet, make a Home Assistant user that isn't an administrator, turn on "Can
+only log in from the local network", and sign in as them. That user can still reach
+whatever Home Assistant lets its users reach, so this keeps the page tidy and isn't a lock.
+Keeping the screen awake is up to the tablet: a browser allows a page to do it only over
+https.
+
+The fonts in `screen/fonts` are Patrick Hand (SIL Open Font License) and Permanent Marker
+(Apache License 2.0). Their licences are beside them.
+
 ## Cameras on a screen
 
 None until the home picks the cameras and the screens. Then "show me the baby monitor"

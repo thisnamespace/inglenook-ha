@@ -8,7 +8,10 @@
     "conversation"
   ],
   "after_dependencies": [
-    "assist_pipeline"
+    "assist_pipeline",
+    "frontend",
+    "http",
+    "panel_custom"
   ],
   "codeowners": [],
   "iot_class": "cloud_polling",
