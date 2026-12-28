@@ -100,9 +100,19 @@ _ASKING_NICELY = re.compile(
 )
 _HARMLESS_MY = _any(r"(?:my|our) (?=(?:homework|favourites?|maths|spellings?|project|times tables|playlists?|tea|lunch|dinner|breakfast)\b)")
 
-_POINTS_BACK = _any(r"it|that|this|them|they|those|these|he|she|him|her|his|there|instead|one")
+# "It" and "there" often point at nothing: "is it going to rain", "there's a noise"
+_POINTS_BACK = re.compile(
+    r"(?<!\bis )(?<!\bwas )(?<!\bwill )\bit\b(?!'s| is| was)|\bthere\b(?!'s| is| are| was| were)"
+    r"|\b(?:is|was|will) it (?:good|bad|better|worse|ok|okay|safe|true|worth|the same|hard|easy|expensive|spicy|open|far|nice|on|take|need|keep|freeze|work)\b"
+    r"|\b(?:that|this|them|they|those|these|he|she|him|her|his|instead|one)\b"
+)
+# Only something asked can follow on. "He's here" and "they're fighting" are just talk
+_ASKED = re.compile(
+    r"(?:who|what|when|where|why|how|which|is|are|was|were|do|does|did|can|could|will|would|should|has|have"
+    r"|and|so|then|but|or|for|in|with|without|tell|give|make|say|read|show|find|explain|repeat|spell|translate|convert|try|now|again|more|next|go on)\b"
+)
 _STARTS = re.compile(
-    r"(?:and|so|then|but|what about|how about|next|what's next|again|repeat|tell me more|more|go on|yes|no|who else|what else)\b"
+    r"(?:and|so|then|but|what about|how about|next|what's next|again|repeat|tell me more|more|go on|who else|what else)\b"
 )
 _SHORT = re.compile(r"(?:for )?(?:why|how|which|when|where)\b")
 
@@ -129,7 +139,7 @@ def carries_on(text: str) -> bool:
     length = len(said.split())
     if kind in SENSITIVE or length > 8:
         return False
-    if _POINTS_BACK.search(said):
+    if _ASKED.match(said) and _POINTS_BACK.search(said):
         return True
     vague = kind in (None, "facts")
     return vague and bool(_STARTS.match(said) or (length <= 3 and _SHORT.match(said)))

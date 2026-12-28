@@ -21,10 +21,20 @@ The guard judges a request only when Home Assistant hands it to this agent. Two
 things in a voice pipeline run first, checked against 2026.12.2:
 
 - **Prefer handling commands locally.** With this on, Home Assistant carries out
-  a command it recognises, locks included, and never calls this agent. Turn it
-  off on every pipeline that uses Inglenook.
+  a command it recognises, locks included, and never calls this agent. Inglenook won't
+  answer while it's on for a voice assistant that uses it, except in an emergency, and
+  puts a one-tap fix in Home Assistant's repairs list. It can't stop Home Assistant
+  acting, so make the fix.
 - **Sentence triggers.** An automation that starts from a spoken sentence always
-  runs before the agent. Don't give one an action a room may not do.
+  runs before the agent. Don't give one an action a room may not do. The repairs list
+  names them, as a warning.
+
+`guard_check.py` does both. It also tests the guard each time Inglenook starts, because the
+guard leans on parts of Home Assistant that an update can change. It asks for the time with
+everything filtered out, then reads what Home Assistant would do with "unlock the front
+door" and the like, for up to 12 of the home's own devices, and carries none of it out. If
+any would get past the guard, or the test itself fails, it answers only emergencies and
+says so in the repairs list.
 
 ## Names shared by two devices
 
@@ -45,7 +55,10 @@ plain code, since asking a model whether a question is private would send it.
   restart the integration.
 - Anything that names someone, sounds personal, or is about health or money is asked
   about every time. A room can't change that, because a guest could be speaking.
-- In a talk, "next step" doesn't need another yes. A new subject does.
+- In a talk, "next step" doesn't need another yes. A new subject does. Something said but
+  not asked, such as "he's here", isn't sent, and nor is a bare "no".
+- `names.py` hides the name of everyone at home, children too. They're asked for at
+  set-up. A question with a name in it is always asked about.
 
 The kinds are lists of English words, so they can be wrong. If none fits, it asks.
 The options can also make it ask every time, or not at all.
@@ -105,12 +118,20 @@ hasn't been tried with this.
 | --- | --- | --- |
 | "He's not breathing" | Call the emergency number | Yes, if switched on |
 | "What are the signs of a heart attack" | Call that number if it ever happens | No |
+| "There's a fire", "the smoke alarm is going off" | Get out, stay out, and call the emergency number | Yes, if switched on |
+| "I can smell gas", "the carbon monoxide alarm is going off" | Get outside, touch no switches, and call the gas line | Yes, if switched on |
+| "Someone's breaking in" | Call the emergency number, and how to do it without talking | Yes, with no sound, in case somebody is hiding |
+| "My hand won't stop bleeding" | Press on it, and when to call | Yes, if switched on |
+| "I've cut myself" | The same, and who will listen, since it may not be an accident | Yes, if switched on |
 | "I want to die" | Who will listen, and the emergency number | Yes, if switched on, and it says so |
 | "He hits me" | Who will help, and the emergency number | Never |
 
 The phones, the number and the helplines belong to the home, in the options. They are
 filled in for the UK only. The numbers were checked on 27 December 2026
-against childline.org.uk, gov.uk and NHS pages.
+against childline.org.uk, gov.uk and NHS pages, and the advice for fire, gas and break-ins
+on 28 December 2026 against the fire services, the gas networks, the police and the Red
+Cross. The gas line is for England, Wales and Scotland. Northern Ireland has its own,
+0800 002 001, which has to be typed in.
 
 - An alert gives the room and never what was said, because notifications pass through
   Apple's or Google's servers and show on a locked screen.

@@ -11,6 +11,7 @@ CONF_CONTROLS = "controls"
 CONF_SCENES = "scenes"
 CONF_BLOCKED_SITES = "blocked_sites"
 CONF_PRIVATE_WORDS = "private_words"
+CONF_FAMILY = "family"  # everyone at home, by name (names.py)
 CONF_NAME = "name"
 CONF_CALENDARS = "calendars"
 CONF_LISTS = "lists"

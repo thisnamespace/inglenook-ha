@@ -47,6 +47,7 @@ from .const import (
     CONF_CLIMATE_MIN,
     CONF_CONTROLS,
     CONF_DAILY_LIMIT,
+    CONF_FAMILY,
     CONF_LEVEL,
     CONF_LISTS,
     CONF_MODEL,
@@ -82,6 +83,7 @@ from .alerts import phones
 from .controls import CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .finding import every_app
 from .levels import BALANCED, LEVELS
+from .names import guessed
 from .permission import LEARN, MODES, TOPICS
 from .persona import DEFAULT_NAME, valid_name
 from .place_rule import valid_band
@@ -258,7 +260,7 @@ def _safety_form(hass: HomeAssistant, kept: dict[str, Any]) -> section:
                     # A suggestion, not a default, so it can be cleared
                     vol.Optional(key, description={"suggested_value": now[key]}): TextSelector()
                     for key in (
-                        safety.NUMBER, safety.LISTENER, safety.CHILD_LISTENER, safety.HARM_HELPLINE
+                        safety.NUMBER, safety.GAS_LINE, safety.LISTENER, safety.CHILD_LISTENER, safety.HARM_HELPLINE
                     )
                 },
             }
@@ -282,7 +284,11 @@ class InglenookConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return self.async_create_entry(
                     title="Inglenook",
                     data=_typed(user_input),
-                    options={CONF_NAME: name, **_at_level(user_input.get(CONF_LEVEL, BALANCED))},
+                    options={
+                        CONF_NAME: name,
+                        CONF_FAMILY: user_input.get(CONF_FAMILY, []),
+                        **_at_level(user_input.get(CONF_LEVEL, BALANCED)),
+                    },
                 )
             errors[CONF_NAME] = "bad_name"
         return self.async_show_form(
@@ -290,6 +296,9 @@ class InglenookConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_NAME, default=typed): TextSelector(),
+                    vol.Optional(
+                        CONF_FAMILY, default=(user_input or {}).get(CONF_FAMILY, guessed(self.hass))
+                    ): TextSelector(TextSelectorConfig(multiple=True)),
                     vol.Required(CONF_LEVEL, default=BALANCED): _level_box(),
                     **_KEY,
                 }
@@ -344,7 +353,7 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
             else:
                 user_input[CONF_NAME] = name
                 if CONF_SAFETY in user_input:  # cleared means none, not the default
-                    lines = (safety.NUMBER, safety.LISTENER, safety.CHILD_LISTENER, safety.HARM_HELPLINE)
+                    lines = (safety.NUMBER, safety.GAS_LINE, safety.LISTENER, safety.CHILD_LISTENER, safety.HARM_HELPLINE)
                     given = user_input[CONF_SAFETY]
                     user_input[CONF_SAFETY] = {
                         **given, **{line: given.get(line, "").strip() for line in lines}
@@ -422,6 +431,9 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                     CONF_DAILY_LIMIT,
                     default=current.get(CONF_DAILY_LIMIT, DEFAULT_DAILY_LIMIT),
                 ): vol.All(vol.Coerce(int), vol.Range(min=0, max=500)),
+                vol.Optional(
+                    CONF_FAMILY, default=current.get(CONF_FAMILY, guessed(self.hass))
+                ): TextSelector(TextSelectorConfig(multiple=True)),
                 vol.Optional(
                     CONF_PRIVATE_WORDS, default=current.get(CONF_PRIVATE_WORDS, [])
                 ): TextSelector(TextSelectorConfig(multiple=True)),
