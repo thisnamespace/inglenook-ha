@@ -146,3 +146,26 @@ async def test_not_through_a_cloud_voice(hass, house):
     await door()
     assert there["Hall"].played == []
     assert area(hass, "Hall")
+
+
+async def test_a_stop_on_the_way_home_still_counts_as_away(house):
+    there, person, door = await house()
+    await person("Sam", "home")
+    await person("Sam", "Work", after=1)
+    await person("Sam", "not_home", after=60)
+    await person("Sam", "home", after=6)
+    await door(after=1)
+    assert there["Hall"].words == ["Good evening, Sam. Welcome home."]
+
+
+async def test_a_busy_speaker_says_it_a_moment_later(hass, house):
+    there, person, door = await house()
+    await person("Sam", "not_home")
+    await person("Sam", "home", after=60)
+    before = hass.states.get(there["Hall"].entity_id)
+    hass.states.async_set(there["Hall"].entity_id, "listening", before.attributes)
+    await door(after=1)
+    assert there["Hall"].words == []
+    hass.states.async_set(there["Hall"].entity_id, "idle", before.attributes)
+    await door(after=1)
+    assert there["Hall"].words == ["Good evening, Sam. Welcome home."]
