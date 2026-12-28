@@ -1,0 +1,241 @@
+"""A screen with a link of its own, and no sign-in, through a real Home Assistant with its
+web pages running. Everything is invented."""
+import asyncio
+import json
+from datetime import timedelta
+from unittest.mock import patch
+
+import pytest
+from aiohttp import WSMsgType
+from homeassistant.components import websocket_api
+from homeassistant.helpers import area_registry as ar
+from homeassistant.util import dt as dt_util
+from test_day import home  # noqa: F401  (a fixture)
+from test_pins import pinned  # noqa: F401  (a fixture)
+from test_screen import PICKED, screen  # noqa: F401  (a fixture)
+from test_screen_by_voice import house  # noqa: F401  (a fixture)
+
+from custom_components.inglenook import board, links
+from custom_components.inglenook.const import DOMAIN
+
+SOCKET = "/api/inglenook/screen"
+
+
+@pytest.fixture
+def expected_lingering_timers():
+    """aiohttp's own, on a connection that has just been closed."""
+    return True
+
+
+class Wall:
+    """The page's half."""
+
+    def __init__(self, socket):
+        self._socket, self._id, self.heard = socket, 0, []
+
+    async def ask(self, kind, **more):
+        self._id += 1
+        await self._socket.send_json({"id": self._id, "type": kind, **more})
+        while True:
+            said = await self._socket.receive_json(timeout=3)
+            if said.get("id") == self._id and said["type"] == "result":
+                return said
+            self.heard.append(said)
+
+    async def hears(self):
+        return self.heard.pop(0) if self.heard else await self._socket.receive_json(timeout=3)
+
+
+async def _make(hass, hass_ws_client, room="Kitchen"):
+    area = ar.async_get(hass).async_get_or_create(room)
+    owner = await hass_ws_client(hass)
+    await owner.send_json_auto_id({"type": "inglenook/board/links", "do": "make", "room": area.id})
+    made = (await owner.receive_json())["result"]
+    return owner, area, made["path"].split("#")[1], made["links"][-1]["id"]
+
+
+async def _open(web, key):
+    socket = await web.ws_connect(SOCKET)
+    await socket.send_json({"key": key})
+    return socket
+
+
+@pytest.fixture
+def wall(hass, screen, hass_ws_client, hass_client_no_auth):  # noqa: F811
+    async def start(picked=PICKED, room="Kitchen"):
+        ask, family, chores = await screen(picked)
+        owner, area, key, link = await _make(hass, hass_ws_client, room)
+        web = await hass_client_no_auth()
+        socket = await _open(web, key)
+        assert await socket.receive_json() == {"type": "ready", "room": area.id}
+        return Wall(socket), owner, link, key, web, chores
+
+    return start
+
+
+async def test_the_board_can_be_read_and_ticked(wall, no_provider):
+    screen, _, _, _, _, chores = await wall()
+    seen = (await screen.ask("inglenook/board"))["result"]
+    assert seen["chores"][0]["items"][0]["text"] == "Lay the table"
+    assert (await screen.ask("inglenook/board/tick", list="todo.chores", uid="a", done=True))["success"]
+    assert chores.list[0].status == "completed"
+
+
+async def test_it_hears_that_something_changed(wall, no_provider):
+    screen, _, _, _, _, chores = await wall()
+    await screen.ask("inglenook/board/listen")
+    chores.list = []
+    chores.async_write_ha_state()
+    assert (await screen.hears())["event"] == {"changed": True}
+
+
+async def test_it_can_do_nothing_else(hass, wall, no_provider):
+    """Every command Home Assistant has, bar the six that are allowed."""
+    screen, *_ = await wall()
+    every = set(hass.data[websocket_api.DOMAIN])
+    assert links.MAY <= every and len(links.MAY) == 6
+    calls = []
+    hass.bus.async_listen("call_service", lambda e: calls.append(e.data))
+    for kind in sorted(every - links.MAY):
+        reply = await screen.ask(
+            kind, domain="lock", service="unlock", target={"entity_id": "lock.front_door"}, do="make", room="x", pin="x"
+        )
+        assert reply["error"]["code"] == "not_allowed", kind
+    await hass.async_block_till_done()
+    assert calls == []
+
+
+async def test_the_rest_of_home_assistant_does_not_know_it(wall, no_provider):
+    _, _, _, key, web, _ = await wall()
+    for address in ("/api/states", "/api/config", "/api/inglenook/pins/x"):
+        assert (await web.get(address, headers={"Authorization": f"Bearer {key}"})).status == 401
+    socket = await web.ws_connect("/api/websocket")
+    await socket.receive_json()
+    await socket.send_json({"type": "auth", "access_token": key})
+    assert (await socket.receive_json())["type"] == "auth_invalid"
+
+
+async def test_it_keeps_to_its_own_room(hass, wall, no_provider):
+    screen, *_ = await wall()
+    lounge = ar.async_get(hass).async_get_or_create("Lounge").id
+    kitchen = ar.async_get(hass).async_get_area_by_name("Kitchen").id
+    await screen.ask("inglenook/board/listen", room=lounge)
+    assert board.is_open_in(hass, kitchen) and not board.is_open_in(hass, lounge)
+    assert board.async_turn_page(hass, (kitchen,), "meals")
+    assert (await screen.hears())["event"] == {"page": "meals"}
+
+
+@pytest.mark.parametrize("said", [{"key": "x" * 43}, {"key": None}, {"key": ["a"]}, {}, [], "hello"])
+async def test_a_wrong_key_gets_nothing(wall, no_provider, said):
+    *_, web, _ = await wall()
+    with patch.object(links.asyncio, "sleep", return_value=None):
+        socket = await web.ws_connect(SOCKET)
+        await socket.send_json(said)
+        reply = await socket.receive(timeout=3)
+    assert reply.type is WSMsgType.CLOSE and reply.data == 4003
+
+
+async def test_only_at_home(wall, no_provider):
+    *_, key, web, _ = await wall()
+    with patch.object(links, "is_local", return_value=False):
+        assert (await web.get(SOCKET)).status == 404
+
+
+async def test_taking_a_link_back_closes_the_screen(wall, no_provider):
+    screen, owner, link, key, web, _ = await wall()
+    await owner.send_json_auto_id({"type": "inglenook/board/links", "do": "list"})
+    assert [each["open"] for each in (await owner.receive_json())["result"]["links"]] == [True]
+    await owner.send_json_auto_id({"type": "inglenook/board/links", "do": "remove", "link": link})
+    assert (await owner.receive_json())["result"]["links"] == []
+    assert (await screen._socket.receive(timeout=3)).type is WSMsgType.CLOSE
+    with patch.object(links.asyncio, "sleep", return_value=None):
+        assert (await (await _open(web, key)).receive(timeout=3)).data == 4003
+
+
+async def test_only_an_administrator_makes_one(hass, wall, hass_ws_client, hass_admin_user, no_provider):
+    await wall()
+    hass_admin_user.groups = []
+    guest = await hass_ws_client(hass)
+    for do in ("list", "make", "remove"):
+        await guest.send_json_auto_id({"type": "inglenook/board/links", "do": do, "room": "kitchen"})
+        assert (await guest.receive_json())["error"]["code"] == "unauthorized"
+
+
+async def test_the_key_is_not_kept(hass, wall, hass_storage, no_provider):
+    *_, key, _, _ = await wall()
+    await hass.async_block_till_done()
+    kept = [json.dumps(value) for name, value in hass_storage.items() if name.endswith(".links")]
+    assert kept and key not in str(hass_storage)
+
+
+async def test_removing_inglenook_forgets_every_link(hass, wall, hass_storage, no_provider):
+    *_, key, web, _ = await wall()
+    await hass.config_entries.async_remove(hass.config_entries.async_entries(DOMAIN)[0].entry_id)
+    await hass.async_block_till_done()
+    assert not [name for name in hass_storage if name.endswith(".links")]
+    assert (await web.get(SOCKET)).status == 404
+
+
+async def test_the_page_holds_nothing_and_may_load_only_its_own(wall, no_provider):
+    *_, key, web, _ = await wall()
+    page = await web.get(links.PAGE_URL)
+    words = await page.text()
+    assert page.status == 200 and "http" not in words.replace("https", "") and key not in words
+    rules = page.headers["Content-Security-Policy"]
+    assert "default-src 'none'" in rules and "frame-ancestors 'none'" in rules and "script-src 'self';" in rules
+    for file in ("wall.js", "wall.css", "board.js"):
+        assert (await web.get(f"/inglenook_screen/{file}")).status == 200
+
+
+async def test_a_pinned_photo_comes_through_the_link(hass, pinned, hass_ws_client, hass_client_no_auth, no_provider):  # noqa: F811
+    ask, pin, *_ = await pinned()
+    await pin(day=(dt_util.now().date() + timedelta(1)).isoformat())
+    _, _, key, _ = await _make(hass, hass_ws_client)
+    socket = await _open(await hass_client_no_auth(), key)
+    await socket.receive_json()
+    screen = Wall(socket)
+    up = (await screen.ask("inglenook/board"))["result"]["pins"][0]["id"]
+    assert (await screen.ask("inglenook/board/photo", pin=up))["result"].startswith("/9j/")  # a JPEG
+    assert (await screen.ask("inglenook/board/photo", pin="../../secrets"))["result"] is None
+    assert (await screen.ask("inglenook/board/unpin", pin=up))["error"]["code"] == "not_allowed"
+
+
+async def test_a_camera_the_owner_picked_comes_with_what_it_needs(hass, house, hass_ws_client, hass_client_no_auth, no_provider):  # noqa: F811
+    ask, _, _ = await house()
+    hass.states.async_set("camera.cot", "idle", {"friendly_name": "Baby monitor", "access_token": "for-the-cot"})
+    _, _, key, _ = await _make(hass, hass_ws_client)
+    socket = await _open(await hass_client_no_auth(), key)
+    await socket.receive_json()
+    screen = Wall(socket)
+    await screen.ask("inglenook/board/listen")
+    await ask("show me the baby monitor")
+    event = (await screen.hears())["event"]
+    assert event["camera"] == "camera.cot"
+    assert event["camera_state"] == {"friendly_name": "Baby monitor", "access_token": "for-the-cot"}
+
+
+async def test_with_the_screen_off_the_link_does_nothing(hass, wall, no_provider):
+    screen, _, _, key, web, _ = await wall()
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "screen": {**PICKED, "on": False}})
+    await hass.async_block_till_done()
+    assert (await screen._socket.receive(timeout=3)).type is WSMsgType.CLOSE
+    assert (await web.get(SOCKET)).status == 404
+
+
+async def test_the_link_lasts_when_a_setting_changes(hass, wall, no_provider):
+    _, _, _, key, web, _ = await wall()
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "screen": {**PICKED, "rest_after": 9}})
+    await hass.async_block_till_done()
+    socket = await _open(web, key)
+    assert (await socket.receive_json(timeout=3))["type"] == "ready"
+    await asyncio.sleep(0)
+
+
+async def test_rubbish_does_not_stop_it(wall, no_provider):
+    screen, *_ = await wall()
+    for rubbish in ("{", "[]", '{"id": "a"}', '{"id": true, "type": "inglenook/board"}'):
+        await screen._socket.send_str(rubbish)
+    assert not (await screen.ask("inglenook/board/tick", list=5))["success"]
+    assert (await screen.ask("inglenook/board"))["success"]

@@ -18,8 +18,10 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
@@ -40,6 +42,7 @@ from .day import parse_events
 from .household import ask
 from .persona import DEFAULT_NAME
 from . import timers
+from .links import PAGE_URL, Links, ScreenConnection, ScreenPage, ScreenSocket
 from .pins import CannotPin, Pins
 from .planner import DAYS, items, week
 from .recipes import KEEP_SECONDS, Cooking, Recipe
@@ -58,6 +61,7 @@ _TURN = f"{DOMAIN}_screen_turn"
 _RECIPE = f"{DOMAIN}_screen_recipe"
 _COOKING = f"{DOMAIN}_cooking"
 _WATCH = f"{DOMAIN}_timers"
+_LINKS = f"{DOMAIN}_links"
 _OPEN_IN = f"{DOMAIN}_screens_open"  # how many screens are open in each room
 
 
@@ -75,11 +79,22 @@ async def async_open_screen(hass: HomeAssistant, entry: ConfigEntry) -> None:
         hass.data[_READY] = True
         await hass.http.async_register_static_paths([StaticPathConfig(_FILES_URL, str(_FILES), False)])
         websocket_api.async_register_command(hass, _read_board)
-        for command in (_tick, _listen, _unpin, _hide_camera, _timer, _step):
+        commands = (_read_board, _tick, _listen, _unpin, _hide_camera, _timer, _step)
+        for command in (*commands[1:], _links):
             websocket_api.async_register_command(hass, command)
+        age = await hass.async_add_executor_job(lambda: max(int(f.stat().st_mtime) for f in _FILES.glob("*.*")))
+        hass.http.register_view(ScreenPage(_FILES_URL, age))
+        hass.http.register_view(
+            ScreenSocket(
+                lambda: hass.data.get(_LINKS),  # gone while the screen is off
+                {each._ws_command: (each, each._ws_schema) for each in commands},  # noqa: SLF001
+                _photo,
+            )
+        )
         hass.http.register_view(PinView)
         hass.http.register_view(PhotoView)
     hass.data[_PINS] = Pins(hass, entry.entry_id)
+    hass.data[_LINKS] = Links(hass, entry.entry_id)
     script = _FILES / "board.js"
     age = await hass.async_add_executor_job(lambda: int(script.stat().st_mtime))
     await panel_custom.async_register_panel(
@@ -96,6 +111,9 @@ async def async_open_screen(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 @callback
 def async_close_screen(hass: HomeAssistant) -> None:
+    if links := hass.data.pop(_LINKS, None):
+        # They come back by themselves if the settings were only changed
+        hass.async_create_task(links.close())
     from homeassistant.components import frontend
 
     if hass.data.get(_READY):
@@ -312,6 +330,13 @@ def _listen(
         async_dispatcher_connect(hass, _TURN, turn),
         async_dispatcher_connect(hass, CAMERA_CHANGED, camera),
     ]
+    if isinstance(connection, ScreenConnection) and (found := _settings(hass)):
+        # It can't see Home Assistant's own list of what has changed
+        @callback
+        def one_changed(_event: Event) -> None:
+            changed()
+
+        stops.append(async_track_state_change_event(hass, picked(found[0]), one_changed))
     if room:
         open_in[room] = open_in.get(room, 0) + 1
 
@@ -413,6 +438,43 @@ def _step(
         cooking.step = min(msg["step"], len(cooking.recipe.steps) - 1)
         async_show_recipe(hass, msg["room"])
     connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "inglenook/board/links",
+        vol.Required("do"): vol.In(["list", "make", "remove"]),
+        vol.Optional("room"): vol.All(str, vol.Length(min=1, max=200)),
+        vol.Optional("link"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def _links(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Links for screens that aren't signed in (links.py). Only an administrator may."""
+    links: Links | None = hass.data.get(_LINKS)
+    if links is None or not is_on(hass):
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "The family screen is off")
+        return
+    made = None
+    if msg["do"] == "make":
+        if not ar.async_get(hass).async_get_area(msg.get("room", "")):
+            connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "Pick its room first")
+            return
+        if (made := await links.make(msg["room"])) is None:
+            connection.send_error(msg["id"], websocket_api.ERR_NOT_ALLOWED, "There are too many. Take one back first")
+            return
+    elif msg["do"] == "remove":
+        await links.remove(msg.get("link", ""))
+    connection.send_result(msg["id"], {"links": await links.every(), "path": made and f"{PAGE_URL}#{made}"})
+
+
+async def _photo(hass: HomeAssistant, pin: str) -> Path | None:
+    pins = _pins(hass)
+    path = await pins.photo(pin) if pins else None
+    return path if path and await hass.async_add_executor_job(path.is_file) else None
 
 
 def _pins(hass: HomeAssistant) -> Pins | None:

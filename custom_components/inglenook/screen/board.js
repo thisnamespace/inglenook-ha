@@ -264,6 +264,7 @@ class InglenookBoard extends HTMLElement {
 
   /** Which room this screen is in is kept in this browser only. */
   get _room() {
+    if (this._hass?.onTheWall) return this._hass.room;
     try {
       return localStorage.getItem("inglenook-room") || null;
     } catch {
@@ -705,9 +706,65 @@ class InglenookBoard extends HTMLElement {
         el("option", { value: "" }, "It moves about"),
         areas.map((area) => el("option", { value: area.area_id, selected: area.area_id === this._room ? "" : null }, area.name)))),
       el("p", {}, "Then you can ask the speaker in that room to “show me the meal plan”. Leave a phone on “It moves about”."),
+      this._hass.user?.is_admin ? this._wallPart() : null,
       el("div", { class: "buttons" },
         el("button", { type: "button", class: "plain", "data-key": "ha", onclick: () => this._leave() }, "Open Home Assistant"),
         el("button", { type: "button", class: "strong", "data-key": "ok", onclick: () => { this._settings = false; this._draw(); } }, "Done"))));
+  }
+
+  /** Anyone at a signed-in screen can reach the whole of Home Assistant, locks included. */
+  _wallPart() {
+    const area = this._hass.areas?.[this._room];
+    const links = this._links;
+    if (!links) this._askLinks({ do: "list" });
+    const row = (link) => el("li", {}, el("span", {}, this._hass.areas?.[link.room]?.name ?? "A room that’s gone", el("span", { class: "who" }, `Made ${said(dayOf(link.made), { day: "numeric", month: "long" })}${link.open ? ", open now" : ""}`)),
+      el("button", { type: "button", class: "plain", "data-key": `l${link.id}`, style: { marginLeft: "auto" }, onclick: () => this._askLinks({ do: "remove", link: link.id }) }, "Take back"));
+    return el("section", { class: "group", style: { margin: "0", display: "flex", flexDirection: "column", gap: "14px" } }, el("h2", { style: { margin: "0" } }, "Keep it on a wall"),
+      el("p", { style: { margin: "0" } }, "Anyone standing at this screen can open Home Assistant and use everything in it, locks included. On a wall, use a link of its own instead. It shows the board, ticks lists, runs timers and turns recipes, and can’t do anything else."),
+      this._linkTrouble ? el("p", { class: "notice", role: "alert" }, this._linkTrouble) : null,
+      area ? null : el("p", {}, "Pick its room first."),
+      el("div", { class: "buttons", style: { justifyContent: "flex-start", flexWrap: "wrap" } },
+        el("button", { type: "button", class: "strong", "data-key": "wall", disabled: area ? null : "", onclick: () => this._toTheWall() }, this._sure ? "Yes, sign out and use the link" : "Use a link on this screen"),
+        el("button", { type: "button", class: "plain", "data-key": "copy", disabled: area ? null : "", onclick: () => this._linkFor() }, "Make a link for another screen")),
+      this._sure ? el("p", {}, "This signs Home Assistant out in this browser. You’ll need your password to sign in here again.") : null,
+      this._made ? el("label", {}, "Open this on the other screen. It’s only shown once", withValue(el("input", { type: "text", readonly: "", "data-key": "link", onfocus: (event) => event.target.select() }), this._made)) : null,
+      links?.length ? el("ul", {}, links.map(row)) : null);
+  }
+
+  async _askLinks(ask) {
+    try {
+      const { links, path } = await this._hass.callWS({ type: "inglenook/board/links", ...ask });
+      this._links = links;
+      this._linkTrouble = null;
+      if (this._settings) this._draw();
+      return path;
+    } catch (trouble) {
+      this._links ??= [];
+      this._linkTrouble = trouble?.message ?? "That didn’t work. Please try again.";
+      if (this._settings) this._draw();
+      return null;
+    }
+  }
+
+  async _linkFor() {
+    const path = await this._askLinks({ do: "make", room: this._room });
+    if (path) this._made = location.origin + path;
+    this._draw();
+  }
+
+  async _toTheWall() {
+    if (!this._sure) {
+      this._sure = true;
+      return this._draw();
+    }
+    const path = await this._askLinks({ do: "make", room: this._room });
+    if (!path) return;
+    // Taken back at Home Assistant too, so what this browser kept is no use to anyone
+    await this._hass.auth?.revoke?.().catch(() => {});
+    try {
+      localStorage.removeItem("hassTokens");
+    } catch { /* it keeps nothing */ }
+    window.location.assign(path);
   }
 
   _look() {
@@ -716,7 +773,7 @@ class InglenookBoard extends HTMLElement {
       el("div", { style: { textAlign: "center" } }, el("h1", { style: { fontSize: "28px", lineHeight: "34px" } }, pinned.title), el("p", {}, this._when(pinned))),
       this._photo(pinned),
       el("div", { class: "buttons" },
-        el("button", { type: "button", class: "plain", "data-key": "down", onclick: () => {
+        this._hass.onTheWall ? null : el("button", { type: "button", class: "plain", "data-key": "down", onclick: () => {
           if (sure) this._unpin(pinned);
           else { this._looking.sure = true; this._draw(); }
         } }, sure ? "Yes, take it down and delete it" : "Take it down"),
@@ -848,7 +905,7 @@ class InglenookBoard extends HTMLElement {
         el("div", { style: { display: "flex", gap: "12px" } },
           this._recipe ? el("button", { type: "button", class: "plain", "data-key": "recipe", onclick: () => { this._cooking = true; this._draw(); } }, "Recipe") : null,
           el("button", { type: "button", class: "plain", "data-key": "timer", onclick: () => this._setTimer() }, "Timer"),
-          el("button", { type: "button", class: "plain", "data-key": "this", onclick: () => { this._settings = true; this._draw(); } }, "This screen"),
+          this._hass.onTheWall ? null : el("button", { type: "button", class: "plain", "data-key": "this", onclick: () => { this._settings = true; this._links = this._made = this._sure = null; this._draw(); } }, "This screen"),
           el("button", { type: "button", class: "plain", "data-key": "done", onclick: () => this._rest() }, "Back to the corkboard"))),
       this._running(false),
       el("main", { class: "body" },
@@ -895,7 +952,7 @@ class InglenookBoard extends HTMLElement {
       ...(board.pins ?? []).map((pinned) => el("button", { type: "button", class: "photo", "data-key": pinned.id, onclick: () => { this._looking = { id: pinned.id, pinned }; this._draw(); } },
         this._photo(pinned), el("span", {}, pinned.title), el("span", {}, this._when(pinned) || "No date"))),
       el("section", { class: "group" }, el("p", { class: "empty" }, "A flyer, a school letter or a drawing. On a phone, open this page there to take the photo."),
-        el("button", { type: "button", class: "strong", "data-key": "new", style: { marginTop: "12px" }, onclick: () => { this._form = { title: "", day: "" }; this._draw(); this._inUse(); } }, "Pin a photo")),
+        this._hass.onTheWall ? null : el("button", { type: "button", class: "strong", "data-key": "new", style: { marginTop: "12px" }, onclick: () => { this._form = { title: "", day: "" }; this._draw(); this._inUse(); } }, "Pin a photo")),
     ];
   }
 }

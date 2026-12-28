@@ -362,9 +362,28 @@ dinners, chores, shopping and the soonest pinned photos.
   while somebody is watching something.
 - A picture sent to a TV is a copy, and stays there until it's deleted from the TV.
 
-To use it on a tablet, make a Home Assistant user that isn't an administrator, turn on "Can
-only log in from the local network", and sign in as them. That user can still reach
-whatever Home Assistant lets its users reach, so this keeps the page tidy and isn't a lock.
+### On a wall
+
+**Don't leave a tablet signed in to Home Assistant where a visitor can reach it.** Any Home
+Assistant user can control every device, locks included, administrator or not.
+
+Give it a link of its own. Sign in on the tablet as an administrator, open Family screen,
+touch it, choose "This screen", pick its room, then "Use a link on this screen". That signs
+Home Assistant out in that browser and opens the board by itself. "Make a link for another
+screen" gives one to open somewhere else, shown once.
+
+- It reads the board, ticks lists, runs timers, turns recipes, and shows a camera when
+  somebody asks for one that's allowed in that room. `links.py` lists those, and refuses
+  every other command. A test tries them all.
+- It can't pin a photo or take one down, change its room, or open Home Assistant.
+- It works on the home network only, and not through a private network such as Tailscale.
+- Anyone who copies the link can open that board while they're on the home network, so treat
+  it like a spare key to the calendar. "Take back" closes the screen at once.
+- Only a fingerprint of each link is stored. Removing Inglenook forgets them all.
+- It isn't encrypted unless Home Assistant uses https.
+- A tablet still has other apps. Use its own setting to hold it to one page, such as Guided
+  Access on an iPad.
+
 Keeping the screen awake is up to the tablet: a browser allows a page to do it only over
 https.
 
