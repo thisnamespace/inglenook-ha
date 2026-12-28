@@ -96,7 +96,14 @@ async def async_open_screen(hass: HomeAssistant, entry: ConfigEntry) -> None:
         hass.http.register_view(PinView)
         hass.http.register_view(PhotoView)
     hass.data[_PINS] = Pins(hass, entry.entry_id)
-    hass.data[_LINKS] = Links(hass, entry.entry_id)
+    links = hass.data[_LINKS] = Links(hass, entry.entry_id)
+
+    @callback
+    def room_changed(event: Event) -> None:
+        if event.data["action"] == "remove":
+            hass.async_create_task(links.forget_room(event.data["area_id"]))
+
+    entry.async_on_unload(hass.bus.async_listen(ar.EVENT_AREA_REGISTRY_UPDATED, room_changed))
     script = _FILES / "board.js"
     age = await hass.async_add_executor_job(lambda: int(script.stat().st_mtime))
     await panel_custom.async_register_panel(

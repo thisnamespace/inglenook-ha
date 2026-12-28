@@ -19,6 +19,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from .announce_words import Quiet
+from .aloud_words import wakes_nobody
 from .const import (
     CONF_ALOUD, CONF_QUIET_FROM, CONF_QUIET_ROOMS, CONF_QUIET_TO, DEFAULT_QUIET_FROM, DEFAULT_QUIET_TO, DOMAIN,
 )
@@ -98,6 +99,7 @@ def is_there(hass: HomeAssistant, speaker: Speaker) -> bool:
 
 async def _in_a_home_voice(hass: HomeAssistant, words: str) -> str | None:
     """The words as sound, or None if this home has no voice of its own."""
+    words = wakes_nobody(words)
     if "assist_pipeline" not in hass.config.components:
         return None
     from homeassistant.components import tts

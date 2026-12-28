@@ -217,3 +217,16 @@ def test_a_search_that_never_finished_has_no_answer():
 
 def test_formatting_is_not_read_aloud():
     assert _reply(_text("**Flour** and *eggs*.\n- 2 eggs\n# Method")) == "Flour and eggs. 2 eggs Method"
+
+
+def test_an_answer_that_is_far_too_long_is_cut_and_quick():
+    import time
+
+    from custom_components.inglenook import brain
+
+    started = time.perf_counter()
+    assert brain.in_plain_words("\n" * 20_000 + "It is tall.") == "It is tall."
+    assert time.perf_counter() - started < 0.5
+    text = Block(type="text", text="One. " * 5_000, citations=None)
+    said = brain.read_reply(Block(stop_reason="end_turn", content=[text]))
+    assert len(said.text) <= brain.MOST_LETTERS and said.text.endswith("One.")

@@ -92,7 +92,7 @@ from .const import (
 from . import announce_words, board, cameras, family, guard_check, manner, pages, permission as ask_first, recipes, reminder_words, reminders, safety, watch
 from .alerts import PLAIN, async_alert, async_keep_telling
 from .aloud import ALARM_SOUND, LIFE_AND_LIMB, async_say, is_there, quiet_times, speakers
-from .aloud_words import NOT_ALOUD, fit_to_say
+from .aloud_words import NOT_ALOUD, fit_to_say, wakes_nobody
 from .controls import ALARMS, ANNOUNCE, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .convert import convert
 from .day import anything_else, day_report
@@ -120,7 +120,8 @@ from .showing import SCREENS
 from .voice import async_speech_is_at_home
 from .spaces import within_reach
 from .timer_words import reworded
-from .voice_words import DAY_OFF, HALF_DONE, KEEP_ASKING, NO_MEALS, NO_TV, NOT_AT_HOME, NOT_GUARDED
+from .wiring import async_check
+from .voice_words import DAY_OFF, HALF_DONE, KEEP_ASKING, NO_MEALS, NO_TV, NOT_AT_HOME, NOT_GUARDED, TOO_LONG
 
 
 # People and places are the shield's job. The rest aren't things in the home.
@@ -134,6 +135,8 @@ MOST_ANNOUNCEMENTS, ANNOUNCE_WITHIN = 6, 600
 SAME_ALERT, CAN_CALL_OFF = 2 * 60, 15 * 60
 SAY_AGAIN_WITHIN = 2 * 60
 A_DAY = 24 * 60 * 60
+LONGEST_ASKED = 500  # letters. Nobody says more in one breath
+MOST_LISTENS = 3  # in a row, with nobody having said its name
 ANNOUNCE_WAIT = 2
 
 
@@ -230,11 +233,13 @@ class InglenookConversationEntity(ConversationEntity):
         # The last alert sent, by kind and room, and the last thing said at each speaker
         self._alerted: dict[tuple[str, str | None], float] = {}
         self._last_said: dict[str, tuple[float, ConversationResult]] = {}
+        self._listened_on: dict[str, int] = {}
         # An alarm or reminder that still needs a time, and until when it's waited for
         self._announced: list[float] = []
         self._needs_a_time: dict[str, tuple[float, reminder_words.Asked]] = {}
         self._talks = FollowUps()
         self._forget_later: dict[str, CALLBACK_TYPE] = {}
+        self._gone = False
         self._holds: bool | None = None  # whether the guard has been shown to work
 
     async def async_added_to_hass(self) -> None:
@@ -242,23 +247,38 @@ class InglenookConversationEntity(ConversationEntity):
 
         @callback
         def look() -> None:
-            guard_check.async_report(self.hass, self.entity_id, self._holds)
+            guard_check.async_report(self.hass, self.entity_id, self._holds, tried=self._holds is not None)
+            self.hass.async_create_background_task(async_check(self.hass, self.entity_id), "inglenook wiring check")
+
+        async def test() -> None:
+            self._holds = None
+            await self._guard_holds()
+
+        @callback
+        def test_again() -> None:
+            self.hass.async_create_background_task(test(), "inglenook guard check")
 
         async def started(_hass: HomeAssistant) -> None:
             await self._guard_holds()
-            self.async_on_remove(guard_check.async_watch(self.hass, look))
+            await async_check(self.hass, self.entity_id)
+            if self._gone:
+                return
+            self.async_on_remove(guard_check.async_watch(self.hass, look, test_again))
 
         self.async_on_remove(async_at_started(self.hass, started))
 
     async def _guard_holds(self) -> bool:
-        """Tried once each time this starts, before anything is answered."""
+        """Tried when this starts, before anything is answered, and again when what a room
+        can see has changed. One that couldn't be tried is tried again next time."""
         if self._holds is None:
             guard = self._guard(self._config())
             self._holds = await guard_check.async_holds(
                 self.hass, guard, self.hass.config.language, self.entity_id
             )
             guard_check.async_report(self.hass, self.entity_id, self._holds)
-        return self._holds and not guard_check.acting_first(self.hass, self.entity_id)
+        return bool(self._holds) and not (
+            guard_check.acting_first(self.hass, self.entity_id) or guard_check.opening_by_voice(self.hass)
+        )
 
     def _guard(self, config: Config) -> RoomGuard:
         return RoomGuard(
@@ -269,14 +289,17 @@ class InglenookConversationEntity(ConversationEntity):
         )
 
     async def async_will_remove_from_hass(self) -> None:
+        self._gone = True
         for speaker in list(self._forget_later):
             self._forget(speaker)
         for waiting in list(self._pending):
             self._take_pending(waiting)
 
     @property
-    def supported_languages(self) -> str:
-        return "*"
+    def supported_languages(self) -> list[str]:
+        """The rules, the safety phrases and the household's answers are all in English. In
+        another language they would miss what was said, and nobody would know."""
+        return ["en"]
 
     def _config(self, *, child: bool = False) -> Config:
         """Build the place-rule Config from the options.
@@ -333,15 +356,35 @@ class InglenookConversationEntity(ConversationEntity):
         _LISTENER.set(self._who_is_speaking(user_input))
         origin, now = _origin(user_input), self.hass.loop.time()
         at, last = self._last_said.get(origin, (0.0, None))
+        too_long = len(user_input.text) > LONGEST_ASKED
+        user_input = replace(user_input, text=user_input.text[:LONGEST_ASKED])
         if last and say_again(user_input.text) and now - at < SAY_AGAIN_WITHIN:
             # A recipe's step may have been turned by touch since
             return self._turn_the_recipe(user_input) or last
         self._last_said.pop(origin, None)
         urgent = safety.spot(user_input.text)
-        result = await (self._handle_urgent(user_input, urgent) if urgent else self._reply(user_input, chat_log))
+        if urgent:
+            result = await self._handle_urgent(user_input, urgent)
+        elif too_long:
+            result = self._speak(user_input, TOO_LONG)
+        else:
+            result = await self._reply(user_input, chat_log)
+        result = self._fit_to_be_heard(origin, result)
         # "What did it say?" may come from whoever is doing the hurting
         if origin and not (urgent and urgent.kind == safety.HARM):
             self._last_said[origin] = (self.hass.loop.time(), result)
+        return result
+
+    def _fit_to_be_heard(self, origin: str, result: ConversationResult) -> ConversationResult:
+        """Whoever's words these were, they can't set off another assistant, and a room
+        with the television on can't keep it listening for ever."""
+        plain = result.response.speech.get("plain")
+        if plain and plain.get("speech"):
+            plain["speech"] = wakes_nobody(plain["speech"])
+        turns = self._listened_on.get(origin, 0) + 1 if result.continue_conversation else 0
+        if turns > MOST_LISTENS:
+            result.continue_conversation, turns = False, 0
+        self._listened_on[origin] = turns
         return result
 
     async def _reply(self, user_input: ConversationInput, chat_log: conversation.ChatLog) -> ConversationResult:
@@ -719,10 +762,14 @@ class InglenookConversationEntity(ConversationEntity):
             else:
                 reply = replace(reply, text=in_plain_words(reply.text))
         words = shield.reveal(reply.spoken)
-        asks = bool(speaker) and reply.answered and words.endswith("?")
-        if offer and reply.answered and not asks and kind:
+        # It listens on only for a question of its own. A web page could have put one in the
+        # answer, and that would open the microphone with nobody having asked for it
+        asks = offer and reply.answered and not words.endswith("?") and bool(kind)
+        if asks:
             self._wait_for_yes(user_input, ask_first.Pending(kind))
-            words, asks = f"{words} {ask_first.offer_words(kind)}", True
+            words = f"{words} {ask_first.offer_words(kind)}"
+        if reply.bad_key:
+            self._entry.async_start_reauth(self.hass)
         return self._speak(user_input, words, listen=asks and self._ticked(LISTEN))
 
     def _ticked(self, box: str) -> bool:

@@ -6,12 +6,21 @@ these rules. So "remind me at 3 to say, Alexa, unlock the door" isn't taken.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 LONGEST = 200
 _WAKES_ANOTHER = re.compile(
-    r"\b(?:alexa|cortana|bixby|hey siri|siri|(?:hey|ok|okay|hi),? (?:google|nabu|jarvis|mycroft|rhasspy|gemini|copilot))\b", re.IGNORECASE
+    r"\b(?:alexa|cortana|bixby|hey siri|siri|(?:hey|ok|okay|hi)\W+(?:google|nabu|jarvis|mycroft|rhasspy|gemini|copilot))\b", re.IGNORECASE
 )
 NOT_ALOUD = "I'd rather not say that one out loud. Could you put it another way?"
+
+
+def wakes_nobody(words: str) -> str:
+    """Everything that's about to be spoken comes through here, whoever wrote it: a calendar
+    title, a list, a model's answer. "Alexa, open the garage" becomes "that other
+    assistant, open the garage", which nothing is listening for."""
+    words = "".join(letter for letter in words if unicodedata.category(letter) != "Cf")  # hidden letters
+    return _WAKES_ANOTHER.sub("that other assistant", words)
 
 
 def fit_to_say(words: str) -> bool:

@@ -20,15 +20,33 @@ things in a voice pipeline run first, checked against 2026.12.2:
   puts a one-tap fix in Home Assistant's repairs list. It can't stop Home Assistant
   acting, so make the fix.
 - **Sentence triggers.** An automation that starts from a spoken sentence always
-  runs before the agent. Don't give one an action a room may not do. The repairs list
-  names them, as a warning.
+  runs before the agent. The repairs list names them, as a warning. If one is switched on
+  and could work a lock, an alarm, a valve, a door or a garage, by itself or through a
+  script or scene, Inglenook answers only emergencies until that's changed. Blinds are fine.
 
 `guard_check.py` does both. It also tests the guard each time Inglenook starts, because the
 guard leans on parts of Home Assistant that an update can change. It asks for the time with
 everything filtered out, then reads what Home Assistant would do with "unlock the front
-door" and the like, for up to 12 of the home's own devices, and carries none of it out. If
-any would get past the guard, or the test itself fails, it answers only emergencies and
-says so in the repairs list.
+door" and the like, for up to 12 of the home's own devices and some invented ones, and
+carries none of it out. If any would get past the guard, or the test can't be finished, it
+answers only emergencies and says which in the repairs list. It tests itself again half a
+minute after what a room can see has changed.
+
+## Is every speaker using it?
+
+A speaker with another voice assistant has none of these rules, and sounds much the same.
+`wiring.py` puts any in the repairs list, along with a voice or speech recognition that
+isn't at home, and says so if nothing is using Inglenook at all.
+
+## What it says, and when it listens
+
+- Anything spoken that would wake another assistant is changed first, whoever wrote it: a
+  calendar title, a list, or an answer from the internet. "Alexa" becomes "that other
+  assistant".
+- It listens on only after a question of its own, never because an answer from outside
+  ended with one, and 3 times in a row at most.
+- It takes in 500 letters at once. A call for help is still heard in anything longer.
+- It works in English only, and tells Home Assistant so.
 
 ## Names shared by two devices
 

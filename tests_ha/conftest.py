@@ -5,6 +5,10 @@ import httpx2
 import pytest
 
 
+def pytest_configure(config):
+    config.addinivalue_line("markers", "tries_the_key: lets a typed key be checked with the stand-in provider")
+
+
 @pytest.fixture(autouse=True)
 def _enable_custom_integrations(enable_custom_integrations):
     yield
@@ -30,7 +34,7 @@ class Provider:
         self.content = None  # the whole content, in place of the reply's text
 
     def __call__(self, request):
-        self.requests.append(json.loads(request.content))
+        self.requests.append(json.loads(request.content or b"{}"))
         if self.offline:
             raise httpx2.ConnectError("no internet")
         if self.status != 200:
@@ -56,12 +60,23 @@ class Provider:
         )
 
 
+@pytest.fixture(autouse=True)
+def key_works(request):
+    """A key typed in is tried straight away. Only the tests about that let it happen."""
+    if request.node.get_closest_marker("tries_the_key"):
+        yield
+        return
+    with patch("custom_components.inglenook.config_flow.key_problem", return_value=None):
+        yield
+
+
 @pytest.fixture
 def provider():
     fake = Provider()
     client = httpx2.AsyncClient(transport=httpx2.MockTransport(fake))
-    with patch(
-        "custom_components.inglenook.conversation.get_async_client", return_value=client
+    with (
+        patch("custom_components.inglenook.conversation.get_async_client", return_value=client),
+        patch("custom_components.inglenook.config_flow.get_async_client", return_value=client),
     ):
         yield fake
 

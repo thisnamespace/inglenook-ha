@@ -27,6 +27,7 @@ from uuid import uuid4
 from aiohttp import WSMsgType, web
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.network import is_cloud_connection
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util.network import is_local
@@ -35,7 +36,8 @@ _LOGGER = logging.getLogger(__name__)
 
 PAGE_URL = "/inglenook/screen"
 MOST_LINKS = 20
-MOST_OPEN = 40
+MOST_OPEN, MOST_EACH, MOST_WAITING = 40, 3, 10
+CLOSED, NOT_KNOWN, FULL = 4001, 4003, 4008  # why, for the page to say
 _SAY_WHO_WITHIN = 10
 _MOST_BYTES = 16 * 1024
 
@@ -44,7 +46,7 @@ MAY = frozenset(
     f"inglenook/board{what}" for what in ("", "/tick", "/listen", "/timer", "/step", "/hide_camera", "/ring")
 )
 _GOES_BY_ROOM = frozenset(f"inglenook/board/{what}" for what in ("listen", "timer", "step", "hide_camera", "ring"))
-_PHOTO = "inglenook/board/photo"
+_PHOTO, _LISTEN = "inglenook/board/photo", "inglenook/board/listen"
 
 
 def _store(hass: HomeAssistant, entry_id: str) -> Store:
@@ -62,6 +64,7 @@ class Links:
         self._store = _store(hass, entry_id)
         self._links: dict[str, dict[str, str]] | None = None
         self._open: dict[web.WebSocketResponse, str] = {}
+        self.waiting = 0  # connected, and not yet said who they are
 
     async def _load(self) -> dict[str, dict[str, str]]:
         if self._links is None:
@@ -99,7 +102,8 @@ class Links:
         await self.close(link)
 
     def opened(self, socket: web.WebSocketResponse, link: str) -> bool:
-        if len(self._open) >= MOST_OPEN:
+        """One link can't take every place, or a tablet in a loop would shut out the rest."""
+        if len(self._open) >= MOST_OPEN or list(self._open.values()).count(link) >= MOST_EACH:
             return False
         self._open[socket] = link
         return True
@@ -111,7 +115,12 @@ class Links:
         """Close the screens using this link, or every one."""
         for socket, uses in list(self._open.items()):
             if link in (None, uses):
-                await socket.close(code=4001, message=b"closed")
+                await socket.close(code=CLOSED, message=b"closed")
+
+    async def forget_room(self, room: str) -> None:
+        """A room that has gone takes its links with it."""
+        for link in [each for each, kept in (await self._load()).items() if kept["room"] == room]:
+            await self.remove(link)
 
 
 async def async_forget_links(hass: HomeAssistant, entry_id: str) -> None:
@@ -127,6 +136,7 @@ class ScreenConnection:
     def __init__(self, hass: HomeAssistant, send: Callable[[dict[str, Any]], None]) -> None:
         self._hass, self._send = hass, send
         self.subscriptions: dict[int, Callable[[], Any]] = {}
+        self.last_id = 0
 
     @callback
     def send_message(self, message: dict[str, Any]) -> None:
@@ -207,20 +217,28 @@ class ScreenSocket(HomeAssistantView):
 
     async def get(self, request: web.Request) -> web.StreamResponse:
         hass, links = request.app["hass"], self._links()
-        if links is None or not _is_at_home(request):
+        if links is None or not _is_at_home(hass, request):
             return web.Response(status=404)
+        if links.waiting >= MOST_WAITING:
+            return web.Response(status=503)
+        links.waiting += 1
+        still_waiting = True
         socket = web.WebSocketResponse(heartbeat=30, max_msg_size=_MOST_BYTES)
-        await socket.prepare(request)
         waiting: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=200)
         connection = sending = None
         try:
+            await socket.prepare(request)
             first = await socket.receive(timeout=_SAY_WHO_WITHIN)
             said = _read(first.data) if first.type is WSMsgType.TEXT else None
             key = said.get("key") if said else None
             found = await links.find(key) if isinstance(key, str) else None
-            if found is None or not links.opened(socket, found[0]):
+            if found is None:
                 await asyncio.sleep(1)
-                await socket.close(code=4003, message=b"not known")
+                await socket.close(code=NOT_KNOWN, message=b"not known")
+                return socket
+            links.waiting, still_waiting = links.waiting - 1, False
+            if not links.opened(socket, found[0]):
+                await socket.close(code=FULL, message=b"full")
                 return socket
             room = found[1]
 
@@ -246,6 +264,7 @@ class ScreenSocket(HomeAssistantView):
         except TimeoutError:
             await socket.close()
         finally:
+            links.waiting -= still_waiting
             links.closed(socket)
             if connection:
                 connection.stop()
@@ -256,11 +275,19 @@ class ScreenSocket(HomeAssistantView):
     async def _do(self, hass: HomeAssistant, connection: ScreenConnection, room: str, msg: dict | None) -> None:
         if msg is None or type(msg.get("id")) is not int:
             return
+        if msg["id"] <= connection.last_id:
+            # Home Assistant's own rule. An id used twice would lose hold of what it opened
+            connection.send_error(msg["id"], "id_reuse", "Each message needs a higher id")
+            return
+        connection.last_id = msg["id"]
         kind = msg.get("type")
         if kind == "stop":
-            if stop := connection.subscriptions.pop(msg.get("subscription"), None):
+            subscription = msg.get("subscription")
+            if type(subscription) is int and (stop := connection.subscriptions.pop(subscription, None)):
                 stop()
             return
+        if kind == _LISTEN:
+            connection.stop()  # once is enough for one screen
         if kind == _PHOTO:
             path = await self._photo(hass, str(msg.get("pin")))
             raw = await hass.async_add_executor_job(path.read_bytes) if path else None
@@ -286,7 +313,9 @@ def _read(raw: str) -> dict[str, Any] | None:
     return said if isinstance(said, dict) else None
 
 
-def _is_at_home(request: web.Request) -> bool:
+def _is_at_home(hass: HomeAssistant, request: web.Request) -> bool:
+    if is_cloud_connection(hass):  # it comes from this machine, by way of the internet
+        return False
     try:
         return is_local(ip_address(request.remote or ""))
     except ValueError:

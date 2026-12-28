@@ -1,4 +1,6 @@
 """What the owner ticks, through a real Home Assistant. Invented devices only."""
+from unittest.mock import patch
+
 import pytest
 from homeassistant.components import conversation
 from homeassistant.core import Context, SupportsResponse
@@ -10,6 +12,8 @@ from test_entity import _add, _heating, _none_called, _setup, _speaker_in
 
 from custom_components.inglenook.brain import OFF
 from custom_components.inglenook.const import (
+    CONF_ASKING,
+    CONF_SAFETY,
     CONF_API_KEY,
     CONF_CONTROLS,
     CONF_DAILY_LIMIT,
@@ -210,3 +214,70 @@ async def test_it_can_be_set_up_with_no_key_and_then_sends_nothing(hass, no_prov
         hass, "how tall is a giraffe", None, Context(), language="en", agent_id="conversation.inglenook"
     )
     assert said.response.speech["plain"]["speech"] == OFF
+
+
+@pytest.mark.tries_the_key
+@pytest.mark.parametrize("status, offline, error", [(401, False, "bad_key"), (500, False, "cannot_check"), (200, True, "cannot_check")])
+async def test_a_key_is_tried_when_it_is_typed_in(hass, provider, status, offline, error):
+    assert await async_setup_component(hass, "homeassistant", {})
+    provider.status, provider.offline = status, offline
+    form = await _key_form(hass, "user")
+    form = await hass.config_entries.flow.async_configure(form["flow_id"], {CONF_API_KEY: "wrong"})
+    assert form["type"] == "form" and form["errors"] == {CONF_API_KEY: error}
+    assert not hass.config_entries.async_entries(DOMAIN)
+    # And none is needed at all
+    done = await hass.config_entries.flow.async_configure(form["flow_id"], {})
+    assert done["type"] == "create_entry"
+    await hass.async_block_till_done()
+
+
+@pytest.mark.tries_the_key
+async def test_a_key_that_works_is_kept_and_no_question_is_sent(hass, provider):
+    assert await async_setup_component(hass, "homeassistant", {})
+    form = await _key_form(hass, "user")
+    done = await hass.config_entries.flow.async_configure(form["flow_id"], {CONF_API_KEY: "right"})
+    await hass.async_block_till_done()
+    assert done["type"] == "create_entry" and provider.requests == [{}]
+
+
+async def test_a_key_can_be_taken_out(hass, no_provider):
+    await _setup(hass)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    form = await _key_form(hass, "reconfigure", entry_id=entry.entry_id)
+    await hass.config_entries.flow.async_configure(form["flow_id"], {})
+    await hass.async_block_till_done()
+    assert entry.data == {CONF_API_KEY: ""}
+
+
+async def test_changing_the_key_starts_it_again_once(hass, no_provider):
+    await _setup(hass)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    with patch.object(hass.config_entries, "async_reload", wraps=hass.config_entries.async_reload) as reload:
+        form = await _key_form(hass, "reconfigure", entry_id=entry.entry_id)
+        await hass.config_entries.flow.async_configure(form["flow_id"], {CONF_API_KEY: "new"})
+        await hass.async_block_till_done()
+    assert reload.call_count == 1
+
+
+async def test_a_key_that_stops_working_is_asked_for_again(hass, provider):
+    provider.status = 401
+    say = (await _setup(hass, {CONF_ASKING: "dont_ask"}))[0]
+    await say("how tall is a giraffe")
+    await hass.async_block_till_done()
+    (flow,) = hass.config_entries.flow.async_progress()
+    assert flow["context"]["source"] == "reauth" and flow["step_id"] == "reauth_confirm"
+    await hass.config_entries.flow.async_configure(flow["flow_id"], {CONF_API_KEY: "new"})
+    assert hass.config_entries.async_entries(DOMAIN)[0].data == {CONF_API_KEY: "new"}
+    await hass.async_block_till_done()
+
+
+async def test_it_asks_who_to_alert_while_it_is_being_set_up(hass, no_provider):
+    assert await async_setup_component(hass, "homeassistant", {})
+    for phone in ("mobile_app_mum", "mobile_app_dad"):
+        hass.services.async_register("notify", phone, lambda call: None)
+    form = await _key_form(hass, "user")
+    form = await hass.config_entries.flow.async_configure(form["flow_id"], {})
+    assert form["step_id"] == "phones"
+    done = await hass.config_entries.flow.async_configure(form["flow_id"], {"phones": ["mobile_app_mum"]})
+    await hass.async_block_till_done()
+    assert done["result"].options[CONF_SAFETY] == {"phones": ["mobile_app_mum"]}

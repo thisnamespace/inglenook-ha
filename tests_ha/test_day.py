@@ -227,7 +227,8 @@ async def test_it_listens_on_only_if_ticked(hass, home, provider):
     assert not await listens("unlock the front door")
     assert not await listens("how tall is a giraffe")
     provider.reply = {"text": "For how many people?", "stop_reason": "end_turn"}
-    assert await listens("find me a recipe for pancakes")
+    # A question in an answer from outside doesn't open the microphone
+    assert not await listens("find me a recipe for pancakes")
     hass.config_entries.async_update_entry(
         entry, options={**MARY, CONF_CONTROLS: [*DEFAULT_CONTROLS, DAY, FOLLOW_UPS]}
     )

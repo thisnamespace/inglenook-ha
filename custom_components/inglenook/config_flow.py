@@ -7,6 +7,7 @@ the repo: Home Assistant stores the entry on the machine.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -15,6 +16,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import section
+from homeassistant.helpers.httpx_client import get_async_client
 from homeassistant.helpers.selector import (
     ActionSelector,
     AreaSelector,
@@ -91,6 +93,7 @@ from .const import (
 )
 from . import safety
 from .alerts import phones
+from .brain import key_problem
 from .controls import ALARMS, ANNOUNCE, CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .finding import every_app
 from .levels import BALANCED, LEVELS
@@ -118,7 +121,7 @@ def _site(typed: str) -> str:
 _KEY_BOX = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 # Blank at set-up means no general questions, and nothing is ever sent
 _KEY = {vol.Optional(CONF_API_KEY): _KEY_BOX}
-_KEY_FORM = vol.Schema({vol.Required(CONF_API_KEY): _KEY_BOX})
+_KEY_FORM = vol.Schema(_KEY)
 
 
 def _tidy_name(hass: HomeAssistant, typed: str) -> str | None:
@@ -126,6 +129,21 @@ def _tidy_name(hass: HomeAssistant, typed: str) -> str | None:
     name = " ".join(typed.split())
     people = [state.name for state in hass.states.async_all("person")]
     return name if valid_name(name, people) else None
+
+
+async def _key_error(hass: HomeAssistant, key: str) -> dict[str, str]:
+    """A key is tried as it's typed in, so a wrong one isn't found out by asking a question."""
+    if not key:
+        return {}
+
+    def client() -> Any:
+        import anthropic
+
+        return anthropic.AsyncAnthropic(api_key=key, http_client=http)
+
+    http = get_async_client(hass)
+    problem = await key_problem(await hass.async_add_executor_job(client))
+    return {CONF_API_KEY: problem} if problem else {}
 
 
 def _typed(user_input: dict[str, Any]) -> dict[str, str]:
@@ -331,17 +349,17 @@ class InglenookConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors = {}
         typed = (user_input or {}).get(CONF_NAME, DEFAULT_NAME)
         if user_input is not None:
-            if name := _tidy_name(self.hass, typed):
-                return self.async_create_entry(
-                    title="Inglenook",
-                    data=_typed(user_input),
-                    options={
-                        CONF_NAME: name,
-                        CONF_FAMILY: user_input.get(CONF_FAMILY, []),
-                        **_at_level(user_input.get(CONF_LEVEL, BALANCED)),
-                    },
-                )
-            errors[CONF_NAME] = "bad_name"
+            errors = await _key_error(self.hass, _typed(user_input)[CONF_API_KEY])
+            if (name := _tidy_name(self.hass, typed)) is None:
+                errors[CONF_NAME] = "bad_name"
+            if not errors:
+                self._data = _typed(user_input)
+                self._options = {
+                    CONF_NAME: name,
+                    CONF_FAMILY: user_input.get(CONF_FAMILY, []),
+                    **_at_level(user_input.get(CONF_LEVEL, BALANCED)),
+                }
+                return await self.async_step_phones()
         return self.async_show_form(
             step_id="user",
             data_schema=vol.Schema(
@@ -357,15 +375,52 @@ class InglenookConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    async def async_step_phones(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Who hears about smoke. Asked now, since a home that never finds the setting
+        would think it was covered. With no phone to pick, the repairs list says so."""
+        found = phones(self.hass)
+        if user_input is None and found:
+            boxes = SelectSelector(
+                SelectSelectorConfig(
+                    options=[SelectOptionDict(value=k, label=v) for k, v in found.items()],
+                    multiple=True, mode=SelectSelectorMode.LIST,
+                )
+            )
+            return self.async_show_form(
+                step_id="phones", data_schema=vol.Schema({vol.Optional(safety.PHONES, default=[]): boxes})
+            )
+        chosen = (user_input or {}).get(safety.PHONES, [])
+        options = {**self._options, **({CONF_SAFETY: {safety.PHONES: chosen}} if chosen else {})}
+        return self.async_create_entry(title="Inglenook", data=self._data, options=options)
+
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
-        """Change the key and keep everything else."""
+        """Change the key, or take it out, and keep everything else."""
+        return await self._change_the_key("reconfigure", self._get_reconfigure_entry(), user_input)
+
+    async def async_step_reauth(self, _entry_data: Mapping[str, Any]) -> config_entries.ConfigFlowResult:
+        """The provider has turned the key away."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        return await self._change_the_key("reauth_confirm", self._get_reauth_entry(), user_input)
+
+    async def _change_the_key(
+        self, step: str, entry: config_entries.ConfigEntry, user_input: dict[str, Any] | None
+    ) -> config_entries.ConfigFlowResult:
+        errors = {}
         if user_input is not None:
-            return self.async_update_reload_and_abort(
-                self._get_reconfigure_entry(), data=_typed(user_input)
-            )
-        return self.async_show_form(step_id="reconfigure", data_schema=_KEY_FORM)
+            errors = await _key_error(self.hass, _typed(user_input)[CONF_API_KEY])
+            if not errors:
+                # Changing it is enough: Inglenook starts again when its settings change
+                self.hass.config_entries.async_update_entry(entry, data=_typed(user_input))
+                return self.async_abort(reason="reconfigure_successful")
+        return self.async_show_form(step_id=step, data_schema=_KEY_FORM, errors=errors)
 
     @staticmethod
     @callback
