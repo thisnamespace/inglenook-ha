@@ -222,3 +222,14 @@ async def test_a_refused_or_cut_off_reply(hass, provider, reply, spoken):
     provider.reply = reply
     say, _ = await _setup_hidden(hass)
     assert await say(QUESTION) == spoken
+
+
+async def test_names_said_other_ways_are_hidden_from_a_real_question(hass, provider):
+    hass.config.location_name = "Rowan Cottage"
+    hass.states.async_set("person.zoe", "home", {"friendly_name": "Zo\u00eb Quillfeather"})
+    say, _ = await _setup_hidden(hass)
+    for text in ("what should Zoe cook", "a present for Zoes birthday", "what do the Quillfeathers need", "what does Rowan Cottage mean", "who has 077-0090-0123"):
+        await say(text)
+    sent = str([each["messages"] for each in provider.requests]).casefold()
+    assert len(provider.requests) == 5
+    assert not any(private in sent for private in ("zoe", "zo\u00eb", "quillfeather", "rowan", "0090"))

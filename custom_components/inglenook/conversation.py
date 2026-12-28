@@ -1297,7 +1297,10 @@ class InglenookConversationEntity(ConversationEntity):
         unless this speaker is in the middle of a talk."""
         people = everyone(self.hass, self._entry.options)
         places = [state.name for state in self.hass.states.async_all("zone")]
-        words = self._entry.options.get(CONF_PRIVATE_WORDS, ())
+        words = list(self._entry.options.get(CONF_PRIVATE_WORDS, ()))
+        # "Rowan Cottage" would find the house. "Home" and "London" wouldn't
+        if len((called := self.hass.config.location_name).split()) > 1:
+            words.append(called)
         if speaker and (shield := self._talks.shield(speaker)):
             shield.know(people, places, words)
             return shield
