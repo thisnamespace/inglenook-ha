@@ -96,9 +96,12 @@ nav button[aria-current="page"] { background: var(--tile); color: var(--on-tile)
 .over { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; gap: 16px; padding: 24px 32px; background: var(--page); overflow-y: auto; }
 .over > img { flex: 1 1 200px; min-height: 160px; max-width: 100%; object-fit: contain; }
 .over .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.camera { z-index: 3; }
+.camera .over { background: #000000; }
+.camera strong { color: #FFFFFF; }
 .form { width: min(560px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
 .form label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
-.form input { font: inherit; font-weight: 400; min-height: 48px; width: 100%; padding: 8px 14px; border: 1px solid #77777C; border-radius: 12px; background: var(--card); color: var(--ink); }
+.form input, .form select { font: inherit; font-weight: 400; min-height: 48px; width: 100%; padding: 8px 14px; border: 1px solid #77777C; border-radius: 12px; background: var(--card); color: var(--ink); }
 .form img { max-height: 260px; object-fit: contain; }
 .form p { color: var(--muted); font-size: 15px; line-height: 20px; }
 button:focus-visible, input:focus-visible { outline: 3px solid #0E5A61; outline-offset: 2px; }
@@ -202,10 +205,52 @@ class InglenookBoard extends HTMLElement {
       }
     }
     this._read();
-    this._stopListening = this._hass.connection.subscribeMessage(() => this._soon(), { type: "inglenook/board/listen" });
-    this._stopListening.catch(() => {});
+    this._listen();
     this._timers = [setInterval(() => this._read(), 60_000), setInterval(() => this._clock(), 5_000)];
     this._stayAwake();
+  }
+
+  /** Which room this screen is in is kept in this browser only. */
+  get _room() {
+    try {
+      return localStorage.getItem("inglenook-room") || null;
+    } catch {
+      return null;
+    }
+  }
+
+  _listen() {
+    this._stopListening?.then((stop) => stop()).catch(() => {});
+    this._stopListening = this._hass.connection.subscribeMessage((what) => this._heard(what), { type: "inglenook/board/listen", room: this._room });
+    this._stopListening.catch(() => {});
+  }
+
+  _heard(what) {
+    if ("changed" in what) this._soon();
+    if ("camera" in what) this._show(what.camera);
+    if (!what.page || this._form) return; // nobody loses what they were typing
+    if (what.page === "rest") this._rest();
+    else this._open(Math.max(0, PAGES.findIndex((name) => name.toLowerCase() === what.page)));
+  }
+
+  _show(camera) {
+    this._camera?.remove();
+    this._camera = null;
+    if (!camera) return this._draw();
+    const state = this._hass.states[camera];
+    const name = state?.attributes.friendly_name ?? "Camera";
+    const trouble = el("p", { class: "notice", role: "alert", style: { display: "none" } }, "The picture isn’t coming through. Please go and check yourself.");
+    const fail = () => (trouble.style.display = "");
+    const image = el("img", { alt: name, onerror: fail });
+    if (state) image.src = `/api/camera_proxy_stream/${camera}?token=${state.attributes.access_token}`;
+    else fail();
+    const close = () => {
+      this._show(null);
+      this._hass.callWS({ type: "inglenook/board/hide_camera", room: this._room }).catch(() => {});
+    };
+    this._camera = el("div", { class: "app camera", role: "dialog", "aria-label": name }, el("div", { class: "over" }, trouble, image,
+      el("div", { class: "buttons" }, el("strong", { style: { alignSelf: "center" } }, name), el("button", { type: "button", class: "strong", onclick: close }, "Close"))));
+    this.shadowRoot.append(this._camera);
   }
 
   /** Browsers allow this only on a secure address. A tablet's own setting does the rest. */
@@ -242,6 +287,7 @@ class InglenookBoard extends HTMLElement {
   _open(page) {
     this._page = page;
     this._looking = null;
+    this._settings = false;
     this._draw();
     this._inUse();
   }
@@ -251,6 +297,7 @@ class InglenookBoard extends HTMLElement {
     this._page = null;
     this._form = null;
     this._looking = null;
+    this._settings = false;
     this._done.clear();
     this._draw();
     this._read();
@@ -378,6 +425,26 @@ class InglenookBoard extends HTMLElement {
         el("button", { type: "button", class: "strong", "data-key": "pin", disabled: form.busy || !form.photo ? "" : null, onclick: () => this._pinIt() }, form.busy ? "Pinning" : "Pin it"))));
   }
 
+  _thisScreen() {
+    const areas = Object.values(this._hass.areas ?? {}).sort((a, b) => a.name.localeCompare(b.name));
+    const pick = (event) => {
+      try {
+        if (event.target.value) localStorage.setItem("inglenook-room", event.target.value);
+        else localStorage.removeItem("inglenook-room");
+      } catch { /* a browser that keeps nothing has no room */ }
+      this._listen();
+    };
+    return el("div", { class: "over", role: "dialog", "aria-label": "This screen" }, el("div", { class: "form" },
+      el("h1", { style: { fontSize: "28px", lineHeight: "34px" } }, "This screen"),
+      el("label", {}, "Which room is it in?", el("select", { "data-key": "room", onchange: pick },
+        el("option", { value: "" }, "It moves about"),
+        areas.map((area) => el("option", { value: area.area_id, selected: area.area_id === this._room ? "" : null }, area.name)))),
+      el("p", {}, "Then you can ask the speaker in that room to “show me the meal plan”. Leave a phone on “It moves about”."),
+      el("div", { class: "buttons" },
+        el("button", { type: "button", class: "plain", "data-key": "ha", onclick: () => this._leave() }, "Open Home Assistant"),
+        el("button", { type: "button", class: "strong", "data-key": "ok", onclick: () => { this._settings = false; this._draw(); } }, "Done"))));
+  }
+
   _look() {
     const { pinned, sure } = this._looking;
     return el("div", { class: "over", role: "dialog", "aria-label": pinned.title },
@@ -416,7 +483,7 @@ class InglenookBoard extends HTMLElement {
     const view = this._page === null ? this._cork() : this._app();
     const at = this.shadowRoot.activeElement?.getAttribute("data-key");
     const scrolled = this.shadowRoot.querySelector(".body")?.scrollTop ?? 0;
-    this.shadowRoot.replaceChildren(style, view);
+    this.shadowRoot.replaceChildren(...[style, view, this._camera].filter(Boolean));
     if (at) this.shadowRoot.querySelector(`[data-key="${CSS_escape(at)}"]`)?.focus();
     const body = this.shadowRoot.querySelector(".body");
     if (body) body.scrollTop = scrolled;
@@ -512,7 +579,7 @@ class InglenookBoard extends HTMLElement {
       el("header", { class: "top" },
         el("div", {}, el("h1", {}, PAGES[this._page]), el("p", {}, board ? said(dayOf(board.days[0].date), { weekday: "long", day: "numeric", month: "long" }) : "")),
         el("div", { style: { display: "flex", gap: "12px" } },
-          el("button", { type: "button", class: "plain", "data-key": "ha", onclick: () => this._leave() }, "Home Assistant"),
+          el("button", { type: "button", class: "plain", "data-key": "this", onclick: () => { this._settings = true; this._draw(); } }, "This screen"),
           el("button", { type: "button", class: "plain", "data-key": "done", onclick: () => this._rest() }, "Back to the corkboard"))),
       el("main", { class: "body" },
         this._trouble ? el("p", { class: "notice", role: "alert" }, this._trouble) : null,
@@ -520,7 +587,7 @@ class InglenookBoard extends HTMLElement {
         board?.unread && this._page < 2 ? el("p", { class: "notice" }, "A calendar couldn’t be read, so something may be missing.") : null,
         board ? el("div", { class: "cols" }, this._groups(board)) : null),
       el("nav", { "aria-label": "Pages" }, pages.map((name, page) => el("button", { type: "button", "data-key": `page${page}`, "aria-current": page === this._page ? "page" : null, onclick: go(page) }, name))),
-      this._form ? this._pinForm() : this._looking ? this._look() : null);
+      this._form ? this._pinForm() : this._looking ? this._look() : this._settings ? this._thisScreen() : null);
     let from = null;
     app.addEventListener("pointerdown", (event) => {
       from = [event.clientX, event.clientY];
@@ -530,7 +597,7 @@ class InglenookBoard extends HTMLElement {
       if (!from) return;
       const [across, down] = [event.clientX - from[0], event.clientY - from[1]];
       from = null;
-      if (!this._form && !this._looking && Math.abs(across) > 80 && Math.abs(across) > 2 * Math.abs(down)) go(this._page + (across < 0 ? 1 : -1))();
+      if (!this._form && !this._looking && !this._settings && Math.abs(across) > 80 && Math.abs(across) > 2 * Math.abs(down)) go(this._page + (across < 0 ? 1 : -1))();
     });
     app.addEventListener("keydown", () => this._inUse());
     return app;

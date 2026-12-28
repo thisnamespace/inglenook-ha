@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util.hass_dict import HassKey
 
@@ -27,6 +28,8 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# Sent with the room and its camera, or None, for the family's screen (board.py)
+CAMERA_CHANGED = f"{DOMAIN}_camera_changed"
 SCREENS: HassKey[dict[str, Screens]] = HassKey(f"{DOMAIN}_screens")
 
 
@@ -97,7 +100,7 @@ class Screens:
         self._showing[area_id] = _Showing(
             camera, took, async_call_later(self._hass, self.minutes * 60, time_is_up)
         )
-        self._tell()
+        self._tell(area_id)
         return True
 
     async def _play(self, camera: str, player: str) -> bool:
@@ -115,7 +118,7 @@ class Screens:
         if shown is None:
             return
         shown.cancel()
-        self._tell()
+        self._tell(area_id)
         for player in shown.players:
             try:
                 await self._hass.services.async_call(
@@ -134,6 +137,7 @@ class Screens:
         return lambda: self._listeners.remove(listener)
 
     @callback
-    def _tell(self) -> None:
+    def _tell(self, area_id: str) -> None:
+        async_dispatcher_send(self._hass, CAMERA_CHANGED, area_id)
         for listener in list(self._listeners):
             listener()
