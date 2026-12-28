@@ -37,6 +37,14 @@ LISTENER = "listener"
 CHILD_LISTENER = "child_listener"
 HARM_HELPLINE = "harm_helpline"
 
+# The home's own detectors (detectors.py), and which wake people or only tell them
+WAKE_FOR = "wake_for"
+TELL_FOR = "tell_for"
+SAY_ALOUD = "say_aloud"
+LEAVE_OUT = "leave_out"
+SMOKE, CARBON_MONOXIDE, GAS_FOUND, WATER, BURGLAR, NOT_WORKING = "smoke", "carbon_monoxide", "gas", "water", "burglar", "not_working"
+FOUND = (SMOKE, CARBON_MONOXIDE, GAS_FOUND, WATER, BURGLAR, NOT_WORKING)
+
 SENT, FAILED, TRYING = "sent", "failed", "trying"
 
 _UK = {
@@ -56,6 +64,10 @@ def defaults(country: str | None) -> dict[str, Any]:
         PHONES: [],
         ALERT_EMERGENCY: True,
         ALERT_CRISIS: True,
+        WAKE_FOR: [SMOKE, CARBON_MONOXIDE, GAS_FOUND, WATER, BURGLAR],
+        TELL_FOR: [NOT_WORKING],
+        SAY_ALOUD: True,
+        LEAVE_OUT: [],
         **_BY_COUNTRY.get(country or "", _ANYWHERE),
     }
 
@@ -255,6 +267,17 @@ def _at_home(kind: str, number: str, gas_line: str | None, child: bool | None) -
         "Press firmly on it with something clean, and keep pressing.",
         f"If it's heavy or won't stop, call {number}.",
     ]
+
+
+_ADVICE_FOR = {SMOKE: FIRE, CARBON_MONOXIDE: FUMES, GAS_FOUND: GAS}
+
+
+def advice(found: str, settings: Mapping[str, Any], *, child: bool = False) -> str | None:
+    """What to do about what a detector has found, for everyone in the house to hear.
+    None for a leak or a burglar, where shouting about it wouldn't help."""
+    if found not in _ADVICE_FOR:
+        return None
+    return " ".join(_at_home(_ADVICE_FOR[found], settings[NUMBER] or "your emergency number", settings[GAS_LINE], child))
 
 
 def _who_to_call(lines: list[str], young: str) -> list[str]:

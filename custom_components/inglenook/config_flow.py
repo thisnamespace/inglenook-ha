@@ -281,6 +281,18 @@ def _safety_form(hass: HomeAssistant, kept: dict[str, Any]) -> section:
                     for key in (safety.ALERT_EMERGENCY, safety.ALERT_CRISIS)
                 },
                 **{
+                    vol.Optional(key, default=now[key]): SelectSelector(
+                        SelectSelectorConfig(
+                            options=list(safety.FOUND), multiple=True, mode=SelectSelectorMode.DROPDOWN, translation_key="found"
+                        )
+                    )
+                    for key in (safety.WAKE_FOR, safety.TELL_FOR)
+                },
+                vol.Required(safety.SAY_ALOUD, default=now[safety.SAY_ALOUD]): BooleanSelector(),
+                vol.Optional(safety.LEAVE_OUT, default=now[safety.LEAVE_OUT]): EntitySelector(
+                    EntitySelectorConfig(domain=["binary_sensor", "alarm_control_panel"], multiple=True)
+                ),
+                **{
                     # A suggestion, not a default, so it can be cleared
                     vol.Optional(key, description={"suggested_value": now[key]}): TextSelector()
                     for key in (
