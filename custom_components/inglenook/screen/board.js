@@ -333,7 +333,7 @@ class InglenookBoard extends HTMLElement {
 
   /** Is it this room's to show? One started here always is. */
   _isHere(timer) {
-    return this._mine.has(timer.id) || !this._room || !timer.area || timer.area === this._room;
+    return this._mine.has(timer.id) || timer.here;
   }
 
   /** The last ten seconds of a timer, large enough to see across the room. */
