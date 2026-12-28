@@ -1,7 +1,7 @@
 name: Home Assistant
 # The place rule through a real Home Assistant. On a pull request it uses the versions the
-# tests were last run with. Once a week it uses the newest Home Assistant the test tools
-# know, so a change there shows here before it reaches a home.
+# tests were last run with. Once a week it uses the newest Home Assistant, so a change there
+# shows here before it reaches a home.
 on:
   pull_request:
   schedule:
@@ -22,11 +22,15 @@ jobs:
           cache-dependency-path: tests_ha/requirements.txt
       - name: The same versions as before
         if: github.event_name == 'pull_request'
-        run: pip install -r tests_ha/requirements.txt
+        # --no-deps because the list is complete, and the test tools ask for an older
+        # Home Assistant than the one these tests run on.
+        run: pip install --no-deps -r tests_ha/requirements.txt
       - name: The newest versions
         if: github.event_name != 'pull_request'
         run: |
-          sed 's/==.*//' tests_ha/requirements.txt | grep -v '^#' > newest.txt
-          pip install --upgrade -r newest.txt
+          pip install pytest-homeassistant-custom-component
+          pip install --upgrade homeassistant
+          python tests_ha/newest.py > newest.txt
+          pip install -r newest.txt
           pip show homeassistant | head -2
       - run: python tests_ha/run.py -o asyncio_mode=auto -q tests_ha

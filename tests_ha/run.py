@@ -5,7 +5,7 @@
 These tests need Home Assistant and the test plugin installed. The shims below
 are test-harness compatibility only (they reconcile symbol locations between the
 pinned plugin and this Home Assistant build); they do not touch the code under
-test. The fast unit suite in tests/ needs none of this and is what CI runs.
+test. The fast unit suite in tests/ needs none of this.
 """
 import sys
 from pathlib import Path
