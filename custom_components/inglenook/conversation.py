@@ -27,9 +27,11 @@ from __future__ import annotations
 
 import asyncio
 import random
+from collections.abc import Mapping
 from contextvars import ContextVar
 from dataclasses import replace
 from datetime import date, datetime, timedelta
+from typing import Any
 
 from homeassistant.components import conversation
 from homeassistant.components.conversation import (
@@ -88,8 +90,8 @@ from .const import (
     count_store_key,
 )
 from . import announce_words, board, cameras, family, guard_check, manner, pages, permission as ask_first, recipes, reminder_words, reminders, safety, watch
-from .alerts import async_alert
-from .aloud import async_say, is_there, quiet_times, speakers
+from .alerts import PLAIN, async_alert, async_keep_telling
+from .aloud import ALARM_SOUND, LIFE_AND_LIMB, async_say, is_there, quiet_times, speakers
 from .aloud_words import NOT_ALOUD, fit_to_say
 from .controls import ALARMS, ANNOUNCE, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .convert import convert
@@ -99,7 +101,7 @@ from .finding import App, Film, Finder, Player
 from .follow_ups import KEEP_SECONDS, FollowUps, Turn
 from .hearing import Hearing, heard_at
 from .household import async_events, async_lists, async_read
-from .little_things import little_thing
+from .little_things import little_thing, say_again
 from .names import everyone
 from .persona import DEFAULT_NAME, asks_for_the_day, courtesy, without_name
 from .place_rule import Config, Place, ROOM_REFUSAL, valid_band
@@ -129,6 +131,9 @@ _NOT_THINGS = frozenset({"person", "zone", "weather", "sun", "conversation"})
 Offered = dict[str, tuple[Player, App | Film]]
 OFFER_SECONDS = 60
 MOST_ANNOUNCEMENTS, ANNOUNCE_WITHIN = 6, 600
+SAME_ALERT, CAN_CALL_OFF = 2 * 60, 15 * 60
+SAY_AGAIN_WITHIN = 2 * 60
+A_DAY = 24 * 60 * 60
 ANNOUNCE_WAIT = 2
 
 
@@ -138,6 +143,10 @@ _LISTENER: ContextVar[str | None] = ContextVar("listener", default=None)
 
 def _origin(user_input: ConversationInput) -> str:
     return user_input.satellite_id or user_input.device_id or ""
+
+
+def _as_heard(text: str) -> str:
+    return " ".join(text.casefold().split()).strip(" .!?")
 
 
 def _waiting_place(user_input: ConversationInput) -> str:
@@ -216,6 +225,11 @@ class InglenookConversationEntity(ConversationEntity):
         # What was last offered in each place, and until when
         self._offered_to_watch: dict[str, tuple[float, Offered]] = {}
         self._was_a_child: dict[str, bool] = {}
+        # "Play it in an hour", from a child, is still from a child in an hour
+        self._childs_commands: dict[tuple[str | None, str], float] = {}
+        # The last alert sent, by kind and room, and the last thing said at each speaker
+        self._alerted: dict[tuple[str, str | None], float] = {}
+        self._last_said: dict[str, tuple[float, ConversationResult]] = {}
         # An alarm or reminder that still needs a time, and until when it's waited for
         self._announced: list[float] = []
         self._needs_a_time: dict[str, tuple[float, reminder_words.Asked]] = {}
@@ -317,8 +331,22 @@ class InglenookConversationEntity(ConversationEntity):
     ) -> ConversationResult:
         user_input = replace(user_input, text=without_name(user_input.text, self._attr_name))
         _LISTENER.set(self._who_is_speaking(user_input))
-        if urgent := safety.spot(user_input.text):
-            return await self._handle_urgent(user_input, urgent)
+        origin, now = _origin(user_input), self.hass.loop.time()
+        at, last = self._last_said.get(origin, (0.0, None))
+        if last and say_again(user_input.text) and now - at < SAY_AGAIN_WITHIN:
+            # A recipe's step may have been turned by touch since
+            return self._turn_the_recipe(user_input) or last
+        self._last_said.pop(origin, None)
+        urgent = safety.spot(user_input.text)
+        result = await (self._handle_urgent(user_input, urgent) if urgent else self._reply(user_input, chat_log))
+        # "What did it say?" may come from whoever is doing the hurting
+        if origin and not (urgent and urgent.kind == safety.HARM):
+            self._last_said[origin] = (self.hass.loop.time(), result)
+        return result
+
+    async def _reply(self, user_input: ConversationInput, chat_log: conversation.ChatLog) -> ConversationResult:
+        if safety.false_alarm(user_input.text) and (called_off := self._call_it_off(user_input)):
+            return called_off
         if ringing := await self._stop_ringing(user_input):
             return ringing
         if not await async_speech_is_at_home(self.hass, self.entity_id):
@@ -370,6 +398,7 @@ class InglenookConversationEntity(ConversationEntity):
             if handled is not None and handled.intent_type == intent.INTENT_NEVERMIND:
                 self._forget(self._speaker(user_input))
             if self._listener(user_input):
+                self._remember_who_asked(user_input, handled)
                 self._soften(response)
             return ConversationResult(
                 response=response, conversation_id=user_input.conversation_id
@@ -439,13 +468,64 @@ class InglenookConversationEntity(ConversationEntity):
             **safety.defaults(self.hass.config.country),
             **self._entry.options.get(CONF_SAFETY, {}),
         }
-        alert = None
+        alert, room, now = None, self._room(user_input), self.hass.loop.time()
+        just_told = now - self._alerted.get((urgent.kind, room), -SAME_ALERT) < SAME_ALERT
+        if not just_told:
+            self._tell_the_house(user_input, urgent, settings)
         if safety.should_alert(urgent, settings):
-            title, message = safety.alert_words(urgent, self._room(user_input))
-            alert = await async_alert(
-                self.hass, settings[safety.PHONES], title, message, quiet=safety.should_be_quiet(urgent)
+            if just_told:
+                alert = safety.ALREADY
+            else:
+                title, message = safety.alert_words(urgent, room)
+                alert = await async_alert(
+                    self.hass, settings[safety.PHONES], title, message, quiet=safety.should_be_quiet(urgent)
+                )
+                if alert != safety.FAILED:
+                    self._alerted[(urgent.kind, room)] = now
+        words = safety.words(urgent, settings, alert, child=bool(self._listener(user_input)) or None)
+        return self._speak(user_input, safety.for_the_ear(words) if _origin(user_input) else words)
+
+    def _tell_the_house(self, user_input: ConversationInput, urgent: safety.Urgent, settings: Mapping[str, Any]) -> None:
+        """A fire that somebody has called out is said on every other speaker, as it is
+        when a smoke alarm finds it."""
+        here, kept = self._area_id(user_input), self._entry.options.get(CONF_CHILDREN, {})
+        young = {*kept.get(CONF_YOUNGER, ()), *kept.get(CONF_OLDER, ())}
+        for speaker in speakers(self.hass):
+            words = safety.for_everyone(urgent, settings, self._room(user_input), child=speaker.area_id in young)
+            if words and (here is None or speaker.area_id != here):
+                self._say_later(speaker, words, sound=ALARM_SOUND, at_least=LIFE_AND_LIMB)
+
+    def _say_later(self, speaker: Any, words: str, **how: Any) -> None:
+        self.hass.async_create_background_task(async_say(self.hass, speaker, words, **how), "inglenook warning")
+
+    def _call_it_off(self, user_input: ConversationInput) -> ConversationResult | None:
+        """"False alarm", if something has just gone to the phones. They're told who said
+        so and where, not that it's over, since it might not be them who said it."""
+        now, room = self.hass.loop.time(), self._room(user_input)
+        lately = {kind for (kind, _), at in self._alerted.items() if now - at < CAN_CALL_OFF}
+        if not lately:
+            return None
+        self._alerted.clear()
+        settings = {**safety.defaults(self.hass.config.country), **self._entry.options.get(CONF_SAFETY, {})}
+        for phone in settings[safety.PHONES]:
+            self.hass.async_create_background_task(
+                async_keep_telling(self.hass, phone, *safety.false_alarm_words(room), PLAIN), "inglenook alert"
             )
-        return self._speak(user_input, safety.words(urgent, settings, alert, child=bool(self._listener(user_input)) or None))
+        if settings[safety.SAY_ALOUD] and lately & {safety.FIRE, safety.GAS, safety.FUMES}:
+            here = self._area_id(user_input)
+            for speaker in speakers(self.hass):
+                if here is None or speaker.area_id != here:
+                    self._say_later(speaker, safety.CALLED_OFF)
+        return self._speak(user_input, safety.told_it_was_false(bool(self._listener(user_input))))
+
+    def _remember_who_asked(self, user_input: ConversationInput, handled: intent.Intent | None) -> None:
+        """Home Assistant runs a delayed command as though it had just been said, by
+        nobody in particular. This one was a child's."""
+        said = handled and handled.slots.get("conversation_command", {}).get("value")
+        if said:
+            now = self.hass.loop.time()
+            self._childs_commands = {each: at for each, at in self._childs_commands.items() if now - at < A_DAY}
+            self._childs_commands[(user_input.device_id, _as_heard(str(said)))] = now
 
     def _room(self, user_input: ConversationInput) -> str | None:
         """The room the speaker is in, if Home Assistant has been told."""
@@ -480,6 +560,9 @@ class InglenookConversationEntity(ConversationEntity):
                 kept.get(CONF_OLDER_NAMES, ()),
             )
             listener = self._hearing.listener(origin, heard, self.hass.loop.time())
+        at = self._childs_commands.get((user_input.device_id, _as_heard(user_input.text)))
+        if listener is None and at is not None and self.hass.loop.time() - at < A_DAY:
+            return manner.SOME_CHILD
         if origin and self._was_a_child.get(origin, False) != bool(listener):
             # A child and a grown-up never share a conversation
             self._was_a_child[origin] = bool(listener)
@@ -487,6 +570,7 @@ class InglenookConversationEntity(ConversationEntity):
             self._asked_the_day.pop(origin, None)
             self._offered_to_watch.pop(origin, None)
             self._needs_a_time.pop(origin, None)
+            self._last_said.pop(origin, None)
         return listener
 
     def _soften(self, response: intent.IntentResponse) -> None:
@@ -515,6 +599,11 @@ class InglenookConversationEntity(ConversationEntity):
         kind = ask_first.kind_of(text, names_someone=self._shield(None).hide(text) != text)
         if self._listener(user_input) and kind in ask_first.SENSITIVE:
             return self._speak(user_input, manner.TELL_A_GROWN_UP)
+        if self._listener(user_input) and in_a_talk and options.get(CONF_ASKING, ask_first.LEARN) == ask_first.LEARN and (
+            kind not in (None, "facts", *options.get(CONF_ALWAYS, ()))
+        ):
+            # "How about football, then" isn't covered by a yes to something else
+            return self._speak(user_input, manner.NEEDS_A_GROWN_UP)
         if self._listener(user_input) and kind in options.get(CONF_NEVER, ()):
             return self._speak(user_input, manner.ASK_A_GROWN_UP)
         if kind in options.get(CONF_NEVER, ()):

@@ -51,7 +51,6 @@ async def test_a_follow_up_carries_the_talk(hass, provider):
         "why",
         "for how long",
         "how much milk",
-        "say that again",
         "what about for six people",
         "can I use oat milk instead",
         "who else was in it",

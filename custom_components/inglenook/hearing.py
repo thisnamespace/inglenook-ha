@@ -37,7 +37,7 @@ class Hearing:
             if child is None or now - at >= STAYS_SECONDS:
                 self._last.pop(speaker, None)
                 return None
-            heard = child
+            return child  # not counted as hearing them again, or it would never end
         if heard == ADULT:
             self._last.pop(speaker, None)
             return None

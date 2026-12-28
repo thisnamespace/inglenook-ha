@@ -1,15 +1,20 @@
 """Emergencies and distress through a real Home Assistant. Phones here are
 stand-ins, and nobody real is alerted."""
 import asyncio
+import re
 
 import pytest
+from homeassistant.components import conversation
+from homeassistant.core import Context
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import area_registry as ar
 from test_day import _voice_assistant
 from test_entity import _speaker_in
+from test_detectors import until
 from test_questions import _setup_hidden
 
 from custom_components.inglenook import alerts
-from custom_components.inglenook.const import CONF_ASKING, CONF_DAILY_LIMIT, CONF_SAFETY, DOMAIN
+from custom_components.inglenook.const import CONF_ASKING, CONF_CHILDREN, CONF_DAILY_LIMIT, CONF_SAFETY, CONF_YOUNGER, DOMAIN
 from custom_components.inglenook.permission import LEARN
 from custom_components.inglenook.voice import NOT_AT_HOME
 
@@ -35,7 +40,9 @@ def home(hass):
         kitchen = _speaker_in(hass, "Kitchen")
 
         async def speak(text):
-            return await say(text, kitchen)
+            """What was said, with "9 9 9" written the usual way."""
+            said = re.sub(r"\d(?: \d)+", lambda number: number[0].replace(" ", ""), await say(text, kitchen))
+            return re.sub(r"(?<=\d), (?=\d)", " ", said)
 
         return speak, told
 
@@ -126,6 +133,83 @@ async def test_it_works_through_a_cloud_voice(hass, home):
     assert "999" in await say("he's not breathing")
     assert len(told) == 2
     assert await say("good morning") == NOT_AT_HOME
+
+
+async def test_a_speaker_says_numbers_a_digit_at_a_time(hass, home):
+    await home()
+    agent = {"agent_id": "conversation.inglenook", "context": Context(), "language": "en", "conversation_id": None}
+    kitchen = _speaker_in(hass, "Kitchen")
+    spoken = await conversation.async_converse(hass, text="he's not breathing", device_id=kitchen, **agent)
+    assert "Call 9 9 9 now" in spoken.response.speech["plain"]["speech"]
+    typed = await conversation.async_converse(hass, text="he's not breathing", **agent)
+    assert "Call 999 now" in typed.response.speech["plain"]["speech"]
+
+
+async def test_saying_it_again_does_not_alert_again(home):
+    say, told = await home()
+    await say("he's not breathing")
+    assert (await say("he's not breathing")).endswith("I've already sent an alert to the adults at home.")
+    assert len(told) == 2
+    await say("there's a fire")  # something else is wrong now
+    assert len(told) == 4
+
+
+async def test_a_false_alarm_is_passed_on_quietly(home):
+    say, told = await home()
+    assert "phone" not in await say("he's not breathing")
+    assert await say("sorry, false alarm") == "All right, I've told them it was a false alarm."
+    await until(lambda: len(told) == 4)
+    assert told[-1][1]["message"] == "Someone in the Kitchen says it was a false alarm. It's still worth checking."
+    assert "push" not in told[-1][1]["data"]
+    await say("he's not breathing")  # and a real one straight after still goes
+    assert len(told) == 6
+
+
+async def test_nobody_is_told_of_a_false_alarm_when_there_was_none(home):
+    say, told = await home()
+    await say("he hits me")
+    assert "false alarm" not in await say("false alarm") and told == []
+
+
+async def test_what_did_you_say(home):
+    say, told = await home()
+    first = await say("he's not breathing")
+    assert await say("what did you say?") == first and len(told) == 2
+    lamp = await say("turn on the kitchen lamp")
+    assert await say("pardon") == lamp
+
+
+async def test_nobody_can_ask_what_was_said_about_being_hurt(home):
+    say, _ = await home()
+    assert "Domestic Abuse" in await say("he hits me")
+    assert "Abuse" not in await say("what did you say?")
+
+
+async def test_a_fire_somebody_calls_out_is_said_in_every_other_room(hass, home):
+    from speakers import put_speakers_in
+
+    bedroom = ar.async_get(hass).async_get_or_create("Bedroom").id
+    say, _ = await home(**{CONF_CHILDREN: {CONF_YOUNGER: [bedroom]}})
+    there = await put_speakers_in(hass, "Kitchen", "Lounge", "Bedroom")
+    await say("the house is on fire")
+    await until(lambda: there["Lounge"].words and there["Bedroom"].words)
+    assert there["Lounge"].words[0].startswith("Someone in the Kitchen says there's a fire. Get everyone out now")
+    assert "Call 9 9 9" in there["Lounge"].words[0]
+    assert "shout so everyone comes with you" in there["Bedroom"].words[0]
+    assert not there["Kitchen"].words
+    await say("false alarm")
+    await until(lambda: there["Lounge"].words[-1] == "That was a false alarm.")
+
+
+async def test_nothing_private_is_said_in_another_room(hass, home):
+    from speakers import put_speakers_in
+
+    say, _ = await home()
+    there = await put_speakers_in(hass, "Kitchen", "Lounge")
+    for text in ("I want to die", "he hits me", "there's someone in the house", "I hurt myself"):
+        await say(text)
+    await asyncio.sleep(0.2)
+    assert not there["Lounge"].words
 
 
 async def _options(hass, typed):
