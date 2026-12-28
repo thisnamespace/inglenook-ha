@@ -17,6 +17,8 @@ _LOUD = {
     "priority": "high",
     "channel": "alarm_stream",
 }
+# Shown at once, with no sound
+_QUIET = {"push": {"sound": "none", "interruption-level": "time-sensitive"}, "ttl": 0, "priority": "high", "channel": "Inglenook silent", "importance": "low"}
 
 
 def phones(hass: HomeAssistant) -> dict[str, str]:
@@ -29,14 +31,14 @@ def phones(hass: HomeAssistant) -> dict[str, str]:
     }
 
 
-async def async_alert(hass: HomeAssistant, chosen: Sequence[str], title: str, message: str) -> str:
+async def async_alert(hass: HomeAssistant, chosen: Sequence[str], title: str, message: str, *, quiet: bool = False) -> str:
     """Tell every phone at once. It waits a moment to hear whether that worked, so
     nobody is told help has been alerted when it hasn't."""
 
     async def tell(phone: str) -> bool:
         try:
             await hass.services.async_call(
-                "notify", phone, {"title": title, "message": message, "data": _LOUD}, blocking=True
+                "notify", phone, {"title": title, "message": message, "data": _QUIET if quiet else _LOUD}, blocking=True
             )
         except Exception:  # noqa: BLE001  any failure means this phone wasn't told
             return False
