@@ -258,3 +258,64 @@ async def test_a_ringing_alarm_shows_and_can_be_stopped_here_only(hass, wall, no
     assert (await it.hears())["event"] == {"ringing": None}
     assert list(kept._ringing) == [there]
     await kept.async_stop()
+
+
+async def test_one_screen_cannot_shut_out_the_rest(hass, wall, no_provider, monkeypatch):
+    first, owner, _, key, web, _ = await wall()
+    more = [await _open(web, key) for _ in range(links.MOST_EACH - 1)]
+    for each in more:
+        assert (await each.receive_json())["type"] == "ready"
+    full = await (await _open(web, key)).receive(timeout=3)
+    assert full.data == links.FULL  # not "not known", which would tell them to make a new link
+    assert (await first.ask("inglenook/board"))["success"]
+    await more[0].close()
+    await asyncio.sleep(0.05)
+    assert (await (await _open(web, key)).receive_json())["type"] == "ready"
+
+
+async def test_connections_that_never_say_who_they_are_are_limited(wall, no_provider):
+    screen, _, _, key, web, _ = await wall()
+    silent = [await web.ws_connect(SOCKET) for _ in range(links.MOST_WAITING)]
+    assert (await web.get(SOCKET)).status == 503
+    for each in silent:
+        await each.close()
+    await asyncio.sleep(0.05)
+    assert (await (await _open(web, key)).receive_json())["type"] == "ready"
+    assert (await screen.ask("inglenook/board"))["success"]
+
+
+async def test_an_id_used_twice_opens_nothing(hass, wall, no_provider):
+    screen, _, _, _, _, _ = await wall()
+    room = ar.async_get(hass).async_get_or_create("Kitchen").id
+    for _ in range(3):
+        await screen.ask("inglenook/board/listen")
+    assert hass.data["inglenook_screens_open"][room] == 1
+    for _ in range(3):
+        await screen._socket.send_json({"id": 2, "type": "inglenook/board/listen"})
+    assert (await screen.ask("inglenook/board"))["success"]
+    assert hass.data["inglenook_screens_open"][room] == 1
+    assert any(each.get("error", {}).get("code") == "id_reuse" for each in screen.heard)
+
+
+@pytest.mark.parametrize("odd", [["x"], {"a": 1}, None, True, "1"])
+async def test_an_odd_message_does_not_break_the_connection(wall, no_provider, caplog, odd):
+    screen, _, _, _, _, _ = await wall()
+    await screen.ask("inglenook/board/listen")  # or there's nothing to look through
+    screen._id += 1
+    await screen._socket.send_json({"id": screen._id, "type": "stop", "subscription": odd})
+    assert (await screen.ask("inglenook/board"))["success"]
+    assert "Error handling" not in caplog.text
+
+
+async def test_a_room_that_goes_takes_its_link_with_it(hass, wall, no_provider):
+    screen, _, _, key, web, _ = await wall()
+    areas = ar.async_get(hass)
+    areas.async_delete(areas.async_get_or_create("Kitchen").id)
+    assert (await screen._socket.receive(timeout=3)).data == links.CLOSED
+    assert (await (await _open(web, key)).receive(timeout=3)).data == links.NOT_KNOWN
+
+
+async def test_it_is_not_there_from_the_internet(wall, no_provider):
+    _, _, _, _, web, _ = await wall()
+    with patch.object(links, "is_cloud_connection", return_value=True):
+        assert (await web.get(SOCKET)).status == 404

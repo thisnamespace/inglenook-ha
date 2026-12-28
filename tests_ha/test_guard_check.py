@@ -1,4 +1,5 @@
 """Is the guard still in the way? Through a real Home Assistant, with invented devices."""
+import asyncio
 from unittest.mock import patch
 
 import pytest
@@ -8,7 +9,7 @@ from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.setup import async_setup_component
 from test_entity import _setup
 
-from custom_components.inglenook import guard_check
+from custom_components.inglenook import guard_check, wiring
 from custom_components.inglenook.const import DOMAIN
 from custom_components.inglenook.routing import RoomGuard
 from custom_components.inglenook.voice_words import NOT_GUARDED
@@ -97,6 +98,31 @@ async def test_if_an_update_took_something_away(hass):
     with patch.object(DefaultAgent, "async_recognize_intents", side_effect=TypeError):
         say, _ = (await _setup(hass))[:2]
         assert await say("turn on the kitchen lamp") == NOT_GUARDED
+        assert _issues(hass) == {guard_check.UNSURE}  # not "it didn't hold", which nobody knows
+    assert await say("turn on the kitchen lamp") != NOT_GUARDED  # and it tries again by itself
+    assert _issues(hass) == set()
+
+
+async def test_a_home_with_nothing_to_unlock_is_still_tested(hass):
+    """With no lock shown to a room there was nothing to try, so anything passed."""
+    def lets_locks_through(self, result):
+        return getattr(result.entities.get("domain"), "value", "") != "lock"
+
+    await _setup(hass)
+    with patch.object(RoomGuard, "__call__", lets_locks_through), patch.object(guard_check, "_sentences", return_value=[]):
+        assert await guard_check.async_holds(hass, RoomGuard(), "en", "conversation.inglenook") is False
+
+
+async def test_it_is_tested_again_when_a_room_can_see_something_new(hass, monkeypatch):
+    monkeypatch.setattr(guard_check, "CHECK_AGAIN", 0.05)
+    say, _ = (await _setup(hass))[:2]
+    assert await say("turn on the kitchen lamp") != NOT_GUARDED
+    with patch.object(guard_check, "async_holds", return_value=False) as tried:
+        er.async_get(hass).async_get_or_create("lock", "test", "back", suggested_object_id="back_door")
+        await asyncio.sleep(0.2)
+        assert tried.call_count == 1
+        assert await say("turn on the kitchen lamp") == NOT_GUARDED
+    assert guard_check.BROKEN in _issues(hass)
 
 
 async def test_an_emergency_is_still_answered(hass):
@@ -131,7 +157,8 @@ async def test_somebody_elses_voice_assistant_is_left_alone(hass):
     (pipeline,) = async_get_pipelines(hass)
     await async_update_pipeline(hass, pipeline, prefer_local_intents=True)
     await hass.async_block_till_done()
-    assert await say("turn on the kitchen lamp") != NOT_GUARDED and _issues(hass) == set()
+    assert await say("turn on the kitchen lamp") != NOT_GUARDED
+    assert _issues(hass) == {wiring.NOT_CHOSEN}  # it isn't stopped, but nobody is using it either
 
 
 async def test_an_automation_that_listens_is_pointed_out(hass):
@@ -142,3 +169,48 @@ async def test_an_automation_that_listens_is_pointed_out(hass):
     assert await say("turn on the kitchen lamp") != NOT_GUARDED  # a warning, so it carries on
     issue = ir.async_get(hass).async_get_issue(DOMAIN, guard_check.LISTENS)
     assert issue.translation_placeholders == {"names": "Open sesame"}
+
+
+def _spoken(name, *actions, grouped=False):
+    heard = {"trigger": "conversation", "command": name.lower()}
+    return {"alias": name, "triggers": [{"triggers": [heard]}] if grouped else [heard], "actions": list(actions)}
+
+
+UNLOCK = {"action": "lock.unlock", "target": {"entity_id": "lock.front_door"}}
+
+
+@pytest.mark.parametrize("actions, grouped", [
+    ([UNLOCK], False),
+    ([UNLOCK], True),
+    ([{"choose": [{"conditions": [], "sequence": [UNLOCK]}]}], False),
+    ([{"action": "cover.open_cover", "target": {"entity_id": "cover.garage"}}], False),
+    ([{"action": "homeassistant.toggle", "target": {"entity_id": ["light.lamp", "cover.garage"]}}], False),
+    ([{"action": "cover.open_cover", "target": {"area_id": "garage"}}], False),
+    ([{"action": "script.let_them_in"}], False),
+    ([{"action": "script.turn_on", "target": {"entity_id": "script.let_them_in"}}], False),
+    ([{"action": "scene.turn_on", "target": {"entity_id": "scene.arriving"}}], False),
+    ([{"action": "alarm_control_panel.alarm_disarm", "target": {"entity_id": "alarm_control_panel.home"}}], False),
+])
+async def test_a_sentence_that_could_open_the_door_stops_it(hass, actions, grouped):
+    hass.states.async_set("cover.garage", "closed", {"device_class": "garage"})
+    hass.states.async_set("scene.arriving", "x", {"entity_id": ["light.lamp", "lock.front_door"]})
+    assert await async_setup_component(hass, "script", {"script": {"let_them_in": {"sequence": [UNLOCK]}}})
+    assert await async_setup_component(hass, "automation", {"automation": [_spoken("Open sesame", *actions, grouped=grouped)]})
+    say, _ = (await _setup(hass))[:2]
+    assert await say("turn on the kitchen lamp") == NOT_GUARDED
+    assert _issues(hass) == {guard_check.OPENS}
+    await hass.services.async_call("automation", "turn_off", {"entity_id": "automation.open_sesame"}, blocking=True)
+    assert await say("turn on the kitchen lamp") != NOT_GUARDED
+
+
+@pytest.mark.parametrize("action", [
+    {"action": "light.turn_on", "target": {"entity_id": "light.lamp"}},
+    {"action": "cover.close_cover", "target": {"entity_id": "cover.blind"}},
+    {"action": "notify.notify", "data": {"message": "Who said lock?"}},
+])
+async def test_a_sentence_that_opens_nothing_is_only_pointed_out(hass, action):
+    hass.states.async_set("cover.blind", "open", {"device_class": "blind"})
+    assert await async_setup_component(hass, "automation", {"automation": [_spoken("Film night", action, grouped=True)]})
+    say, _ = (await _setup(hass))[:2]
+    assert await say("turn on the kitchen lamp") != NOT_GUARDED
+    assert _issues(hass) == {guard_check.LISTENS}

@@ -20,11 +20,36 @@
         "title": "Change the key",
         "data": {
           "api_key": "New Anthropic API key"
+        },
+        "data_description": {
+          "api_key": "Leave this blank to take the key out. Inglenook then works without an AI and sends nothing."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Anthropic has turned the key away",
+        "description": "It may have been taken back, or have run out. Everything at home still works. Add a new one to ask general questions again.",
+        "data": {
+          "api_key": "New Anthropic API key"
+        },
+        "data_description": {
+          "api_key": "Leave this blank to take the key out. Inglenook then works without an AI and sends nothing."
+        }
+      },
+      "phones": {
+        "title": "Who should hear about smoke, gas or an emergency?",
+        "description": "These phones get a loud alert, through silent mode where the phone allows it. Pick the grown-ups' phones. Afterwards, press the \"Inglenook test alert\" button with each one on silent.\n\nThen give each speaker this assistant: Settings, Voice assistants, and choose Inglenook as the conversation agent. A speaker with another assistant has none of these rules.",
+        "data": {
+          "phones": "Phones to alert"
+        },
+        "data_description": {
+          "phones": "Leave it empty and nobody is told. You can choose later, under Safety and medical."
         }
       }
     },
     "error": {
-      "bad_name": "Use letters only, and not the name of someone at home or of another company's assistant."
+      "bad_name": "Use letters only, and not the name of someone at home or of another company's assistant.",
+      "bad_key": "Anthropic didn't accept that key. Check that all of it was copied.",
+      "cannot_check": "Couldn't reach Anthropic to try the key. Try again, or leave it blank and add it later."
     },
     "abort": {
       "reconfigure_successful": "The key has been changed.",
@@ -287,6 +312,26 @@
     "phone_gone": {
       "title": "A phone chosen for alerts has gone",
       "description": "Home Assistant no longer knows: {names}. That can happen with a new phone, or when the app is signed in again. Pick the phones again in Inglenook's settings, under Safety and medical, and press the \"Inglenook test alert\" button."
+    },
+    "opens_by_voice": {
+      "title": "An automation could open or unlock something for anyone who speaks",
+      "description": "These start from something said out loud, and can work a lock, a door, a garage, a valve or the burglar alarm: {names}. They run before any assistant, so Inglenook can't stop them, whoever is speaking, a visitor or the television included. Inglenook will only answer in an emergency until they're switched off, or start from something other than a spoken sentence."
+    },
+    "guard_not_checked": {
+      "title": "Inglenook couldn't test its rules, so it has stopped",
+      "description": "The rules that keep locks, doors and alarms away from a room couldn't be tested, so Inglenook will only answer in an emergency. It tries again each time somebody speaks to it. If this doesn't clear by itself, look in Home Assistant's log, and for an update to Inglenook."
+    },
+    "not_chosen": {
+      "title": "No voice assistant is using Inglenook yet",
+      "description": "Open Settings, Voice assistants, pick the one your speakers use, and choose Inglenook as its conversation agent. Leave \"Prefer handling commands locally\" off."
+    },
+    "speaker_elsewhere": {
+      "title": "Some speakers aren't using Inglenook",
+      "description": "These have another voice assistant: {names}. None of Inglenook's rules apply to them: what a room may do, a child's words, or what happens if somebody calls for help. If that's on purpose, you can ignore this. Otherwise change the assistant on the speaker's own page in Home Assistant."
+    },
+    "cloud_voice": {
+      "title": "What's said would leave your home",
+      "description": "These voice assistants hear or speak through a cloud service: {names}. Inglenook will only answer in an emergency until both run at home. Change them under Settings, Voice assistants."
     }
   }
 }

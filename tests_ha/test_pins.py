@@ -163,3 +163,17 @@ async def test_other_screens_hear_at_once(hass, pinned, no_provider, hass_ws_cli
     assert (await other.receive_json())["success"]
     await pin()
     assert (await other.receive_json(timeout=2))["event"] == {"changed": True}
+
+
+def test_a_small_file_that_unpacks_to_something_huge_is_refused():
+    from custom_components.inglenook import pins
+
+    def picture(size, kind):
+        out = BytesIO()
+        Image.new("RGB", size, "white").save(out, kind)
+        return out.getvalue()
+
+    with pytest.raises(pins.CannotPin):
+        pins.tidied(picture((7_000, 7_000), "PNG"))  # 49 million pixels in a few kilobytes
+    with Image.open(BytesIO(pins.tidied(picture((8_000, 6_000), "JPEG")))) as kept:  # a phone's 48 megapixels
+        assert max(kept.size) == 1_800

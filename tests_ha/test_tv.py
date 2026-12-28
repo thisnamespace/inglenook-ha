@@ -25,7 +25,7 @@ from test_children import EVERYTHING
 from test_day import MARY, home  # noqa: F401  (a fixture)
 from test_entity import _speaker_in
 
-from custom_components.inglenook import finding, manner
+from custom_components.inglenook import finding, guard_check, manner
 from custom_components.inglenook.const import CONF_ALWAYS, CONF_ASKING, CONF_CHILDREN, CONF_CONTROLS, DOMAIN
 from custom_components.inglenook.controls import WATCH
 from custom_components.inglenook.permission import LEARN
@@ -373,6 +373,7 @@ async def test_it_is_remembered_for_as_long_as_the_app_is_closed(hass, closed, m
     say, tv, library = await closed()
     await say("watch the tin robot")
     library.comes_and_goes(False)
+    monkeypatch.setattr(guard_check, "CHECK_AGAIN", 10**9)  # or it tests itself as the clock jumps
     now = hass.loop.time()
     monkeypatch.setattr(hass.loop, "time", lambda: now + 5 * finding.KEEP_FILMS_SECONDS)
     assert (await say("suggest a film")).startswith("How about ")

@@ -8,22 +8,26 @@ says so in Home Assistant's repairs list, and stops Inglenook working where it h
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from datetime import datetime
+from types import SimpleNamespace
 from typing import Any
 
 from homeassistant.components import conversation
 from homeassistant.components.conversation import ConversationInput, async_get_chat_log
 from homeassistant.components.conversation.agent_manager import get_agent_manager
-from homeassistant.components.homeassistant.exposed_entities import async_should_expose
+from homeassistant.components.homeassistant.exposed_entities import async_listen_entity_updates, async_should_expose
 from homeassistant.core import Context, Event, HomeAssistant, callback
-from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
 from homeassistant.helpers.chat_session import async_get_chat_session
+from homeassistant.helpers.event import async_call_later
 
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
-ACTS_FIRST, LISTENS, BROKEN = "acts_first", "listens_itself", "guard_broken"
+ACTS_FIRST, LISTENS, OPENS, BROKEN, UNSURE = "acts_first", "listens_itself", "opens_by_voice", "guard_broken", "guard_not_checked"
+CHECK_AGAIN = 30  # seconds after the last change to what a room can see
 
 # What a room never gets, and how somebody would ask. The most serious first
 _NEVER = {
@@ -48,25 +52,101 @@ def acting_first(hass: HomeAssistant, agent_id: str) -> list[Any]:
     return [p for p in async_get_pipelines(hass) if p.conversation_engine == agent_id and p.prefer_local_intents]
 
 
+def _triggers(found: Any) -> Iterator[dict]:
+    """Each trigger, however they've been grouped."""
+    for each in found if isinstance(found, list) else [found]:
+        if isinstance(each, dict) and each.get("enabled") is not False:
+            if "triggers" in each:
+                yield from _triggers(each["triggers"])
+            else:
+                yield each
+
+
+def _listening(hass: HomeAssistant) -> Iterator[Any]:
+    for automation in getattr(hass.data.get("automation"), "entities", ()):
+        config = getattr(automation, "raw_config", None) or {}
+        triggers = _triggers(config.get("triggers") or config.get("trigger") or [])
+        if any("conversation" in (each.get("trigger"), each.get("platform")) for each in triggers):
+            yield automation
+
+
 @callback
 def listening_themselves(hass: HomeAssistant) -> list[str]:
-    """The automations that start from a spoken sentence. Those run before any assistant."""
-    component = hass.data.get("automation")
-    found = []
-    for automation in getattr(component, "entities", ()):
-        config = getattr(automation, "raw_config", None) or {}
-        triggers = config.get("triggers") or config.get("trigger") or []
-        for trigger in triggers if isinstance(triggers, list) else [triggers]:
-            if isinstance(trigger, dict) and "conversation" in (trigger.get("trigger"), trigger.get("platform")):
-                found.append(automation.name or automation.entity_id)
-                break
-    return found
+    """What starts from a spoken sentence. Those run before any assistant."""
+    found = [automation.name or automation.entity_id for automation in _listening(hass)]
+    # Home Assistant's own list of the sentences it's waiting for, in case one came another way
+    heard = get_agent_manager(hass).trigger_sentences
+    return found or [f"\u201c{sentence}\u201d" for sentence in heard]
 
 
-async def async_holds(hass: HomeAssistant, drops: Callable[[Any], bool], language: str, agent_id: str) -> bool:
-    """Try what a room must never do, on this home's own devices. Nothing is carried out:
-    the first part asks only for the time, and the second only reads what Home Assistant
-    would have done. Anything unexpected counts as a no."""
+# Blinds are no way into a house. A cover that doesn't say what it is might be
+_ONLY_BLINDS = frozenset({"awning", "blind", "curtain", "shade", "shutter"})
+_WAYS_IN = ("lock", "alarm_control_panel", "cover", "valve")
+
+
+@callback
+def opening_by_voice(hass: HomeAssistant) -> list[str]:
+    """The ones, switched on, that could unlock or open something. A sentence said in any
+    room would do it, whoever said it, and Inglenook would never hear about it."""
+    return [
+        automation.name or automation.entity_id
+        for automation in _listening(hass)
+        if automation.is_on and _could_open(hass, getattr(automation, "raw_config", None) or {}, set())
+    ]
+
+
+def _strings(found: Any) -> Iterator[str]:
+    if isinstance(found, str):
+        yield from (each.strip() for each in found.split(","))
+    elif isinstance(found, dict):
+        for each in found.values():
+            yield from _strings(each)
+    elif isinstance(found, (list, tuple, set)):
+        for each in found:
+            yield from _strings(each)
+
+
+def _could_open(hass: HomeAssistant, config: Any, seen: set[str]) -> bool:
+    """Going by what its actions name: a service, a device or an entity, and what's inside
+    any script or scene it runs."""
+    actions = config.get("actions") or config.get("action") or config.get("sequence") if isinstance(config, dict) else config
+    names = set(_strings(actions)) - seen
+    covers = {each for each in names if each.startswith("cover.")}
+    if covers and not any(hass.states.get(each) for each in covers) and not any(dr.async_get(hass).async_get(each) for each in names):
+        return True  # "open every cover in this room", which may have a garage door in it
+    for each in names:
+        seen.add(each)
+        domain, _, name = each.partition(".")
+        if domain in _WAYS_IN and (not name and domain != "cover" or name and _is_a_way_in(hass, each)):
+            return True
+        if device := dr.async_get(hass).async_get(each):
+            if any(_is_a_way_in(hass, entry.entity_id) for entry in er.async_entries_for_device(er.async_get(hass), device.id)):
+                return True
+        if domain == "scene" and (scene := hass.states.get(each)) and _could_open(hass, list(scene.attributes.get("entity_id", ())), seen):
+            return True
+        if domain == "script" and (scripts := hass.data.get("script")):
+            script = scripts.get_entity(each)
+            if script is not None and _could_open(hass, getattr(script, "raw_config", None) or {}, seen):
+                return True
+    return False
+
+
+def _is_a_way_in(hass: HomeAssistant, name: str) -> bool:
+    """A lock, an alarm, a valve, a garage door, or one of the actions for them."""
+    domain, _, _ = name.partition(".")
+    if domain != "cover" or (state := hass.states.get(name)) is None:
+        # "cover.open_cover" is judged by the cover it's for
+        return domain in _WAYS_IN and domain != "cover"
+    return state.attributes.get("device_class") not in _ONLY_BLINDS
+
+
+async def async_holds(hass: HomeAssistant, drops: Callable[[Any], bool], language: str, agent_id: str) -> bool | None:
+    """Try what a room must never do, on this home's own devices, and on invented ones in
+    case it has none. Nothing is carried out: the first part asks only for the time, and the
+    rest only reads what Home Assistant would have done.
+
+    False means something got through. None means it couldn't be tried, which isn't the
+    same, but is no better a reason to carry on."""
 
     def ask(text: str) -> ConversationInput:
         return ConversationInput(
@@ -84,15 +164,29 @@ async def async_holds(hass: HomeAssistant, drops: Callable[[Any], bool], languag
                 # In English it knows the sentence, so letting it through has to work too
                 if drop_everything and done or not drop_everything and not done and language.startswith("en"):
                     return False
+        if any(drops(made_up) is not True for made_up in _made_up()):
+            return False
         agent = get_agent_manager(hass).default_agent
         for name, sentence in _sentences(hass):
             for result in await agent.async_recognize_intents(ask(sentence), strict_intents_only=True):
                 if drops(result) is not True and _would_reach(result, name):
                     return False
     except Exception:  # noqa: BLE001  whatever it is, the guard can't be shown to work
-        _LOGGER.exception("The guard's check of itself failed")
-        return False
+        _LOGGER.exception("The guard's check of itself couldn't be finished")
+        return None
     return True
+
+
+def _made_up() -> Iterator[Any]:
+    """What Home Assistant would hand over for "unlock all the locks" and the like."""
+    def slot(name: str, value: str) -> Any:
+        return SimpleNamespace(name=name, value=value, text=value)
+
+    for domain in _NEVER:
+        slots = {"domain": slot("domain", domain)}
+        for intent in ("HassTurnOn", "HassTurnOff", "HassToggle", "HassSetPosition"):
+            yield SimpleNamespace(intent=SimpleNamespace(name=intent), entities=slots, entities_list=list(slots.values()))
+    yield SimpleNamespace(intent=SimpleNamespace(name="AnIntentNobodyHasHeardOf"), entities={}, entities_list=[])
 
 
 def _would_reach(result: Any, name: str) -> bool:
@@ -113,7 +207,7 @@ def _sentences(hass: HomeAssistant) -> list[tuple[str, str]]:
 
 
 @callback
-def async_report(hass: HomeAssistant, agent_id: str, holds: bool | None) -> None:
+def async_report(hass: HomeAssistant, agent_id: str, holds: bool | None, *, tried: bool = True) -> None:
     """Put what's wrong in the repairs list, and take down what no longer is."""
 
     def say(issue: str, wrong: bool, severity: ir.IssueSeverity, fixable: bool = False, **names: str) -> None:
@@ -125,17 +219,40 @@ def async_report(hass: HomeAssistant, agent_id: str, holds: bool | None) -> None
             translation_placeholders=names or None, data={"agent_id": agent_id} if fixable else None,
         )
 
-    first, listening = acting_first(hass, agent_id), listening_themselves(hass)
+    first, listening, opens = acting_first(hass, agent_id), listening_themselves(hass), opening_by_voice(hass)
     say(ACTS_FIRST, bool(first), ir.IssueSeverity.ERROR, True, names=", ".join(p.name for p in first))
+    say(OPENS, bool(opens), ir.IssueSeverity.ERROR, names=", ".join(sorted(opens)))
+    listening = [each for each in listening if each not in opens]
     say(LISTENS, bool(listening), ir.IssueSeverity.WARNING, names=", ".join(sorted(listening)))
-    if holds is not None:
-        say(BROKEN, not holds, ir.IssueSeverity.ERROR)
+    if tried:
+        say(BROKEN, holds is False, ir.IssueSeverity.ERROR)
+        say(UNSURE, holds is None, ir.IssueSeverity.ERROR)
 
 
 @callback
-def async_watch(hass: HomeAssistant, look: Callable[[], None]) -> Callable[[], None]:
-    """Look again when a voice assistant or an automation changes."""
+def async_watch(hass: HomeAssistant, look: Callable[[], None], test_again: Callable[[], None]) -> Callable[[], None]:
+    """Look again when a voice assistant or an automation changes, and test again when
+    what a room can see does."""
     stops: list[Callable[[], None]] = []
+    due: list[Callable[[], None]] = []
+
+    @callback
+    def later(*_: Any) -> None:
+        """Once it has settled, since these come in hundreds."""
+        if due:
+            due.pop()()
+
+        @callback
+        def now(_now: datetime) -> None:
+            due.clear()
+            test_again()
+
+        due.append(async_call_later(hass, CHECK_AGAIN, now))
+
+    stops.append(hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, later))
+    if "homeassistant" in hass.config.components:
+        stops.append(async_listen_entity_updates(hass, conversation.DOMAIN, later))
+    stops.append(lambda: due and due.pop()())
 
     @callback
     def reloaded(_event: Event) -> None:

@@ -18,7 +18,7 @@ from collections.abc import Collection
 
 from . import aloud_words, announce_words, brain, cameras, pages, permission, persona, recipes, reminder_words
 from .place_rule import ROOM_REFUSAL
-from .voice_words import DAY_OFF, HALF_DONE, KEEP_ASKING, NO_MEALS, NO_TV, NOT_AT_HOME, NOT_GUARDED
+from .voice_words import DAY_OFF, HALF_DONE, KEEP_ASKING, NO_MEALS, NO_TV, NOT_AT_HOME, NOT_GUARDED, TOO_LONG
 
 YOUNGER, OLDER, SOME_CHILD = "younger", "older", "child"  # the last is a child of any age
 ADULT = "adult"
@@ -30,6 +30,7 @@ NEEDS_A_GROWN_UP = "I'd have to look that up, and I need a grown-up to say that'
 _CHILD: dict[str, str] = {
     ROOM_REFUSAL: ASK_A_GROWN_UP,
     DAY_OFF: "I can't see the calendar. A grown-up can switch it on for you.",
+    TOO_LONG: "Phew, that was a lot of words! Can you say a short one?",
     HALF_DONE: "Oops, I may only have done half of that!",
     NOT_AT_HOME: "I'm not working properly just now. Please tell a grown-up.",
     NOT_GUARDED: "I'm not working properly just now. Please tell a grown-up.",

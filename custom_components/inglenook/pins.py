@@ -24,7 +24,8 @@ _LOGGER = logging.getLogger(__name__)
 
 MOST_PINS = 30
 MOST_BYTES = 12 * 1024 * 1024
-_MOST_PIXELS = 60_000_000
+_MOST_PIXELS = 25_000_000  # held in memory at once, at four bytes each
+_MOST_OPENED = 110_000_000  # a JPEG can be opened at an eighth of its size
 _LONGEST_SIDE = 1800
 
 
@@ -119,10 +120,13 @@ def tidied(raw: bytes) -> bytes:
         raise CannotPin("That photo is too big.")
     try:
         with Image.open(BytesIO(raw), formats=("JPEG", "PNG", "WEBP")) as photo:
+            if photo.width * photo.height > _MOST_OPENED:
+                raise CannotPin("That photo is too big.")
+            photo.draft("RGB", (_LONGEST_SIDE, _LONGEST_SIDE))  # only a JPEG can do this
             if photo.width * photo.height > _MOST_PIXELS:
                 raise CannotPin("That photo is too big.")
-            photo = ImageOps.exif_transpose(photo).convert("RGBA")
             photo.thumbnail((_LONGEST_SIDE, _LONGEST_SIDE))
+            photo = ImageOps.exif_transpose(photo).convert("RGBA")
             plain = Image.new("RGB", photo.size, "white")
             plain.paste(photo, mask=photo.getchannel("A"))
             out = BytesIO()

@@ -37,10 +37,11 @@ async def async_setup_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool
     await kept.async_load()
 
     hass.data.setdefault(SCREENS, {})[entry.entry_id] = Screens(hass, entry)
-    await hass.config_entries.async_forward_entry_setups(entry, _platforms(entry))
     await async_open_screen(hass, entry)
     await async_ready(hass)
     welcome = hass.data[WELCOME] = Welcome(hass, entry.options)
+    # Last, so there's no assistant left half working if any of that fails
+    await hass.config_entries.async_forward_entry_setups(entry, _platforms(entry))
 
     async def started(_hass: "HomeAssistant") -> None:
         detectors.async_look_round()

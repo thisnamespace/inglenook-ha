@@ -64,13 +64,16 @@ Then:
 
 1. Settings, Devices & services, Add integration, **Inglenook**. Give it a name and pick how
    private it should be: Private, Balanced or Open. Leave the key blank if you don't want
-   general questions.
+   general questions. **Pick the phones to alert**, or nobody hears about smoke or gas.
 2. Settings, Voice assistants, Add assistant. Choose Inglenook as the conversation agent, and
    your own speech-to-text and text-to-speech.
 3. **Turn "Prefer handling commands locally" off** for that assistant. With it on, Home
    Assistant acts before Inglenook's rules do, so Inglenook won't answer.
-4. Under Expose, choose which lights, speakers and radiators it may use.
-5. Press Configure on Inglenook to pick calendars, children's rooms, the screen and the rest.
+4. **Give every speaker that assistant,** on the speaker's own page. One with another assistant
+   has none of these rules. Inglenook lists any it finds under Repairs.
+5. Under Expose, choose which lights, speakers and radiators it may use.
+6. Press Configure on Inglenook to pick calendars, children's rooms, the screen and the rest.
+7. Press **Inglenook test alert** with each phone on silent.
 
 **Try it on a spare Home Assistant before the one your family relies on.** The
 [guide](docs/setup.md) explains every part, and what each one can't do.
