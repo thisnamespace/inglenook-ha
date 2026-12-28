@@ -10,6 +10,14 @@ def _enable_custom_integrations(enable_custom_integrations):
     yield
 
 
+@pytest.fixture(autouse=True)
+async def _let_it_finish(hass):
+    """Inglenook tries its own guard in the background as it starts. A short test can end
+    in the middle of that, and leave a timer of Home Assistant's behind."""
+    yield
+    await hass.async_block_till_done()
+
+
 class Provider:
     """Stands in for Anthropic's server. The real client talks to it, so a test
     sees exactly what would have left the house."""

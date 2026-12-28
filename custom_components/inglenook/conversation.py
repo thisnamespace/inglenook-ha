@@ -25,6 +25,7 @@ per-person half lives in the app, not here.
 """
 from __future__ import annotations
 
+import asyncio
 import random
 from contextvars import ContextVar
 from dataclasses import replace
@@ -86,11 +87,11 @@ from .const import (
     MODELS,
     count_store_key,
 )
-from . import board, cameras, family, guard_check, manner, pages, permission as ask_first, recipes, reminder_words, reminders, safety, watch
+from . import announce_words, board, cameras, family, guard_check, manner, pages, permission as ask_first, recipes, reminder_words, reminders, safety, watch
 from .alerts import async_alert
-from .aloud import speakers
+from .aloud import async_say, is_there, quiet_times, speakers
 from .aloud_words import NOT_ALOUD, fit_to_say
-from .controls import ALARMS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
+from .controls import ALARMS, ANNOUNCE, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .convert import convert
 from .day import anything_else, day_report
 from .everyday_words import a_scene, off_a_list, two_things
@@ -127,6 +128,8 @@ _NOT_THINGS = frozenset({"person", "zone", "weather", "sun", "conversation"})
 # Each thing offered, by the name it was offered under
 Offered = dict[str, tuple[Player, App | Film]]
 OFFER_SECONDS = 60
+MOST_ANNOUNCEMENTS, ANNOUNCE_WITHIN = 6, 600
+ANNOUNCE_WAIT = 2
 
 
 # Who is speaking, worked out once for each request. A child, or None for anyone else.
@@ -214,6 +217,7 @@ class InglenookConversationEntity(ConversationEntity):
         self._offered_to_watch: dict[str, tuple[float, Offered]] = {}
         self._was_a_child: dict[str, bool] = {}
         # An alarm or reminder that still needs a time, and until when it's waited for
+        self._announced: list[float] = []
         self._needs_a_time: dict[str, tuple[float, reminder_words.Asked]] = {}
         self._talks = FollowUps()
         self._forget_later: dict[str, CALLBACK_TYPE] = {}
@@ -332,6 +336,8 @@ class InglenookConversationEntity(ConversationEntity):
             return tv
         if remembered := await self._remind(user_input):
             return remembered
+        if announced := await self._announce(user_input):
+            return announced
         if cooking := self._turn_the_recipe(user_input):
             return cooking
         if at_home := await self._answer_at_home(user_input):
@@ -718,6 +724,48 @@ class InglenookConversationEntity(ConversationEntity):
         days = ask.said.days if ask.said else ()
         await kept.add(reminders.new(ask.kind, at, area_id, days=days, what=ask.what, who=ask.who, child=child))
         return self._speak(user_input, reminder_words.say_set(ask, at, now, child=child))
+
+    async def _announce(self, user_input: ConversationInput) -> ConversationResult | None:
+        """"Tell everyone dinner's ready", on the other speakers. It never leaves the home."""
+        areas = {area.name: area.id for area in ar.async_get(self.hass).async_list_areas()}
+        told = announce_words.asked(user_input.text, areas, everyone(self.hass, self._entry.options))
+        if told is None:
+            return None
+        if not self._ticked(ANNOUNCE):
+            return self._speak(user_input, announce_words.ANNOUNCE_OFF)
+        if told.unknown:
+            return self._speak(user_input, announce_words.NOT_A_ROOM)
+        if not told.words:
+            return self._speak(user_input, announce_words.WHAT_TO_SAY)
+        if not fit_to_say(told.words):
+            return self._speak(user_input, NOT_ALOUD)
+        now, here = self.hass.loop.time(), self._area_id(user_input)
+        self._announced = [when for when in self._announced if now - when < ANNOUNCE_WITHIN]
+        if len(self._announced) >= MOST_ANNOUNCEMENTS:
+            return self._speak(user_input, announce_words.TOO_OFTEN)
+        quiet = quiet_times(self._entry.options)
+        resting = quiet.rooms if quiet.now(dt_util.now().time()) and not told.rooms else frozenset()
+        # Not back to whoever is saying it
+        could = [
+            speaker for speaker in speakers(self.hass, told.rooms or None)
+            if is_there(self.hass, speaker) and (told.rooms or here is None or speaker.area_id != here)
+        ]
+        chosen = [speaker for speaker in could if speaker.area_id not in resting]
+        if not chosen:
+            return self._speak(user_input, announce_words.NOWHERE)
+        self._announced.append(now)
+        words = announce_words.as_said(told.words, self._room(user_input))
+        telling = [
+            self.hass.async_create_background_task(async_say(self.hass, speaker, words), "inglenook announcement")
+            for speaker in chosen
+        ]
+        # A failure shows at once. Otherwise it's still talking, and there's no need to wait
+        done, talking = await asyncio.wait(telling, timeout=ANNOUNCE_WAIT)
+        if not talking and not any(task.result() for task in done):
+            return self._speak(user_input, announce_words.NOT_HEARD)
+        names = {area_id: name for name, area_id in areas.items()}
+        left_out = sorted({names.get(s.area_id, "") for s in could if s not in chosen} - {""})
+        return self._speak(user_input, announce_words.say_done(told, left_out, child=bool(self._listener(user_input))))
 
     def _turn_the_recipe(self, user_input: ConversationInput) -> ConversationResult | None:
         """"Next step", from the recipe that's up in this room. Nothing is sent."""
