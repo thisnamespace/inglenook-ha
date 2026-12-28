@@ -2,6 +2,7 @@
 Assistant. Nothing is stored, and nothing read here may reach a model."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
@@ -16,6 +17,8 @@ from .day import Event, Household, Weather, parse_events
 
 _LOGGER = logging.getLogger(__name__)
 
+LONGEST_READ = 8  # seconds. Somebody is standing there waiting
+
 
 async def async_read(
     hass: HomeAssistant, now: datetime, calendars: Sequence[str], lists: Sequence[str], *, tomorrow: bool
@@ -26,11 +29,7 @@ async def async_read(
     household = Household(
         weather=await _weather(hass, start, tomorrow), has_calendars=bool(calendars)
     )
-    for calendar in calendars:
-        found = await ask(
-            hass, "calendar", "get_events", calendar,
-            start_date_time=start.isoformat(), end_date_time=end.isoformat(),
-        )
+    for found in await _all_events(hass, calendars, start, end):
         if found is None:
             household.events = None
             break
@@ -52,17 +51,21 @@ async def async_events(
     """Every event in these days, with the name of its calendar. None if any calendar
     couldn't be read, since "nothing on" might then be wrong."""
     found: list[tuple[str, Event]] = []
-    for calendar in calendars:
-        read = await ask(
-            hass, "calendar", "get_events", calendar,
-            start_date_time=dt_util.start_of_local_day(first).isoformat(),
-            end_date_time=dt_util.start_of_local_day(last + timedelta(days=1)).isoformat(),
-        )
+    start, end = dt_util.start_of_local_day(first), dt_util.start_of_local_day(last + timedelta(days=1))
+    for calendar, read in zip(calendars, await _all_events(hass, calendars, start, end), strict=True):
         if read is None:
             return None
         state = hass.states.get(calendar)
         found += [(state.name if state else "", event) for event in parse_events(read["events"], dt_util.as_local)]
     return found
+
+
+async def _all_events(
+    hass: HomeAssistant, calendars: Sequence[str], start: datetime, end: datetime
+) -> list[dict[str, Any] | None]:
+    """Asked all at once, so it takes as long as the slowest and not all of them together."""
+    when = {"start_date_time": start.isoformat(), "end_date_time": end.isoformat()}
+    return await asyncio.gather(*(ask(hass, "calendar", "get_events", each, **when) for each in calendars))
 
 
 async def async_lists(hass: HomeAssistant, lists: Sequence[str]) -> dict[str, list[str] | None]:
@@ -80,9 +83,10 @@ async def ask(
 ) -> dict[str, Any] | None:
     """One read. None if it didn't work, with no detail in the log but its name."""
     try:
-        reply = await hass.services.async_call(
-            domain, service, {"entity_id": entity_id, **data}, blocking=True, return_response=True
-        )
+        async with asyncio.timeout(LONGEST_READ):
+            reply = await hass.services.async_call(
+                domain, service, {"entity_id": entity_id, **data}, blocking=True, return_response=True
+            )
         return reply[entity_id]
     except Exception:  # noqa: BLE001  any integration can fail in its own way
         _LOGGER.warning("Couldn't read %s for the day ahead", entity_id)

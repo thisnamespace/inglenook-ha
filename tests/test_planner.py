@@ -84,3 +84,19 @@ def test_the_page_loads_nothing_from_the_internet():
 def test_nothing_that_talks_to_a_model_can_see_it():
     for name in ("brain.py", "follow_ups.py"):
         assert not re.search(r"planner|board|household|pins", (FOLDER / name).read_text())
+
+
+def test_a_party_that_runs_past_midnight_is_still_on():
+    party = Event("Party", datetime(2027, 1, 11, 22), datetime(2027, 1, 12, 1))
+    over = Event("Film", datetime(2027, 1, 11, 20), datetime(2027, 1, 11, 22))
+    (first, *_) = week(date(2027, 1, 12), {"Family": [party, over]}, [])
+    assert [(each["time"], each["title"]) for each in first["events"]] == [("to 01:00", "Party")]
+
+
+def test_a_very_long_word_is_cut_and_not_dropped():
+    long = "Dr Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogochuchaf at ten"
+    assert shown(long).startswith("Dr Llanfairpwll")
+
+
+def test_an_item_with_nothing_to_read_is_left_out():
+    assert items([{"uid": "1", "summary": "\u200b"}, {"uid": "2", "summary": "Milk"}]) == [{"uid": "2", "text": "Milk"}]

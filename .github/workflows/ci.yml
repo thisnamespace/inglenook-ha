@@ -15,6 +15,12 @@ jobs:
           python-version: "3.14"
       - run: pip install pytest==9.0.3
       - run: pytest -q
+  # The family screen's own two files, run with a stand-in for a browser
+  page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - run: node --test tests_js/*.test.mjs
   # Home Assistant's own check of the manifest, the translations and the like
   hassfest:
     runs-on: ubuntu-latest

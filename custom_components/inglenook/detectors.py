@@ -22,6 +22,7 @@ from typing import Any
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Event, HomeAssistant, State, callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, issue_registry as ir
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import EventStateChangedData, async_track_time_interval
 
 from . import aloud
@@ -41,10 +42,18 @@ _NAMES = {SMOKE: "smoke alarm", CARBON_MONOXIDE: "carbon monoxide alarm", GAS_FO
 _CALM = 60  # seconds of quiet before it counts as over, since one that comes and goes isn't
 _AGAIN, _TIMES = 120, 6  # told again this often, until somebody taps that they've seen it
 _SEEN = "INGLENOOK_SEEN_"
+SOUNDING = f"{DOMAIN}_detector_sounding"  # sent when that changes, for the family's screens
 NO_PHONES, PHONE_GONE = "no_phones", "phone_gone"
 _SPOKEN_TIMES, _BETWEEN = 3, 10
 _SILENT_FOR = timedelta(hours=1)
 _LOW_BATTERY = 10
+
+
+@callback
+def sounding(hass: HomeAssistant) -> list[str]:
+    """What every screen should be saying."""
+    detectors = hass.data.get(DETECTORS)
+    return list(detectors.on_screens.values()) if detectors else []
 
 
 class Detectors:
@@ -53,6 +62,7 @@ class Detectors:
         self._options = options
         self._settings = {**defaults(hass.config.country), **options.get(CONF_SAFETY, {})}
         self._going: dict[str, asyncio.Task] = {}
+        self.on_screens: dict[str, str] = {}
         self._heard: set[str] = set()  # sounded since it was last looked at, however briefly
         self._seen: set[str] = set()
         self._telling: set[asyncio.Task] = set()
@@ -83,6 +93,7 @@ class Detectors:
         self._stops = []
         tasks = [*self._going.values(), *self._telling]
         self._going.clear()
+        self.on_screens.clear()
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -159,6 +170,9 @@ class Detectors:
             _LOGGER.warning("A detector is going off, and no phone has been chosen to tell")
         self._seen.discard(key)
         self._tell_everyone(title, f"{what} {going}.{act}", loud, key)
+        if kind != BURGLAR:  # that would only tell the burglar
+            self.on_screens[key] = f"{what} {going}. {advice(kind, self._settings) or ''}".strip()
+            async_dispatcher_send(self._hass, SOUNDING)
         self._in_the_background(self._say(key, kind, what))
         waited, quiet, told = 0, 0, 1
         while quiet < _CALM:
@@ -169,6 +183,8 @@ class Detectors:
             if loud and not quiet and waited % _AGAIN == 0 and told < _TIMES and key not in self._seen:
                 told += 1
                 self._tell_everyone(title, f"{what} is still going off.{act}", loud, key)
+        if self.on_screens.pop(key, None):
+            async_dispatcher_send(self._hass, SOUNDING)
         self._tell_everyone("It has stopped", f"{what} has stopped.", False, key)
         self._going.pop(key, None)
         # In case it began again between the last look and now

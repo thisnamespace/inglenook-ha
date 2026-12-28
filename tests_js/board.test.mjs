@@ -1,0 +1,125 @@
+// The board itself, run: what's left on the screen, and when it asks.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { BOARD, browser, clock, load, whatHasFocus } from "./page.mjs";
+
+async function screen({ board = BOARD, on = {} } = {}) {
+  clock.now = Date.parse("2027-01-12T10:00:00Z");
+  const page = browser();
+  const asked = [];
+  let hear;
+  let home = true;
+  await load("board.js", "7");
+  const made = document.createElement("inglenook-board");
+  made.hass = {
+    onTheWall: true, room: "kitchen", states: { "camera.cot": { attributes: { friendly_name: "Baby monitor" } } },
+    async callWS(ask) {
+      asked.push(ask);
+      if (!home) throw new Error("away");
+      return ask.type === "inglenook/board" ? board : on[ask.type]?.(ask);
+    },
+    frame: on.frame,
+    connection: { async subscribeMessage(does) { hear = does; return () => {}; } },
+  };
+  await page.wait(1);
+  hear({ alerts: [], timers: [], done: [], camera: null, recipe: null, step: 0, keep: 0, ringing: null });
+  const root = made.shadowRoot;
+  return { ...page, made, root, asked, hear: (what) => hear(what), reach: (yes) => (home = yes), reads: () => asked.filter((each) => each.type === "inglenook/board").length };
+}
+const timer = (more) => ({ id: "t", owner: "ours", name: "pasta", left: 60, paused: false, area: "kitchen", room: "Kitchen", here: true, ...more });
+
+test("a timer that ended while it was away isn't left at nought", async () => {
+  const { root, hear, wait } = await screen();
+  hear({ timers: [timer({ left: 55 })], done: [] });
+  await wait(50);
+  assert.ok(root.querySelector(".done.big"));
+  hear({ timers: [], done: [] }); // back again, and it had gone
+  await wait(1);
+  assert.equal(root.querySelector(".done"), null);
+});
+
+test("nor when home never says", async () => {
+  const { root, hear, wait } = await screen();
+  hear({ timers: [timer({ left: 20 })], done: [] });
+  await wait(30);
+  assert.equal(root.querySelector(".done"), null);
+});
+
+test("and it's still said to be done if home can't be reached", async () => {
+  const { root, hear, wait, made } = await screen();
+  hear({ timers: [timer({ left: 20 })], done: [] });
+  made.away();
+  await wait(30);
+  assert.match(root.querySelector(".done").textContent, /Pasta is done/);
+});
+
+test("losing home is said, on the cork and in use", async () => {
+  const { root, made, reach, wait } = await screen();
+  reach(false);
+  made.away();
+  assert.match(root.textContent, /Can’t reach home/);
+  root.querySelector(".wake").press();
+  assert.match(root.querySelector(".notice").textContent, /may be out of date/);
+  reach(true);
+  made.back();
+  await wait(1);
+  assert.doesNotMatch(root.textContent, /Can’t reach home/);
+});
+
+test("a tablet with the wrong date doesn't keep asking", async () => {
+  const { reads, wait } = await screen({ board: { ...BOARD, days: [{ date: "2027-01-14", meals: [], events: [] }] } });
+  const before = reads();
+  await wait(3600);
+  assert.ok(reads() - before <= 61, `${reads() - before} reads in an hour`);
+});
+
+test("smoke goes over everything, and OK makes it small", async () => {
+  const { root, hear } = await screen();
+  hear({ alerts: ["The smoke alarm in the Hall is going off."] });
+  assert.match(root.querySelector(".alert").textContent, /smoke alarm in the Hall/);
+  root.querySelector(".alert button").press();
+  assert.ok(root.querySelector(".alert.small"));
+  hear({ alerts: ["The smoke alarm in the Hall is going off.", "The gas alarm in the Kitchen is going off."] });
+  assert.equal(root.querySelector(".alert.small"), null); // something new
+  hear({ alerts: [] });
+  assert.equal(root.querySelector(".alert"), null);
+});
+
+test("a camera that stops says so, and one that's closed stops asking", async () => {
+  let works = true;
+  let frames = 0;
+  const frame = async () => { frames += 1; if (!works) throw new Error("no"); return {}; };
+  const { root, hear, wait } = await screen({ on: { frame } });
+  hear({ camera: "camera.cot" });
+  await wait(3);
+  assert.ok(frames > 3);
+  assert.equal(root.querySelector(".camera .notice").style.display, "none");
+  works = false;
+  await wait(5);
+  assert.equal(root.querySelector(".camera .notice").style.display, "");
+  hear({ camera: null });
+  await wait(1);
+  const before = frames;
+  await wait(5);
+  assert.equal(frames, before);
+});
+
+test("what's over makes room for what's to come", async () => {
+  const events = [["08:00", "Breakfast club", "08:45"], ["18:00", "Swimming", "19:00"]].map(([time, title, ends]) => ({ time, title, who: [], ends: `2027-01-12T${ends}:00Z` }));
+  const { root } = await screen({ board: { ...BOARD, days: [{ ...BOARD.days[0], events }, BOARD.days[1]] } });
+  assert.match(root.querySelector(".cork").textContent, /Swimming/);
+  assert.doesNotMatch(root.querySelector(".cork").textContent, /Breakfast club/);
+});
+
+test("a screen reader can read the cork, and a dialog keeps it inside", async () => {
+  const { root } = await screen();
+  assert.equal(root.querySelector(".cork").getAttribute("role"), null);
+  root.querySelector(".wake").press();
+  root.querySelector('[data-key="timer"]').press();
+  const box = root.querySelector('[role="dialog"]');
+  assert.equal(box.getAttribute("aria-modal"), "true");
+  assert.ok(box.parentNode.children.filter((each) => each !== box).every((each) => each.inert));
+  assert.equal(whatHasFocus().getAttribute("data-key"), "timer-name");
+  box.press("keydown", { key: "Escape" });
+  assert.equal(root.querySelector('[role="dialog"]'), null);
+});

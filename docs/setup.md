@@ -431,8 +431,8 @@ timers" opens them.
 - The last 10 seconds fill the screen in that room, then it says it's done. With a camera
   up, or somebody typing, that stays in a strip at the bottom.
 - One can be started by touch too. It goes in a list that Home Assistant's own words work
-  on, so "cancel the pasta timer" does. It's kept in memory and lost if Home Assistant
-  restarts, the same as a spoken one.
+  on, so "cancel the pasta timer" does. It's kept in memory: a change of settings doesn't
+  lose it, but a restart of Home Assistant does, the same as a spoken one.
 - The screen where it was started rings for it. A browser won't let a page make a sound
   until it's been touched, so if that page is reloaded, it shows "Pasta is done" silently.
   Don't rely on it for anything that matters.
@@ -522,13 +522,26 @@ screen" gives one to open somewhere else, shown once.
 - It works on the home network only, and not through a private network such as Tailscale.
 - Anyone who copies the link can open that board while they're on the home network, so treat
   it like a spare key to the calendar. "Take back" closes the screen at once.
+- A camera comes over the link itself, two or three pictures a second. The screen never gets
+  Home Assistant's own key to the camera, which would work from anywhere.
+- Each link opens on 3 screens at most. Deleting its room takes it back.
+- If home can't be reached it says so, keeps what it had, and carries on by itself when it
+  can. It does nothing in the meantime, so a tap is never carried out hours later.
+- After an update it loads the new version by itself.
 - Only a fingerprint of each link is stored. Removing Inglenook forgets them all.
-- It isn't encrypted unless Home Assistant uses https.
+- It isn't encrypted unless Home Assistant uses https, so anyone on the same network could
+  read it. Keep guests on their own network, or use https.
 - A tablet still has other apps. Use its own setting to hold it to one page, such as Guided
   Access on an iPad.
 
 Keeping the screen awake is up to the tablet: a browser allows a page to do it only over
 https.
+
+It needs Safari 16, Chrome 105, Firefox 110 or anything newer. An iPad that stops at iOS 15
+is too old, and the page says so.
+
+Smoke, gas, carbon monoxide and leaks fill every screen until somebody touches OK, then stay
+along the top until it's over. The burglar alarm doesn't.
 
 The fonts in `screen/fonts` are Patrick Hand (SIL Open Font License) and Permanent Marker
 (Apache License 2.0). Their licences are beside them.

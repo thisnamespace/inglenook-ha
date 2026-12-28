@@ -80,8 +80,12 @@ class WeekPicture(ImageEntity):
         now = await board.async_board(self.hass, self._entry)
         unread = now["unread"] or any(each["items"] is None for each in (*now["chores"], *now["shopping"]))
         now = {key: now[key] for key in _SHOWN}
-        # If something couldn't be read, the last picture is better than one with gaps
-        if unread or now == self._board:
+        for each in (*now["chores"], *now["shopping"]):
+            each["items"] = each["items"] or []
+        # If something couldn't be read, the last picture is better than one with gaps. Not
+        # yesterday's, though
+        same_day = self._board and self._board["days"][0]["date"] == now["days"][0]["date"]
+        if now == self._board or unread and same_day:
             return
         self._board, self._drawn = now, None
         self._attr_image_last_updated = dt_util.utcnow()
@@ -92,8 +96,9 @@ class WeekPicture(ImageEntity):
     async def async_image(self) -> bytes | None:
         async with self._drawing:
             if self._drawn is None and (now := self._board):
-                photos = await board.async_photos(self.hass, now["pins"] or [], 2)
-                drawn = await self.hass.async_add_executor_job(picture.draw, now, photos)
+                up = await board.async_photos(self.hass, now["pins"] or [], 2)
+                shown = {**now, "pins": [pin for pin, _ in up]}  # each photo beside its own name
+                drawn = await self.hass.async_add_executor_job(picture.draw, shown, [photo for _, photo in up])
                 if now is not self._board:  # it changed while it was being drawn
                     return drawn
                 self._drawn = drawn

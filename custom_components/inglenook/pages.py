@@ -28,6 +28,7 @@ _SPOKEN = {
 _TURN = re.compile(
     rf"^{_ASK}(?:{_SHOW}|open|go(?: back)? to|switch to) (?:the |my |our )?(?P<what>.+?){_WHERE}(?: page)?(?: please)?$"
 )
+NO_PINS = "Pinning photos is switched off. It can be switched on in Inglenook's settings"
 NO_SCREEN = "There's no family screen open in this room."
 
 

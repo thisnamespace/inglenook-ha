@@ -46,7 +46,7 @@ MAY = frozenset(
     f"inglenook/board{what}" for what in ("", "/tick", "/listen", "/timer", "/step", "/hide_camera", "/ring")
 )
 _GOES_BY_ROOM = frozenset(f"inglenook/board/{what}" for what in ("listen", "timer", "step", "hide_camera", "ring"))
-_PHOTO, _LISTEN = "inglenook/board/photo", "inglenook/board/listen"
+_PHOTO, _FRAME, _LISTEN = "inglenook/board/photo", "inglenook/board/frame", "inglenook/board/listen"
 
 
 def _store(hass: HomeAssistant, entry_id: str) -> Store:
@@ -142,10 +142,9 @@ class ScreenConnection:
     def send_message(self, message: dict[str, Any]) -> None:
         camera = (message.get("event") or {}).get("camera")
         if camera and (state := self._hass.states.get(camera)):
-            # What the page needs to show this one camera, which the owner picked for it
-            message = {**message, "event": {**message["event"], "camera_state": {
-                "friendly_name": state.name, "access_token": state.attributes.get("access_token"),
-            }}}
+            # Its name and nothing more. Home Assistant's own key to a camera works from
+            # anywhere, for minutes after the camera is closed
+            message = {**message, "event": {**message["event"], "camera_state": {"friendly_name": state.name}}}
         self._send(message)
 
     @callback
@@ -200,7 +199,9 @@ _PAGE = """<!doctype html>
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Family screen">
 <link rel="icon" href="FILES/cork.webp"><link rel="stylesheet" href="FILES/wall.css?AGE"></head>
-<body><script type="module" src="FILES/wall.js?AGE"></script></body></html>
+<body><div class="told"><h1>Family screen</h1><p>One moment. If this doesn&rsquo;t change, this browser is too old to show it.
+It needs Safari 16, Chrome 105 or Firefox 110, or anything newer.</p></div>
+<script type="module" src="FILES/wall.js?AGE"></script></body></html>
 """
 
 
@@ -211,8 +212,8 @@ class ScreenSocket(HomeAssistantView):
     name = "api:inglenook:screen"
     requires_auth = False
 
-    def __init__(self, links: Callable[[], Links | None], commands: Mapping[str, tuple], photo: Callable) -> None:
-        self._links, self._photo = links, photo
+    def __init__(self, links: Callable[[], Links | None], commands: Mapping[str, tuple], photo: Callable, frame: Callable, age: int) -> None:
+        self._links, self._photo, self._frame, self._age = links, photo, frame, age
         self._commands = {name: found for name, found in commands.items() if name in MAY}
 
     async def get(self, request: web.Request) -> web.StreamResponse:
@@ -256,7 +257,7 @@ class ScreenSocket(HomeAssistantView):
 
             sending = hass.async_create_background_task(pass_on(), "inglenook screen")
             connection = ScreenConnection(hass, send)
-            send({"type": "ready", "room": room})
+            send({"type": "ready", "room": room, "age": self._age})  # so an old page knows to load again
             async for message in socket:
                 if message.type is not WSMsgType.TEXT:
                     break
@@ -291,6 +292,10 @@ class ScreenSocket(HomeAssistantView):
         if kind == _PHOTO:
             path = await self._photo(hass, str(msg.get("pin")))
             raw = await hass.async_add_executor_job(path.read_bytes) if path else None
+            connection.send_result(msg["id"], raw and base64.b64encode(raw).decode())
+            return
+        if kind == _FRAME:
+            raw = await self._frame(hass, room)
             connection.send_result(msg["id"], raw and base64.b64encode(raw).decode())
             return
         if kind not in self._commands:

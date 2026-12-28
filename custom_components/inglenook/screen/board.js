@@ -11,6 +11,7 @@ const MINUTES = [1, 3, 5, 10, 15, 20, 30, 45, 60];
 const LAST_SECONDS = 10;
 const RING_MS = 2 * 60_000;
 const DONE_MS = 5 * 60_000;
+const GONE_MS = 5_000; // past nought, with no word from home
 const PINS = ["#C8322B", "#2A6FB0", "#E0A400", "#3E8E41", "#7A3FA0"];
 const TILTS = [-0.9, 0.7, -0.6, 1, -0.8, 0.6];
 const SVG = "http://www.w3.org/2000/svg";
@@ -51,7 +52,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* The photo gets all the room there is, and its paper fits round it */
 .flyers { container-type: size; min-width: 0; min-height: 0; display: flex; justify-content: center; align-items: flex-start; }
 .flyer { position: relative; margin: 0; padding: .55em .55em .4em; background: #FFFFFF; box-shadow: 0 .3em .6em rgba(60, 30, 5, .42); }
-.flyer img { display: block; margin: 0 auto; max-width: calc(100cqw - 1.4em); max-height: calc(100cqh - 4.4em); }
+.flyer img { display: block; margin: 0 auto; max-width: 100%; max-height: 60vh; max-width: calc(100cqw - 1.4em); max-height: calc(100cqh - 4.4em); }
 .flyer p { margin-top: .3em; text-align: center; font-size: 1.25em; line-height: 1.2; }
 .soon { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1em; }
 .soon .card { padding: .75em .8em .6em; height: 9.4em; overflow: visible; }
@@ -148,7 +149,18 @@ nav button[aria-current="page"] { background: var(--tile); color: var(--on-tile)
 .recipe .notice { grid-column: 1 / -1; margin: 0; }
 .foot { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; padding: 12px 24px 16px; border-top: 1px solid var(--line); background: var(--card); }
 .foot button { min-height: 56px; min-width: 150px; font-size: 20px; }
-button:focus-visible, input:focus-visible { outline: 3px solid #0E5A61; outline-offset: 2px; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--tint, #0E5A61); outline-offset: 2px; }
+.done button:focus-visible, .alert button:focus-visible { outline-color: #FFFFFF; }
+/* All over the corkboard, and under nothing, so a touch anywhere wakes it */
+.wake { position: absolute; inset: 0; border: 0; padding: 0; background: transparent; }
+.wake:focus-visible { outline-offset: -8px; }
+.alert { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; padding: 32px; text-align: center; background: #A31515; color: #FFFFFF; }
+.alert p { font: 700 min(6vw, 54px)/1.2 system-ui, sans-serif; margin: 0; max-width: 22em; }
+/* Once seen, a strip along the top, and everything else moves down to make room */
+.alert.small { inset: 0 0 auto 0; height: 56px; box-sizing: border-box; padding: 0 24px; gap: 0; overflow: hidden; }
+.alert.small p { font-size: 20px; line-height: 26px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:host([warned]) > .cork, :host([warned]) > .app { top: 56px; }
+.alert .plain { font-family: system-ui, sans-serif; background: #FFFFFF; color: #7A0F0F; min-height: 56px; padding: 0 28px; font-size: 20px; }
 @media (max-aspect-ratio: 1/1) {
   .cork { font-size: min(2.7vw, 1.75vh); grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto minmax(0, 1fr) auto; }
   .cork.showing { font-size: min(2.3vw, 1.42vh); grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto minmax(0, 1fr) auto; }
@@ -218,6 +230,8 @@ class InglenookBoard extends HTMLElement {
     this._mine = new Set(); // the ones started here, which this screen rings for
     this._recipe = null; // what's being cooked in this room
     this._had = new Set(); // ingredients ticked, on this screen only
+    this._alerts = []; // detectors going off now
+    this._woke = () => document.visibilityState === "visible" && this._stayAwake();
   }
 
   set panel(panel) {
@@ -242,6 +256,8 @@ class InglenookBoard extends HTMLElement {
     clearTimeout(this._restTimer);
     clearTimeout(this._soonTimer);
     this._stopRinging();
+    this._show(null);
+    document.removeEventListener("visibilitychange", this._woke);
     this._stopListening?.then((stop) => stop()).catch(() => {});
     this._stopListening = null;
     this._awake?.release?.().catch(() => {});
@@ -260,6 +276,19 @@ class InglenookBoard extends HTMLElement {
     this._listen();
     this._timers = [setInterval(() => this._read(), 60_000), setInterval(() => this._clock(), 5_000), setInterval(() => this._count(), 250)];
     this._stayAwake();
+    // A browser lets go of this whenever the page is hidden, and never takes it up again
+    document.addEventListener("visibilitychange", this._woke);
+  }
+
+  /** The connection has gone. What's up stays up, and says so. */
+  away() {
+    if (this._lost) return;
+    this._lost = true;
+    if (!this._form) this._draw();
+  }
+
+  back() {
+    this._read();
   }
 
   /** Which room this screen is in is kept in this browser only. */
@@ -281,18 +310,24 @@ class InglenookBoard extends HTMLElement {
   _heard(what) {
     if ("changed" in what) this._soon();
     if ("camera" in what) this._show(what.camera);
+    if ("alerts" in what) this._alerting(what.alerts);
     if ("timers" in what) this._timing(what);
     if ("recipe" in what) this._cook(what);
     if ("ringing" in what) this._ringingNow(what.ringing);
     if (!what.page || this._form) return; // nobody loses what they were typing
     if (what.page === "rest") this._rest();
     else if (what.page === "timers") this._setTimer();
-    else this._open(Math.max(0, PAGES.findIndex((name) => name.toLowerCase() === what.page)));
+    else {
+      const page = PAGES.findIndex((name) => name.toLowerCase() === what.page);
+      this._open(page > 0 && (this._board?.pins || PAGES[page] !== "Pinned") ? page : 0);
+    }
   }
 
   _show(camera) {
+    if (!camera && !this._camera) return;
     this._camera?.remove();
     this._camera = null;
+    this._watching = null;
     if (camera) for (const each of [this._alarm, this._called]) each?.classList.remove("big");
     if (!camera) return this._draw();
     const state = this._hass.states[camera];
@@ -300,7 +335,8 @@ class InglenookBoard extends HTMLElement {
     const trouble = el("p", { class: "notice", role: "alert", style: { display: "none" } }, "The picture isn’t coming through. Please go and check yourself.");
     const fail = () => (trouble.style.display = "");
     const image = el("img", { alt: name, onerror: fail });
-    if (state) image.src = `/api/camera_proxy_stream/${camera}?token=${state.attributes.access_token}`;
+    if (this._hass.frame) this._frames(image, trouble);
+    else if (state) image.src = `/api/camera_proxy_stream/${camera}?token=${state.attributes.access_token}`;
     else fail();
     const close = () => {
       this._show(null);
@@ -309,6 +345,46 @@ class InglenookBoard extends HTMLElement {
     this._camera = el("div", { class: "app camera", role: "dialog", "aria-label": name }, el("div", { class: "over" }, trouble, image,
       el("div", { class: "buttons" }, el("strong", { style: { alignSelf: "center" } }, name), el("button", { type: "button", class: "strong", onclick: close }, "Close"))));
     this.shadowRoot.insertBefore(this._camera, this._last ?? this._alarm ?? this._called ?? null);
+  }
+
+  /** On a wall, one picture at a time over the screen's own link. */
+  async _frames(image, trouble) {
+    const watching = (this._watching = {});
+    let failed = 0;
+    let shown = null;
+    while (this._watching === watching) {
+      const asked = Date.now();
+      try {
+        const picture = URL.createObjectURL(await this._hass.frame());
+        if (shown) URL.revokeObjectURL(shown);
+        image.src = shown = picture;
+        failed = 0;
+      } catch {
+        failed += 1;
+      }
+      // A still picture that looks live is worse than none
+      trouble.style.display = failed > 2 ? "" : "none";
+      image.style.opacity = failed > 2 ? ".25" : "";
+      await new Promise((done) => setTimeout(done, failed ? 1_000 : Math.max(50, 400 - (Date.now() - asked))));
+    }
+    if (shown) URL.revokeObjectURL(shown);
+  }
+
+  // --- smoke, gas and the like ----------------------------------------------
+
+  /** Over everything, on every screen. "OK" makes it small, and it goes when the detector stops. */
+  _alerting(alerts) {
+    const more = alerts.some((each) => !this._alerts.includes(each));
+    this._alerts = alerts;
+    if (more) this._seen = false;
+    this._siren?.remove();
+    this._siren = alerts.length
+      ? el("div", { class: `alert${this._seen ? " small" : ""}`, role: "alert" }, this._seen ? el("p", {}, alerts.map((each) => `${each.split(". ")[0].replace(/\.$/, "")}.`).join(" ")) : alerts.map((each) => el("p", {}, each)),
+        this._seen ? null : el("button", { type: "button", class: "plain", "data-key": "seen", onclick: () => { this._seen = true; this._alerting(this._alerts); } }, "OK"))
+      : null;
+    if (this._siren) this.shadowRoot.append(this._siren);
+    if (this._siren && this._seen) this.setAttribute("warned", "");
+    else this.removeAttribute("warned");
   }
 
   // --- timers ---------------------------------------------------------------
@@ -323,11 +399,20 @@ class InglenookBoard extends HTMLElement {
   }
 
   _count() {
+    // Home says when one ends. If it couldn't, a nought shouldn't stay up for ever
+    const gone = this._counting.filter((timer) => !timer.paused && Date.now() - timer.due > GONE_MS);
+    if (gone.length) {
+      this._counting = this._counting.filter((timer) => !gone.includes(timer));
+      const here = gone.filter((timer) => this._isHere(timer));
+      if (this._lost && here.length) this._finished(here); // it has still finished, whoever can say so
+      for (const old of this.shadowRoot.querySelectorAll(".timers")) old.replaceWith(this._running(old.hasAttribute("data-cork")));
+    }
     for (const place of this.shadowRoot.querySelectorAll(".left")) {
       const timer = this._counting.find((each) => each.id === place.getAttribute("data-id"));
       if (!timer) continue;
       const left = secondsLeft(timer);
-      place.textContent = countdown(left);
+      const words = countdown(left);
+      if (place.textContent !== words) place.textContent = words;
       place.closest(".running, .card")?.classList.toggle("ending", !timer.paused && left <= LAST_SECONDS);
     }
     this._lastSeconds();
@@ -375,9 +460,9 @@ class InglenookBoard extends HTMLElement {
       return el("section", { class: "running", "aria-label": name },
         el("span", { class: "left", role: "timer", "data-id": timer.id }),
         el("div", { class: "name" }, name, el("span", {}, timer.paused ? "Paused" : timer.name ? timer.room : "")),
-        el("button", { type: "button", class: "plain", onclick: press(timer, timer.paused ? "go" : "pause") }, timer.paused ? "Carry on" : "Pause"),
-        el("button", { type: "button", class: "plain", onclick: press(timer, "add") }, "Add a minute"),
-        el("button", { type: "button", class: "plain", onclick: press(timer, "cancel") }, "Cancel"));
+        el("button", { type: "button", class: "plain", "data-key": `p${timer.id}`, onclick: press(timer, timer.paused ? "go" : "pause") }, timer.paused ? "Carry on" : "Pause"),
+        el("button", { type: "button", class: "plain", "data-key": `a${timer.id}`, onclick: press(timer, "add") }, "Add a minute"),
+        el("button", { type: "button", class: "plain", "data-key": `c${timer.id}`, onclick: press(timer, "cancel") }, "Cancel"));
     }));
   }
 
@@ -388,7 +473,16 @@ class InglenookBoard extends HTMLElement {
   async _changeTimer(timer, what) {
     try {
       await this._hass.callWS({ type: "inglenook/board/timer", do: what, timer: timer.id, owner: timer.owner });
-    } catch { /* it had just finished, and the screen is about to hear so */ }
+    } catch {
+      if (this._lost) this._say("That didn\u2019t work. Can\u2019t reach home just now.");
+      // Or it had just finished, and the screen is about to hear so
+    }
+  }
+
+  _say(words) {
+    this._trouble = words;
+    this._draw();
+    this._trouble = null;
   }
 
   async _startTimer(minutes) {
@@ -531,6 +625,7 @@ class InglenookBoard extends HTMLElement {
 
   /** Browsers allow this only on a secure address. A tablet's own setting does the rest. */
   _stayAwake() {
+    if (this._awake && !this._awake.released) return;
     navigator.wakeLock?.request("screen").then((lock) => (this._awake = lock)).catch(() => {});
   }
 
@@ -774,6 +869,14 @@ class InglenookBoard extends HTMLElement {
     }
     const path = await this._askLinks({ do: "make", room: this._room });
     if (!path) return;
+    // Tried before signing out, or this could leave somebody looking at a blank page
+    if (!(await linkWorks(path))) {
+      this._sure = false;
+      const newest = this._links?.at(-1);
+      if (newest) await this._askLinks({ do: "remove", link: newest.id });
+      this._linkTrouble = "The link doesn\u2019t work from here, so you\u2019re still signed in. It has to be opened on the home\u2019s own network.";
+      return this._draw();
+    }
     // Taken back at Home Assistant too, so what this browser kept is no use to anyone
     await this._hass.auth?.revoke?.().catch(() => {});
     try {
@@ -820,7 +923,15 @@ class InglenookBoard extends HTMLElement {
     const view = this._cooking && this._recipe && !this._form && !this._setting ? this._recipeView() : this._page === null ? this._cork() : this._app();
     const at = this.shadowRoot.activeElement?.getAttribute("data-key");
     const scrolled = this.shadowRoot.querySelector(".body")?.scrollTop ?? 0;
-    this.shadowRoot.replaceChildren(...[style, view, this._camera, this._last, this._alarm, this._called].filter(Boolean));
+    this.shadowRoot.replaceChildren(...[style, view, this._camera, this._last, this._alarm, this._called, this._siren].filter(Boolean));
+    const box = this.shadowRoot.querySelector('.app:not(.camera):not(.done) > [role="dialog"]');
+    if (box) {
+      box.setAttribute("aria-modal", "true");
+      for (const each of box.parentNode.children) if (each !== box) each.inert = true;
+    }
+    const opened = box && box.getAttribute("aria-label") !== this._opened;
+    this._opened = box?.getAttribute("aria-label") ?? null;
+    if (opened) box.querySelector("input:not([type=file]), select, button")?.focus();
     if (at) this.shadowRoot.querySelector(`[data-key="${CSS_escape(at)}"]`)?.focus();
     const body = this.shadowRoot.querySelector(".body");
     if (body) body.scrollTop = scrolled;
@@ -834,7 +945,10 @@ class InglenookBoard extends HTMLElement {
     if (clock) clock.textContent = now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
     const pins = this._board?.pins ?? [];
     if (this.shadowRoot.querySelector(".cork") && pins.length > 1 && this._turn !== `${Math.floor(Date.now() / TURN_MS) % pins.length} ${pins.length}`) this._draw();
-    if (this._board && now.toDateString() !== dayOf(this._board.days[0].date).toDateString()) this._soon();
+    // Midnight here. Going by whether the two dates match would never stop, on a tablet
+    // whose own date is wrong
+    if (this._date && this._date !== now.toDateString()) this._soon();
+    this._date = now.toDateString();
   }
 
   _card(number, name, ...inside) {
@@ -846,13 +960,13 @@ class InglenookBoard extends HTMLElement {
   }
 
   _cork() {
-    const cork = el("div", { class: "cork", role: "button", tabindex: "0", "aria-label": "Family screen. Touch to use it", onclick: () => this._open(0) });
-    cork.addEventListener("keydown", (key) => {
-      if (key.key === "Enter" || key.key === " ") this._open(0);
-    });
+    // The button is beside the cards and not around them, or a screen reader would say
+    // only the button's name and nothing of the day
+    const cork = el("div", { class: "cork", onclick: () => this._open(0) });
+    const wake = el("button", { type: "button", class: "wake", "data-key": "wake", "aria-label": "Use the family screen" });
     cork.style.backgroundImage = `url(${this._files}/cork.webp)`;
     if (!this._board) {
-      cork.append(el("div", { class: "head" }, this._card(0, "", el("h1", { class: "marker" }, this._lost ? "Can’t reach home just now" : "One moment"))));
+      cork.append(el("div", { class: "head" }, this._card(0, "", el("h1", { class: "marker" }, this._lost ? "Can’t reach home just now" : "One moment"))), wake);
       return cork;
     }
     const [today, ...later] = this._board.days;
@@ -870,12 +984,14 @@ class InglenookBoard extends HTMLElement {
       el("div", { class: "head" },
         this._card(0, "", el("h1", { class: "marker" }, said(date, { weekday: "long", day: "numeric", month: "long" }))),
         this._running(true),
+        this._lost ? this._card(6, "yellow", el("p", { class: "marker", role: "status" }, "Can’t reach home")) : null,
         this._card(1, "", el("p", { class: "clock marker" }))),
       ...middle,
       el("div", { class: "soon" }, later.map((day, number) => this._card(number + 1, this._eventsOn(day).length < 3 ? "roomy" : "",
         el("h2", {}, said(dayOf(day.date), { weekday: "short", day: "numeric" })),
         this._few(this._eventsOn(day), day.meals.length ? 3 : 4, (event) => el("p", {}, `${event.time ?? ""} ${event.title}`.trim())),
         day.meals.length ? el("p", { style: { color: "#5B4B10", background: "#FBE58A" } }, day.meals.join(", ")) : null))),
+      wake,
     );
     return cork;
   }
@@ -899,7 +1015,10 @@ class InglenookBoard extends HTMLElement {
     if (this._lost) return el("p", {}, "Can’t reach home just now, so this may be out of date.");
     const out = [];
     if (this._board.unread) out.push(el("p", { class: "quiet" }, "A calendar couldn’t be read, so something may be missing."));
-    out.push(el("ul", {}, this._few(this._eventsOn(day), most, (event) => this._event(event))));
+    // What's over makes room for what's still to come
+    const now = Date.now();
+    const events = this._eventsOn(day).filter((event) => !event.ends || Date.parse(event.ends) > now);
+    out.push(events.length || !day.events.length ? el("ul", {}, this._few(events, most, (event) => this._event(event))) : el("p", { class: "quiet" }, "Nothing more today"));
     return out;
   }
 
@@ -941,7 +1060,14 @@ class InglenookBoard extends HTMLElement {
       from = null;
       if (!this._form && !this._looking && !this._settings && !this._setting && Math.abs(across) > 80 && Math.abs(across) > 2 * Math.abs(down)) go(this._page + (across < 0 ? 1 : -1))();
     });
-    app.addEventListener("keydown", () => this._inUse());
+    app.addEventListener("keydown", (event) => {
+      this._inUse();
+      if (event.key !== "Escape" || !(this._form || this._looking || this._settings || this._setting)) return;
+      if (this._form?.preview) URL.revokeObjectURL(this._form.preview);
+      this._form = this._looking = this._setting = null;
+      this._settings = false;
+      this._draw();
+    });
     return app;
   }
 
@@ -987,6 +1113,22 @@ function countdown(seconds) {
 }
 
 /** Shrunk here first, which is quicker and leaves behind where it was taken. */
+/** Does a wall link open, from this browser on this network? */
+function linkWorks(path) {
+  return new Promise((done) => {
+    const socket = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/inglenook/screen`);
+    const say = (works) => {
+      clearTimeout(late);
+      done(works);
+      socket.close();
+    };
+    const late = setTimeout(() => say(false), 6_000);
+    socket.onopen = () => socket.send(JSON.stringify({ key: path.split("#")[1] }));
+    socket.onmessage = ({ data }) => say(JSON.parse(data).type === "ready");
+    socket.onclose = socket.onerror = () => say(false);
+  });
+}
+
 async function smaller(file) {
   const photo = await createImageBitmap(file, { imageOrientation: "from-image" });
   const scale = Math.min(1, LONGEST_SIDE / Math.max(photo.width, photo.height));

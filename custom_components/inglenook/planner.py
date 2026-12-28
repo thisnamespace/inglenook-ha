@@ -35,22 +35,28 @@ def week(
         for name, events in calendars.items():
             for event in events:
                 title = shown(event.title)
-                if not title or _day(event.start) != day or gives_away_an_empty_house(event):
+                # One that began last night and isn't over is on today too
+                carried = number == 0 and not event.all_day and _day(event.start) < day and event.end > _start_of(day, event.end)
+                if not title or _day(event.start) != day and not carried or gives_away_an_empty_house(event):
                     continue
-                time = None if event.all_day else f"{event.start:%H:%M}"
+                time = None if event.all_day else f"to {event.end:%H:%M}" if carried else f"{event.start:%H:%M}"
                 same = found.setdefault(
-                    (title.casefold(), str(event.start)), {"time": time, "title": title, "who": []}
+                    (title.casefold(), str(event.start)), {"time": time, "title": title, "who": [], "ends": None if event.all_day else event.end.isoformat()}
                 )
                 if name not in same["who"]:  # one event in two people's calendars
                     same["who"].append(name)
         days.append(
             {
                 "date": day.isoformat(),
-                "events": sorted(found.values(), key=lambda e: (e["time"] or "", e["title"])),
+                "events": sorted(found.values(), key=lambda e: ("" if e["time"] is None else f" {e['time']}" if e["time"].startswith("to") else e["time"], e["title"])),
                 "meals": [shown(m.title) for m in meals if _day(m.start) == day and m.title.strip()],
             }
         )
     return days
+
+
+def _start_of(day: date, like: datetime) -> datetime:
+    return datetime(day.year, day.month, day.day, tzinfo=like.tzinfo)
 
 
 def items(found: Sequence[Mapping[str, Any]]) -> list[dict[str, str]]:

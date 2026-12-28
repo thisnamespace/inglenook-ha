@@ -979,6 +979,8 @@ class InglenookConversationEntity(ConversationEntity):
         page = pages.asked_for_page(user_input.text)
         if page is None or not board.is_on(self.hass):
             return None
+        if page == "pinned" and not board.has_pins(self.hass):
+            return self._speak(user_input, pages.NO_PINS)
         if board.async_turn_page(self.hass, self._reach(user_input), page):
             return self._speak(user_input, pages.turned_to(page))
         return self._speak(user_input, pages.NO_SCREEN)
