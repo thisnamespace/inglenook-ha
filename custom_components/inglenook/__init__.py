@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .const import DOMAIN, LEARNED, count_store_key  # noqa: F401  (DOMAIN is for Home Assistant)
+from .const import CONF_SCREEN, CONF_SCREEN_ON, DOMAIN, LEARNED, count_store_key  # noqa: F401  (DOMAIN is for Home Assistant)
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -17,31 +17,31 @@ if TYPE_CHECKING:
 
 
 async def async_setup_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool:
-    from homeassistant.const import Platform
-
     from .board import async_open_screen
     from .showing import SCREENS, Screens
 
     hass.data.setdefault(SCREENS, {})[entry.entry_id] = Screens(hass, entry)
-    await hass.config_entries.async_forward_entry_setups(
-        entry, [Platform.CONVERSATION, Platform.SENSOR]
-    )
+    await hass.config_entries.async_forward_entry_setups(entry, _platforms(entry))
     await async_open_screen(hass, entry)
     entry.runtime_data = _settings(entry)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
 
 
-async def async_unload_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool:
-    from homeassistant.const import Platform
+def _platforms(entry: "ConfigEntry") -> list[str]:
+    """What this is loaded with. `runtime_data` holds the settings it started with, since
+    the options have already changed by the time it's unloaded."""
+    options = entry.runtime_data[1] if getattr(entry, "runtime_data", None) else entry.options
+    screen = options.get(CONF_SCREEN, {}).get(CONF_SCREEN_ON)
+    return ["conversation", "sensor", *(["timer_list"] if screen else [])]
 
+
+async def async_unload_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool:
     from .board import async_close_screen
     from .showing import SCREENS
 
     await hass.data[SCREENS][entry.entry_id].hide_all()
-    done = await hass.config_entries.async_unload_platforms(
-        entry, [Platform.CONVERSATION, Platform.SENSOR]
-    )
+    done = await hass.config_entries.async_unload_platforms(entry, _platforms(entry))
     if done:
         async_close_screen(hass)
         hass.data[SCREENS].pop(entry.entry_id)
