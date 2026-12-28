@@ -18,11 +18,23 @@ if TYPE_CHECKING:
 
 async def async_setup_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool:
     from .board import async_open_screen
+    from homeassistant.helpers.start import async_at_started
+
+    from .aloud import async_ready
+    from .reminders import REMINDERS, Reminders
     from .showing import SCREENS, Screens
+    from .spaces import within_reach
 
     hass.data.setdefault(SCREENS, {})[entry.entry_id] = Screens(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, _platforms(entry))
     await async_open_screen(hass, entry)
+    await async_ready(hass)
+    kept = hass.data[REMINDERS] = Reminders(hass, entry.entry_id, lambda room: within_reach(room, entry.options))
+
+    async def started(_hass: "HomeAssistant") -> None:
+        await kept.async_start()
+
+    entry.async_on_unload(async_at_started(hass, started))
     entry.runtime_data = _settings(entry)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
@@ -40,12 +52,14 @@ def _platforms(entry: "ConfigEntry") -> list[str]:
 
 async def async_unload_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool:
     from .board import async_close_screen
+    from .reminders import REMINDERS
     from .showing import SCREENS
 
     await hass.data[SCREENS][entry.entry_id].hide_all()
     done = await hass.config_entries.async_unload_platforms(entry, _platforms(entry))
     if done:
         async_close_screen(hass)
+        await hass.data.pop(REMINDERS).async_stop()
         hass.data[SCREENS].pop(entry.entry_id)
     return done
 
@@ -56,10 +70,12 @@ async def async_remove_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> Non
 
     from .links import async_forget_links
     from .pins import async_forget
+    from .reminders import async_forget_reminders
 
     await Store(hass, 1, count_store_key(entry.entry_id)).async_remove()
     await async_forget(hass, entry.entry_id)
     await async_forget_links(hass, entry.entry_id)
+    await async_forget_reminders(hass, entry.entry_id)
 
 
 def _settings(entry: "ConfigEntry") -> tuple[dict, dict]:

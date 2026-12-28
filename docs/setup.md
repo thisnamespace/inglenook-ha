@@ -257,6 +257,34 @@ as "turn off the TV and the lights", does too. A camera still shows only on a sc
 for cameras. A child's room can't be added, and is ignored if it's made one later.
 `spaces.py` has the rule.
 
+## Alarms and reminders
+
+"Wake me at 7", "set an alarm for half six every weekday", "remind me at 5 to ring the
+dentist". Off until ticked. Nothing about them is sent anywhere.
+
+- **The room it's set in is the room it rings in.** Another room can't list or cancel it.
+- **It says the time back in full,** "7 tomorrow morning", so a mis-heard one is caught.
+  With no morning or evening, "wake me" means the morning, and a reminder is for the next
+  time people are up.
+- **An alarm rings until someone stops it,** for 10 minutes at most: "stop", "I'm up",
+  "snooze", or a touch on that room's screen. Say the assistant's name first, as usual. It
+  leaves 4 seconds of quiet between rings so it can hear you, and doesn't ring over
+  someone who is talking to it.
+- **A reminder is said twice,** a minute apart, unless someone says "done".
+- They're kept in Home Assistant's storage and its backups, so a restart doesn't lose one,
+  and deleted once they've rung. One that was due while Home Assistant was off still rings
+  if that was under half an hour ago. Otherwise a notification in Home Assistant says so.
+  So does one that no speaker could play.
+- "Turn off the alarm" is refused as the burglar alarm, unless one of these is ringing in
+  that room.
+- It won't say another assistant's name out loud, since that could set the other one off.
+- The speaker needs Home Assistant's announcements, which its own Voice hardware has. How
+  loud it is goes by the speaker. **Don't rely on it for medicine, or to catch a flight.**
+
+The words are spoken by the voice of the assistant that uses Inglenook, whatever each
+speaker is set to, so they never go through a cloud voice. No recording is kept. The alarm
+sound was made for this repo.
+
 ## The family's screen
 
 Off until it's switched on in the options. Then Home Assistant has a page called Family

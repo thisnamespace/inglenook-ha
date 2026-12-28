@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from .controls import (
-    CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH,
+    ALARMS, CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH,
 )
 from .permission import EACH_TIME, LEARN
 
@@ -18,7 +18,7 @@ PRIVATE, BALANCED, OPEN = "private", "balanced", "open"
 
 LEVELS: Mapping[str, tuple[frozenset[str], str]] = {
     # Nothing is sent to an AI
-    PRIVATE: (DEFAULT_CONTROLS - {QUESTIONS}, EACH_TIME),
-    BALANCED: (DEFAULT_CONTROLS | {DAY}, LEARN),
-    OPEN: (frozenset({*CONTROLS, WATCH, DAY, QUESTIONS, WEB_SEARCH, FOLLOW_UPS, LISTEN}), LEARN),
+    PRIVATE: ((DEFAULT_CONTROLS | {ALARMS}) - {QUESTIONS}, EACH_TIME),
+    BALANCED: (DEFAULT_CONTROLS | {DAY, ALARMS}, LEARN),
+    OPEN: (frozenset({*CONTROLS, ALARMS, WATCH, DAY, QUESTIONS, WEB_SEARCH, FOLLOW_UPS, LISTEN}), LEARN),
 }
