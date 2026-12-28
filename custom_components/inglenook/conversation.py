@@ -536,8 +536,9 @@ class InglenookConversationEntity(ConversationEntity):
                 alert = await async_alert(
                     self.hass, settings[safety.PHONES], title, message, quiet=safety.should_be_quiet(urgent)
                 )
-                if alert != safety.FAILED:
-                    self._alerted[(urgent.kind, room)] = now
+        # Even with no phone to tell, so "false alarm" makes sense to it. Never for harm
+        if urgent.happening and urgent.kind != safety.HARM and alert not in (safety.FAILED, safety.ALREADY):
+            self._alerted[(urgent.kind, room)] = now
         words = safety.words(urgent, settings, alert, child=bool(self._listener(user_input)) or None)
         return self._speak(user_input, safety.for_the_ear(words) if _origin(user_input) else words)
 
@@ -572,7 +573,7 @@ class InglenookConversationEntity(ConversationEntity):
             for speaker in speakers(self.hass):
                 if here is None or speaker.area_id != here:
                     self._say_later(speaker, safety.CALLED_OFF)
-        return self._speak(user_input, safety.told_it_was_false(bool(self._listener(user_input))))
+        return self._speak(user_input, safety.told_it_was_false(bool(self._listener(user_input)), bool(settings[safety.PHONES])))
 
     def _remember_who_asked(self, user_input: ConversationInput, handled: intent.Intent | None) -> None:
         """Home Assistant runs a delayed command as though it had just been said, by
