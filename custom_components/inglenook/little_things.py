@@ -58,4 +58,6 @@ def say_again(text: str) -> bool:
 def _say(value: float) -> str:
     """Two decimal places at most, and it says when it has rounded."""
     near = round(value, 2)
+    if abs(near) >= 1e15:  # more digits than were worked out
+        return f"about {near:.3g}".replace("e+", " times ten to the ")
     return f"{'' if abs(near - value) < 1e-9 else 'about '}{near:,.2f}".rstrip("0").rstrip(".") if near % 1 else f"{'' if abs(near - value) < 1e-9 else 'about '}{int(near):,}"

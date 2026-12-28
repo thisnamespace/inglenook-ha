@@ -153,3 +153,29 @@ def test_turned_round():
 def test_on_the_screen():
     assert on_a_screen(ALARM, "", "", NOW.replace(hour=7)) == "7 o'clock"
     assert on_a_screen(REMINDER, "feed the cat", "Ella", NOW) == "Ella: feed the cat"
+
+
+@pytest.mark.parametrize("text, what", [
+    ("remind me to book a table for 4", "book a table for 4"), ("remind me to walk the dog for 30 minutes", "walk the dog for 30 minutes"),
+    ("remind me to leave by 8", "leave by 8"), ("remind Pip that tea is at 5", "tea is at 5"),
+    ("remind me that the meeting is on friday", "the meeting is on friday"), ("remind me to buy a present for the 5th", "buy a present for the 5th"),
+])
+def test_a_reminder_keeps_all_its_words(text, what):
+    ask = asked(text, NOW)
+    assert ask.what == what and moment(ask, NOW) is None  # so it asks what time
+
+
+def test_what_it_is_for_is_said_back():
+    ask = asked("remind me at 5 to ring the school at 6", NOW)
+    assert say_set(ask, moment(ask, NOW), NOW) == "All right, I'll remind you to ring the school at 6, at 5 tomorrow afternoon."
+    ask = asked("remind Pip tomorrow at 9 that it's PE", NOW)
+    assert "remind Pip that it's PE, at 9 tomorrow morning" in say_set(ask, moment(ask, NOW), NOW)
+
+
+@pytest.mark.parametrize("text", ["remind me what's on today", "remind me when the bins go out", "is the alarm on", "is the alarm set", "set the alarm", "wake me up before you go go"])
+def test_a_question_or_the_burglar_alarm_is_not_one(text):
+    assert asked(text, NOW) is None
+
+
+def test_one_of_ours_at_a_time_it_cannot_read_is_asked_about():
+    assert asked("set an alarm for dinner time", NOW).said is None

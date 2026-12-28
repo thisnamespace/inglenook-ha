@@ -89,7 +89,18 @@ class Household:
     lists: dict[str, list[str] | None] = field(default_factory=dict)
 
 
+# Said every week by people who are staying in
+_AT_HOME = re.compile(
+    r"\btake[ -]?away\b|\bbank holidays?\b|\bholiday (?:club|homework|reading|clubs|activity|activities)\b|\baway (?:kit|shirt|strip)\b"
+    r"|\btrip to (?:the |see the |our |my )?(?:dentist|doctors?|gp|vets?|shops?|supermarket|library|park|tip|dump|hairdressers?|barbers?|bank|post office)\b"
+    r"|\b(?:put|throw|give|clear|tidy|pack|file|wash|lock)(?:ing)? (?:[\w']+ ){0,4}away\b",
+    re.IGNORECASE,
+)
+LONGEST_TITLE = 300
+
+
 def says_the_house_is_empty(text: str) -> bool:
+    text = _AT_HOME.sub(" ", text[:LONGEST_TITLE])
     if _SCHOOL_TRIP.search(text):
         text = re.sub(r"\btrip\b", "", text, flags=re.IGNORECASE)
     return bool(_AWAY.search(text))
@@ -161,13 +172,16 @@ def _events(household: Household, now: datetime, day: date, word: str) -> list[s
     left_out = [e for e in household.events if gives_away_an_empty_house(e)]
     going: dict[tuple[str, str], Event] = {}  # one each, if it's in two calendars
     for e in household.events:
-        if e not in left_out and _title(e.title) and (e.all_day or e.end > now):
+        if e not in left_out and _title(e.title) and (e.all_day or e.end > now) and (e.all_day or e.start.date() == day or day == now.date()):
             going.setdefault((_title(e.title).casefold(), str(e.start)), e)
-    events = sorted(going.values(), key=lambda e: (not e.all_day, str(e.start)))
+    events = sorted(going.values(), key=lambda e: (not e.all_day, str(e.start)))  # one from last night first
     if not events:
         # Something was left out, so "nothing on" would be untrue
         return [] if left_out else [f"There's nothing in the calendar {word}."]
-    names = [_title(e.title) + (" all day" if e.all_day else f" at {_time(e.start)}") for e in events]
+    names = [
+        _title(e.title) + (" all day" if e.all_day else f" at {_time(e.start)}" if e.start.date() == day else f" until {_time(e.end)}")
+        for e in events
+    ]
     many = "One thing" if len(events) == 1 else f"{len(events)} things"
     return [f"{many} {word}: {_join(names, MOST_EVENTS)}."]
 
@@ -184,7 +198,7 @@ def _lists(lists: dict[str, list[str] | None]) -> list[str]:
 
 def _title(text: str) -> str:
     """Fit to read aloud: no symbols, and not somebody's essay."""
-    text = " ".join(re.sub(r"[^\w\s'\u2019&,/()+-]", " ", text).split())
+    text = " ".join(re.sub(r"[^\w\s'\u2019&,/()+-]", " ", text[:LONGEST_TITLE]).split())
     return text if len(text) <= 60 else text[:60].rsplit(" ", 1)[0]
 
 

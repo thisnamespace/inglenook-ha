@@ -58,6 +58,8 @@ def asked(text: str, rooms: Mapping[str, str], people: Sequence[str] = ()) -> An
     if match and names and (rest := said[match.start("rest"):].strip()):
         if re.match(r"(?:about|a (?:story|joke)|what|who|why|how)\b", rest.casefold()):
             return None
+        if re.match(r"(?:lights?|lamps?|radiators?|heating|fan|tv|telly|television|speakers?|music|blinds?|curtains?|plugs?|sockets?|door|window)\b", rest.casefold()):
+            return None  # "tell the hall light to go off"
         areas = names[match["to"]]
         to = said[match.start("to"):match.end("to")]
         return Announcement(_worded(rest), areas, to, unknown=not areas)
@@ -76,6 +78,11 @@ def _worded(rest: str) -> str:
         do = f"please {_DONT if match['not'] else ''}{match['do']}"
         return sentence(re.sub(r"\b(?:their|his|her)\b", "your", do))
     return sentence(re.sub(r"^(?:that|saying) ", "", rest, flags=re.IGNORECASE))
+
+
+def worded(text: str) -> str:
+    """What was said when asked what to say."""
+    return _worded(re.sub(r"^(?:say|tell them|tell everyone|just say|um|er) ", "", _plain(text), flags=re.IGNORECASE))
 
 
 _FROM_SOMEONE = re.compile(r"\b(?:i|i'm|i've|i'll|i'd|me|my|we|we're|us|our)\b", re.IGNORECASE)

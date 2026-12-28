@@ -2,6 +2,7 @@
 import pytest
 
 from custom_components.inglenook.permission import (
+    PERSONAL,
     ALWAYS,
     DONT_ASK,
     EACH_TIME,
@@ -122,3 +123,18 @@ def test_sensitive_kinds_can_never_be_learned():
         assert "send it out" in ask_words(kind, 0)
         with pytest.raises(KeyError):
             offer_words(kind)
+
+
+@pytest.mark.parametrize("said, means", [
+    ("all right", "yes"), ("alright", "yes"), ("absolutely", "yes"), ("go for it", "yes"), ("yes all right then", "yes"), ("that's okay", "yes"),
+    ("not really", "no"), ("no need", "no"), ("don't bother", "no"), ("forget it", "no"), ("I'd rather not", "no"), ("all right in the kitchen", None),
+])
+def test_other_ways_to_say_yes_and_no(said, means):
+    assert reply_to_ask(said) == means
+
+
+def test_what_would_i_need_is_not_personal():
+    assert kind_of("what would I need to make slime") not in SENSITIVE
+    assert kind_of("how do we grow tomatoes") not in SENSITIVE
+    assert kind_of("what should I do about my husband") == PERSONAL and kind_of("what would I do without my pills") in SENSITIVE
+    assert not carries_on("what is one plus one") and carries_on("which one is better")

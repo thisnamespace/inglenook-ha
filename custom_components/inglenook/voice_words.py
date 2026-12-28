@@ -1,6 +1,8 @@
 """Fixed lines said by the conversation entity itself. They live here, away from
 Home Assistant, so that manner.py and the fast tests can read them."""
 
+NOT_FROM_HERE = "I can't find that, or it isn't something I can do from in here."
+WHAT_TO_DO = "I'm not sure what you'd like me to do that to. Could you say which one?"
 TOO_LONG = "That's a lot for me to take in at once. Could you say it in a sentence?"
 DAY_OFF = "I can't see the calendar from here. It can be switched on in Inglenook's settings"
 NO_MEALS = "I can't see a meal plan from here. A calendar of meals can be picked in Inglenook's settings"

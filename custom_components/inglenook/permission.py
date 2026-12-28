@@ -91,6 +91,12 @@ _KINDS = (
 # "We" is how families ask these, and nothing private comes with it
 _FAMILY_PLANS = re.compile(r"\bwhat (?:can|could|shall|should) we (?:do in|cook|have for|eat|watch)\b|\bcan we (?:freeze|cook|eat)\b")
 
+# "What would I need to make slime" is about slime
+_HOW_ANYONE = re.compile(
+    r"\b((?:what|which|how|where|when)(?: \w+){0,2} (?:would|will|should|could|can|do|must|shall|might|did)) (?:i|we)"
+    r"(?= (?:need|use|make|cook|do|add|buy|wear|plant|grow|feed|clean|get|take|put|mix|build|draw|write|say|spell|play|find|fix|learn|pack|see|go)\b)"
+)
+
 # "I want to watch a film" says nothing private. What follows is still looked at, so
 # "I need a divorce" does.
 _ASKING_NICELY = re.compile(
@@ -104,7 +110,7 @@ _HARMLESS_MY = _any(r"(?:my|our) (?=(?:homework|favourites?|maths|spellings?|pro
 _POINTS_BACK = re.compile(
     r"(?<!\bis )(?<!\bwas )(?<!\bwill )\bit\b(?!'s| is| was)|\bthere\b(?!'s| is| are| was| were)"
     r"|\b(?:is|was|will) it (?:good|bad|better|worse|ok|okay|safe|true|worth|the same|hard|easy|expensive|spicy|open|far|nice|on|take|need|keep|freeze|work)\b"
-    r"|\b(?:that|this|them|they|those|these|he|she|him|her|his|instead|one)\b"
+    r"|\b(?:that|this|them|they|those|these|he|she|him|her|his|instead|(?:that|this|the|the other|another|which|a different) one)\b"
 )
 # Only something asked can follow on. "He's here" and "they're fighting" are just talk
 _ASKED = re.compile(
@@ -129,6 +135,7 @@ def kind_of(text: str, *, names_someone: bool = False) -> str | None:
     said = _ASKING_NICELY.sub("", said)
     said = _HARMLESS_MY.sub("", said)
     said = _FAMILY_PLANS.sub(lambda m: m.group().replace(" we ", " you "), said)
+    said = _HOW_ANYONE.sub(r"\1 you", said)
     return next((kind for kind, words in _KINDS if words.search(said)), None)
 
 
@@ -151,9 +158,10 @@ _END = r"(?: please| thanks| thank you| then)*"
 _REPLIES = (
     (ALWAYS, rf"{_START}(?:yes |yeah |sure )?(?:always(?: do(?: that)?)?|(?:you )?(?:don't|do not) (?:need|have) to ask(?: me)?(?: again)?|just look it up){_END}"),
     (NEVER, rf"{_START}(?:no )?(?:never(?: do(?: that)?| look (?:that|it) up)?|stop asking(?: me)?|don't ask(?: me)?(?: that)? again){_END}"),
-    (YES, rf"{_START}(?:yes|yeah|yep|yup|sure|please|ok|okay|go on|go ahead|please do|do it|do|of course|fine|that's fine|i'm happy"
+    (YES, rf"{_START}(?:yes|yeah|yep|yup|sure|please|ok|okay|go on|go ahead|go for it|please do|do it|do|of course|fine|that's fine|that's (?:all right|alright|ok|okay)|i'm happy"
+          r"|(?:yes |yeah )?(?:all right|alright|absolutely|definitely|certainly|sounds good|sure thing|why not|if you like|i don't mind|yes you may|you may|by all means|if you must)"
           rf"|(?:yes |yeah |ok |sure )?(?:please )?(?:look it up|search(?: for (?:it|that))?|go ahead|please do|go on|that's fine|do(?: it| that)?|you can|i am|i'm happy)){_END}"),
-    (NO, rf"{_START}(?:no|nope|nah|don't|do not|leave it|not now|no don't|no leave it|no it's (?:fine|ok|okay)|it's (?:fine|ok|okay)|never mind|nevermind|cancel){_END}"),
+    (NO, rf"{_START}(?:no|nope|nah|don't|do not|leave it|not now|not really|not today|no way|no need|no don't worry|don't (?:bother|worry)|i'd rather not|rather not|better not|i don't think so|forget it|skip it|no don't|no leave it|no it's (?:fine|ok|okay)|it's (?:fine|ok|okay)|(?:no )?(?:never mind|nevermind|cancel)){_END}"),
 )
 
 

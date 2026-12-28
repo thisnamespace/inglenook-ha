@@ -230,3 +230,13 @@ def test_an_answer_that_is_far_too_long_is_cut_and_quick():
     text = Block(type="text", text="One. " * 5_000, citations=None)
     said = brain.read_reply(Block(stop_reason="end_turn", content=[text]))
     assert len(said.text) <= brain.MOST_LETTERS and said.text.endswith("One.")
+
+
+@pytest.mark.parametrize("given, said", [
+    ("1969. That was the Apollo 11 mission.", "1969. That was the Apollo 11 mission."), ("7. It's a prime.", "7. It's a prime."),
+    ("1. Beat it.\n2. Bake it.", "Beat it. Bake it."), ("- One\n- Two", "One Two"),
+])
+def test_a_number_that_starts_an_answer_is_kept(given, said):
+    from custom_components.inglenook.brain import in_plain_words
+
+    assert in_plain_words(given) == said

@@ -92,7 +92,7 @@ _NUMBER = (
 )
 _AMOUNT = (
     rf"(?P<number>{_NUMBER}) ?(?:degrees? )?(?P<unit>{_ANY_UNIT})"
-    rf"(?:(?: and)? (?P<extra>\d+|{'|'.join(_SMALL)})(?: (?:inch|inches|in|pounds?|lbs?))?)?"
+    rf"(?:(?: and)? (?P<extra>\d+|{'|'.join(_SMALL)})(?: (?P<small>inch|inches|in|pounds?|lbs?))?)?"
 )
 _POLITE = r"(?:please |can you |could you |tell me |do you know )*"
 _FORMS = (
@@ -129,8 +129,8 @@ def convert(text: str, *, uk: bool = True) -> str | None:
     if match["extra"]:
         small = {"ft": "in", "st": "lb"}.get(source)
         extra = _number(match["extra"])
-        if small is None or extra is None:
-            return None
+        if small is None or extra is None or match["small"] and _NAMES.get(match["small"], "in") != small:
+            return None  # "10 stone 7 inches"
         said += f" {_say(extra, _UNITS[small])}"
         number += extra * _UNITS[small].size / have.size
 
@@ -166,17 +166,26 @@ def _number(text: str) -> float | None:
             return total
     if re.fullmatch(r"\d+(?:\.\d+)?", text):
         return total + float(text)
-    count = 0
-    for word in text.split():
-        if word == "hundred":
-            count = max(count, 1) * 100
-        elif word in _TENS:
-            count += _TENS[word]
-        elif word in _SMALL:
-            count += _SMALL[word]
-        elif word in ("a", "an"):
-            count += 1 if text in ("a", "an") else 0
-    return total + count
+    count = _counted(text.split())
+    return None if count is None else total + count
+
+
+def _counted(words: list[str]) -> int | None:
+    """"One hundred and twenty six". "One two" and "nineteen ninety" aren't one number,
+    and adding them up would be worse than not knowing."""
+    if words in (["a"], ["an"]):
+        return 1
+    if "hundred" in words:
+        at = words.index("hundred")
+        before, after = words[:at], [word for word in words[at + 1:] if word != "and"]
+        hundreds = 1 if before in ([], ["a"]) else _counted(before)
+        rest = _counted(after) if after else 0
+        return None if None in (hundreds, rest) or hundreds > 9 or rest > 99 else hundreds * 100 + rest
+    if len(words) == 1:
+        return {**_SMALL, **_TENS}.get(words[0])
+    if len(words) == 2 and words[0] in _TENS and 1 <= _SMALL.get(words[1], 0) <= 9:
+        return _TENS[words[0]] + _SMALL[words[1]]
+    return None
 
 
 def _say(number: float, unit: Unit) -> str:
@@ -199,4 +208,6 @@ def _answer(value: float, target: str) -> tuple[str, bool]:
     if 0 < abs(value) < 0.1:
         places = 4
     rounded = round(value, places)
+    if not rounded and value:
+        return f"less than {_say(0.0001, _UNITS[target])}", False
     return _say(rounded, _UNITS[target]), abs(rounded - value) < 1e-6

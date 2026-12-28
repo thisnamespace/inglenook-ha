@@ -18,7 +18,10 @@ DAYS = 7
 def shown(text: str, most: int = 60) -> str:
     """One tidy line."""
     text = " ".join("".join(c if c.isprintable() else " " for c in text).split())
-    return text if len(text) <= most else f"{text[:most].rsplit(' ', 1)[0]}\u2026"
+    if len(text) <= most:
+        return text
+    cut = text[:most].rsplit(" ", 1)[0]
+    return f"{cut if len(cut) > most / 2 else text[:most]}\u2026"  # a very long word is cut, not dropped
 
 
 def week(
@@ -55,7 +58,7 @@ def items(found: Sequence[Mapping[str, Any]]) -> list[dict[str, str]]:
     return [
         {"uid": item["uid"], "text": shown(item["summary"])}
         for item in found
-        if item.get("uid") and item.get("summary") and not says_the_house_is_empty(item["summary"])
+        if item.get("uid") and shown(item.get("summary") or "") and not says_the_house_is_empty(item["summary"])
     ]
 
 

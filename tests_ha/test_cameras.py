@@ -24,6 +24,7 @@ from custom_components.inglenook.const import (
 )
 from custom_components.inglenook.controls import QUESTIONS, WATCH, WEB_SEARCH
 from custom_components.inglenook.place_rule import ROOM_REFUSAL
+from custom_components.inglenook.voice_words import NOT_FROM_HERE
 
 SHOWN = "Here's the Baby monitor. It'll close in 10 minutes."
 SENSOR = "sensor.inglenook_kitchen_screen"
@@ -129,7 +130,7 @@ async def test_anything_else_is_refused_and_nothing_is_sent(hass, house, no_prov
 async def test_with_none_picked_there_are_none(hass, house, no_provider):
     say, _, did = await house(picked=())
     for room in ("Kitchen", "Lounge"):
-        assert await say("show me the baby monitor", room) == ROOM_REFUSAL
+        assert await say("show me the baby monitor", room) == NOT_FROM_HERE
     assert did == []
 
 

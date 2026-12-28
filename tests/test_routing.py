@@ -400,3 +400,19 @@ THINGS = ["Pond pump", "Washing machine", "Oven", "Side gate light"]
 )
 def test_talk_of_the_homes_own_things_stays_at_home(said, ours):
     assert names_a_device(said, THINGS) is ours
+
+
+@pytest.mark.parametrize("said", [
+    "what is a private school", "play saving private ryan", "order of the planets from the sun", "call of duty release date",
+    "when are the swallows coming back", "when is summer coming back", "message in a bottle", "who wrote private eye",
+])
+def test_words_that_only_look_forbidden(said):
+    assert not asks_for_forbidden(said)
+
+
+@pytest.mark.parametrize("said", [
+    "read my private messages", "show me Ella's private photos", "order more milk", "call Sam", "text Sam that we're out", "when is Sam home",
+    "when are the kids coming home", "when will mum be back", "when's my husband getting home", "ring the doctor", "phone the school",
+])
+def test_words_that_are(said):
+    assert asks_for_forbidden(said)

@@ -10,7 +10,7 @@ from custom_components.inglenook.const import CONF_ASKING, CONF_CONTROLS, CONF_F
 from custom_components.inglenook.controls import DEFAULT_CONTROLS
 from custom_components.inglenook.permission import DONT_ASK
 from custom_components.inglenook.place_rule import ROOM_REFUSAL
-from custom_components.inglenook.voice_words import DAY_OFF
+from custom_components.inglenook.voice_words import DAY_OFF, NOT_FROM_HERE, WHAT_TO_DO
 
 
 @pytest.fixture
@@ -104,7 +104,7 @@ async def test_two_lights_at_once_or_neither(hass, no_provider):
     await say("turn on the kitchen lamp and the hall light")
     assert len(calls["light"]) == 2
     for second in ("the front door", "the siren", "the garage door"):
-        assert await say(f"turn on the kitchen lamp and {second}") == ROOM_REFUSAL
+        assert await say(f"turn on the kitchen lamp and {second}") in (ROOM_REFUSAL, NOT_FROM_HERE)
     assert len(calls["light"]) == 2 and not calls["unlock"] and not calls["open"] and not calls["switch"]
 
 
@@ -122,3 +122,18 @@ async def test_a_scene_by_the_words_people_use(hass, no_provider):
     await say("turn on film night")
     await hass.async_block_till_done()
     assert [call["service"] for call in ran] == ["turn_on"]
+
+
+@pytest.mark.parametrize("said, part", [
+    ("who has swimming today", "Swimming lesson"), ("what's on the 31st of June", "I don't know that date"), ("what day is Christmas", "Christmas is on"),
+    ("how long until midnight", "until midnight tonight"), ("what can you do", "alarms and reminders"),
+])
+async def test_more_that_never_leaves(ask, no_provider, said, part):
+    say = await ask()
+    assert part in await say(said)
+
+
+async def test_stop_with_nothing_ringing(ask, no_provider):
+    say = await ask()
+    assert await say("stop") == "There's nothing ringing in here."
+    assert await say("turn it on") == WHAT_TO_DO

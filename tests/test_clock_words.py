@@ -89,3 +89,39 @@ def test_the_clocks_changing():
     # Real time, so 8 hours across the change is 8 hours
     said = the_whole("in 8 hours", before)
     assert settle(said, before, waking=False, alarm=False).hour == 7
+
+
+TUESDAY_EVENING, MONDAY_MORNING = NOW, datetime(2026, 12, 28, 10, 0, tzinfo=LONDON)
+JUST_AFTER_MIDNIGHT, LATE_ON_THURSDAY = datetime(2027, 1, 13, 0, 10, tzinfo=LONDON), datetime(2027, 1, 14, 23, 30, tzinfo=LONDON)
+
+
+@pytest.mark.parametrize("now, text, means", [
+    (TUESDAY_EVENING, "for midday", "at midday tomorrow"), (TUESDAY_EVENING, "for 12 noon", "at midday tomorrow"),
+    (TUESDAY_EVENING, "for midnight", "at midnight tonight"), (TUESDAY_EVENING, "for a quarter to eight", "at 7:45 tomorrow morning"),
+    (TUESDAY_EVENING, "for ten to midnight", "at 11:50 tonight"), (TUESDAY_EVENING, "for five to midnight", "at 11:55 tonight"),
+    (TUESDAY_EVENING, "for quarter past noon", "at 12:15 tomorrow afternoon"), (TUESDAY_EVENING, "for the 1st of February at 9", "at 9 on Monday the 1st of February, in the morning"),
+    (TUESDAY_EVENING, "half-past seven", "at 7:30 tomorrow morning"), (TUESDAY_EVENING, "in twenty-five minutes", "at 8:25 this evening"),
+    (TUESDAY_EVENING, "for 730", "at 7:30 tomorrow morning"), (TUESDAY_EVENING, "for 0615", "at 6:15 tomorrow morning"),
+    (TUESDAY_EVENING, "for today at 9", "at 9 this evening"), (TUESDAY_EVENING, "for 2 am tonight", "at 2 tomorrow morning"),
+    (TUESDAY_EVENING, "in one and a half hours", "at 9:30 this evening"), (TUESDAY_EVENING, "10 minutes from now", "at 8:10 this evening"),
+    (TUESDAY_EVENING, "for weekdays at 6", "at 6 in the morning, every weekday"), (TUESDAY_EVENING, "for every morning at 6", "at 6 in the morning, every day"),
+    (TUESDAY_EVENING, "the day after tomorrow at 7", "at 7 on Thursday morning"), (TUESDAY_EVENING, "Seven, please", "at 7 tomorrow morning"),
+    (TUESDAY_EVENING, "a week on Monday at 9", "at 9 on Monday the 25th of January, in the morning"),
+    (TUESDAY_EVENING, "Monday week at 9", "at 9 on Monday the 25th of January, in the morning"), (TUESDAY_EVENING, "a week tomorrow at 9", "at 9 on Wednesday the 20th of January, in the morning"),
+    (MONDAY_MORNING, "for 1 tonight", "at 1 tomorrow morning"), (MONDAY_MORNING, "for today at 9", "at 9 this evening"),
+    (MONDAY_MORNING, "for today at 11", "at 11 this morning"), (MONDAY_MORNING, "on Monday at 9", "at 9 on Monday the 4th of January, in the morning"),
+    (JUST_AFTER_MIDNIGHT, "for tomorrow at 7", "at 7 on Thursday morning"), (JUST_AFTER_MIDNIGHT, "for 2 tonight", "at 2 this morning"),
+    (JUST_AFTER_MIDNIGHT, "at 7", "at 7 this morning"),
+    (LATE_ON_THURSDAY, "for 11 tonight", None), (LATE_ON_THURSDAY, "for midnight tonight", "at midnight tonight"),
+])
+def test_other_times_of_day(now, text, means):
+    """The first set of tests all ran at one moment, and that's where the mistakes hid."""
+    assert _said(text, alarm=True, now=now) == means
+
+
+def test_how_long_until():
+    from custom_components.inglenook.clock_words import say_how_long, time_of_day
+
+    assert say_how_long(time_of_day("9", NOW), NOW) == "1 hour, until 9 this evening."
+    assert say_how_long(time_of_day("half past ten", NOW), NOW) == "2 hours and 30 minutes, until 10:30 tonight."
+    assert time_of_day("the 5th of march", NOW) is None and time_of_day("christmas", NOW) is None

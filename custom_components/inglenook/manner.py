@@ -18,7 +18,8 @@ from collections.abc import Collection
 
 from . import aloud_words, announce_words, brain, cameras, pages, permission, persona, recipes, reminder_words
 from .place_rule import ROOM_REFUSAL
-from .voice_words import DAY_OFF, HALF_DONE, KEEP_ASKING, NO_MEALS, NO_TV, NOT_AT_HOME, NOT_GUARDED, TOO_LONG
+from .family import NOT_A_DAY
+from .voice_words import DAY_OFF, HALF_DONE, KEEP_ASKING, NO_MEALS, NO_TV, NOT_AT_HOME, NOT_FROM_HERE, NOT_GUARDED, TOO_LONG, WHAT_TO_DO
 
 YOUNGER, OLDER, SOME_CHILD = "younger", "older", "child"  # the last is a child of any age
 ADULT = "adult"
@@ -30,6 +31,9 @@ NEEDS_A_GROWN_UP = "I'd have to look that up, and I need a grown-up to say that'
 _CHILD: dict[str, str] = {
     ROOM_REFUSAL: ASK_A_GROWN_UP,
     DAY_OFF: "I can't see the calendar. A grown-up can switch it on for you.",
+    NOT_A_DAY: "Hmm, I don't know that day. Which day did you mean?",
+    NOT_FROM_HERE: "Hmm, I can't find that one. A grown-up might know.",
+    WHAT_TO_DO: "Which one do you mean?",
     TOO_LONG: "Phew, that was a lot of words! Can you say a short one?",
     HALF_DONE: "Oops, I may only have done half of that!",
     NOT_AT_HOME: "I'm not working properly just now. Please tell a grown-up.",
@@ -49,6 +53,8 @@ _CHILD: dict[str, str] = {
     aloud_words.NOT_ALOUD: "I can't say that one out loud. Can you think of another way?",
     reminder_words.ALARMS_OFF: "I can't set alarms yet. A grown-up can switch them on for you.",
     reminder_words.WHAT_TIME: "What time would you like?",
+    reminder_words.A_CLOCK_TIME: "I need a clock time, like 6 o'clock. When would you like it?",
+    reminder_words.TAKEN_BACK: "Okay, all gone!",
     reminder_words.GONE: "Oops, that time has gone! What time would you like?",
     reminder_words.TOO_MANY: "I've got lots already! Cancel one first, and then I can set it.",
     reminder_words.NO_SPEAKER: "Ask me that from a speaker, so I know where to ring!",
