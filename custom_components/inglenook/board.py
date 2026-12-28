@@ -40,6 +40,7 @@ from .household import ask
 from .persona import DEFAULT_NAME
 from .pins import CannotPin, Pins
 from .planner import DAYS, items, week
+from .showing import CAMERA_CHANGED, SCREENS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,6 +50,8 @@ _FILES_URL = "/inglenook_screen"
 _READY = f"{DOMAIN}_screen_ready"
 _PINS = f"{DOMAIN}_pins"
 _CHANGED = f"{DOMAIN}_screen_changed"
+_TURN = f"{DOMAIN}_screen_turn"
+_OPEN_IN = f"{DOMAIN}_screens_open"  # how many screens are open in each room
 
 
 async def async_open_screen(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -65,7 +68,7 @@ async def async_open_screen(hass: HomeAssistant, entry: ConfigEntry) -> None:
         hass.data[_READY] = True
         await hass.http.async_register_static_paths([StaticPathConfig(_FILES_URL, str(_FILES), False)])
         websocket_api.async_register_command(hass, _read_board)
-        for command in (_tick, _listen, _unpin):
+        for command in (_tick, _listen, _unpin, _hide_camera):
             websocket_api.async_register_command(hass, command)
         hass.http.register_view(PinView)
         hass.http.register_view(PhotoView)
@@ -90,6 +93,19 @@ def async_close_screen(hass: HomeAssistant) -> None:
 
     if hass.data.get(_READY):
         frontend.async_remove_panel(hass, PAGE, warn_if_unknown=False)
+
+
+def is_on(hass: HomeAssistant) -> bool:
+    return _settings(hass) is not None
+
+
+@callback
+def async_turn_page(hass: HomeAssistant, area_id: str | None, page: str) -> bool:
+    """Turn the screen in this room. False if none is open there."""
+    if not area_id or not hass.data.get(_OPEN_IN, {}).get(area_id):
+        return False
+    async_dispatcher_send(hass, _TURN, area_id, page)
+    return True
 
 
 def _settings(hass: HomeAssistant) -> tuple[ConfigEntry, dict[str, Any]] | None:
@@ -169,18 +185,71 @@ async def _tick(
     connection.send_result(msg["id"])
 
 
-@websocket_api.websocket_command({vol.Required("type"): "inglenook/board/listen"})
+@websocket_api.websocket_command(
+    {vol.Required("type"): "inglenook/board/listen", vol.Optional("room"): vol.Any(str, None)}
+)
 @callback
 def _listen(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Hear about a change made on another screen, so this one needn't wait."""
+    """Hear about a change made on another screen, and what's asked for in this room."""
+    room, open_in = msg.get("room"), hass.data.setdefault(_OPEN_IN, {})
 
     @callback
-    def changed() -> None:
-        connection.send_message(websocket_api.event_message(msg["id"], {"changed": True}))
+    def say(**what: Any) -> None:
+        connection.send_message(websocket_api.event_message(msg["id"], what))
 
-    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, _CHANGED, changed)
+    @callback  # needed on each, or Home Assistant calls it from another thread
+    def changed() -> None:
+        say(changed=True)
+
+    @callback
+    def turn(area_id: str, page: str) -> None:
+        if area_id == room:
+            say(page=page)
+
+    @callback
+    def camera(area_id: str) -> None:
+        if area_id == room:
+            say(camera=_camera_in(hass, room))
+
+    stops = [
+        async_dispatcher_connect(hass, _CHANGED, changed),
+        async_dispatcher_connect(hass, _TURN, turn),
+        async_dispatcher_connect(hass, CAMERA_CHANGED, camera),
+    ]
+    if room:
+        open_in[room] = open_in.get(room, 0) + 1
+
+    @callback
+    def stop() -> None:
+        for each in stops:
+            each()
+        if room:
+            open_in[room] -= 1
+
+    connection.subscriptions[msg["id"]] = stop
+    connection.send_result(msg["id"])
+    if room and (now := _camera_in(hass, room)):
+        say(camera=now)  # opened while one was already up
+
+
+def _camera_in(hass: HomeAssistant, room: str) -> str | None:
+    return next(
+        (shown for screens in hass.data[SCREENS].values() if (shown := screens.on_screen(room))), None
+    )
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "inglenook/board/hide_camera", vol.Required("room"): str}
+)
+@websocket_api.async_response
+async def _hide_camera(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Close it by touch. A camera is only ever opened by asking in the room."""
+    for screens in hass.data[SCREENS].values():
+        await screens.hide(msg["room"])
     connection.send_result(msg["id"])
 
 
