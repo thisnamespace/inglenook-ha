@@ -17,12 +17,13 @@ _NAMES = {
     "chores": ("chores", "jobs", "chore list", "to do list", "todo list"),
     "shopping": ("shopping", "shopping list", "groceries"),
     "pinned": ("pinned", "pins", "fridge", "what's pinned", "what's on the fridge", "flyers", "photos", "pinned photos"),
+    "timers": ("timers", "timer", "running timers", "how long is left"),
     REST: ("corkboard", "cork board", "board", "holding screen", "main screen"),
 }
 _PAGES = {name: page for page, names in _NAMES.items() for name in names}
 _SPOKEN = {
     "today": "today", "week": "the week", "meals": "the meal plan", "chores": "the chores",
-    "shopping": "the shopping list", "pinned": "what's pinned", REST: "the corkboard",
+    "shopping": "the shopping list", "pinned": "what's pinned", "timers": "the timers", REST: "the corkboard",
 }
 _TURN = re.compile(
     rf"^{_ASK}(?:{_SHOW}|open|go(?: back)? to|switch to) (?:the |my |our )?(?P<what>.+?){_WHERE}(?: page)?(?: please)?$"
@@ -36,4 +37,4 @@ def asked_for_page(text: str) -> str | None:
 
 
 def turned_to(page: str) -> str:
-    return f"Here {'are' if page == 'chores' else 'is'} {_SPOKEN[page]}."
+    return f"Here {'are' if page in ('chores', 'timers') else 'is'} {_SPOKEN[page]}."

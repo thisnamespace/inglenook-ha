@@ -2,7 +2,7 @@
 open. It's a corkboard while nobody is using it.
 
 It shows only the calendars and lists the owner picked, read live and never stored. It can
-change two things: ticking something off one of those lists, and pinning a photo.
+tick something off one of those lists, pin a photo, run a timer and turn a recipe's steps.
 """
 from __future__ import annotations
 
@@ -38,8 +38,10 @@ from .const import (
 from .day import parse_events
 from .household import ask
 from .persona import DEFAULT_NAME
+from . import timers
 from .pins import CannotPin, Pins
 from .planner import DAYS, items, week
+from .recipes import KEEP_SECONDS, Cooking, Recipe
 from .showing import CAMERA_CHANGED, SCREENS
 
 _LOGGER = logging.getLogger(__name__)
@@ -51,6 +53,9 @@ _READY = f"{DOMAIN}_screen_ready"
 _PINS = f"{DOMAIN}_pins"
 _CHANGED = f"{DOMAIN}_screen_changed"
 _TURN = f"{DOMAIN}_screen_turn"
+_RECIPE = f"{DOMAIN}_screen_recipe"
+_COOKING = f"{DOMAIN}_cooking"
+_WATCH = f"{DOMAIN}_timers"
 _OPEN_IN = f"{DOMAIN}_screens_open"  # how many screens are open in each room
 
 
@@ -68,7 +73,7 @@ async def async_open_screen(hass: HomeAssistant, entry: ConfigEntry) -> None:
         hass.data[_READY] = True
         await hass.http.async_register_static_paths([StaticPathConfig(_FILES_URL, str(_FILES), False)])
         websocket_api.async_register_command(hass, _read_board)
-        for command in (_tick, _listen, _unpin, _hide_camera):
+        for command in (_tick, _listen, _unpin, _hide_camera, _timer, _step):
             websocket_api.async_register_command(hass, command)
         hass.http.register_view(PinView)
         hass.http.register_view(PhotoView)
@@ -99,10 +104,40 @@ def is_on(hass: HomeAssistant) -> bool:
     return _settings(hass) is not None
 
 
+def is_open_in(hass: HomeAssistant, area_id: str | None) -> bool:
+    return bool(area_id and hass.data.get(_OPEN_IN, {}).get(area_id))
+
+
+def cooking_in(hass: HomeAssistant, area_id: str | None) -> Cooking | None:
+    """The recipe up in this room, for a few hours. In memory only."""
+    kept = hass.data.get(_COOKING, {})
+    cooking = kept.get(area_id)
+    if cooking and hass.loop.time() > cooking.until:
+        kept.pop(area_id)
+        return None
+    return cooking
+
+
+@callback
+def async_put_up_recipe(hass: HomeAssistant, area_id: str, recipe: Recipe | None) -> None:
+    """None takes it down."""
+    kept = hass.data.setdefault(_COOKING, {})
+    if recipe:
+        kept[area_id] = Cooking(recipe, hass.loop.time() + KEEP_SECONDS)
+    else:
+        kept.pop(area_id, None)
+    async_show_recipe(hass, area_id)
+
+
+@callback
+def async_show_recipe(hass: HomeAssistant, area_id: str) -> None:
+    async_dispatcher_send(hass, _RECIPE, area_id)
+
+
 @callback
 def async_turn_page(hass: HomeAssistant, area_id: str | None, page: str) -> bool:
     """Turn the screen in this room. False if none is open there."""
-    if not area_id or not hass.data.get(_OPEN_IN, {}).get(area_id):
+    if not is_open_in(hass, area_id):
         return False
     async_dispatcher_send(hass, _TURN, area_id, page)
     return True
@@ -213,7 +248,21 @@ def _listen(
         if area_id == room:
             say(camera=_camera_in(hass, room))
 
+    @callback
+    def recipe(area_id: str) -> None:
+        if area_id == room:
+            cooking = cooking_in(hass, room)
+            say(recipe=cooking and cooking.recipe.as_dict(), step=cooking.step if cooking else 0,
+                keep=cooking.until - hass.loop.time() if cooking else 0)
+
+    @callback
+    def timing(now: list[timers.Timer], done: list[timers.Timer]) -> None:
+        say(timers=[t.as_dict(hass) for t in now], done=[t.as_dict(hass) for t in done])
+
+    watch = hass.data.setdefault(_WATCH, timers.Watch(hass))
     stops = [
+        async_dispatcher_connect(hass, _RECIPE, recipe),
+        watch.listen(timing),
         async_dispatcher_connect(hass, _CHANGED, changed),
         async_dispatcher_connect(hass, _TURN, turn),
         async_dispatcher_connect(hass, CAMERA_CHANGED, camera),
@@ -232,6 +281,10 @@ def _listen(
     connection.send_result(msg["id"])
     if room and (now := _camera_in(hass, room)):
         say(camera=now)  # opened while one was already up
+    if room and cooking_in(hass, room):
+        recipe(room)
+    if now := timers.running(hass):
+        timing(now, [])
 
 
 def _camera_in(hass: HomeAssistant, room: str) -> str | None:
@@ -265,6 +318,55 @@ async def _unpin(
         return
     await pins.remove(msg["pin"])
     async_dispatcher_send(hass, _CHANGED)
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "inglenook/board/timer",
+        vol.Required("do"): vol.In(["start", "pause", "go", "add", "cancel"]),
+        vol.Optional("timer"): str,
+        vol.Optional("owner"): str,
+        vol.Optional("seconds"): vol.All(int, vol.Range(min=1, max=timers.LONGEST)),
+        vol.Optional("name", default=""): vol.All(str, vol.Length(max=200)),
+        vol.Optional("room"): vol.Any(str, None),
+    }
+)
+@websocket_api.async_response
+async def _timer(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Start a timer by touch, or change one that's running."""
+    if not is_on(hass):
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "The family screen is off")
+        return
+    if msg["do"] == "start":
+        done = await timers.async_start(hass, msg.get("seconds", 0), msg["name"], msg.get("room"))
+    else:
+        done = await timers.async_change(hass, msg.get("owner", ""), msg.get("timer", ""), msg["do"])
+    if done:
+        connection.send_result(msg["id"], {"timer": done if msg["do"] == "start" else msg.get("timer")})
+    else:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_ALLOWED, "That didn't work")
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "inglenook/board/step",
+        vol.Required("room"): str,
+        vol.Required("step"): vol.Any(None, vol.All(int, vol.Range(min=0))),  # None takes it down
+    }
+)
+@callback
+def _step(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Turned by touch, so "next step" carries on from the same place."""
+    if msg["step"] is None:
+        async_put_up_recipe(hass, msg["room"], None)
+    elif cooking := cooking_in(hass, msg["room"]):
+        cooking.step = min(msg["step"], len(cooking.recipe.steps) - 1)
+        async_show_recipe(hass, msg["room"])
     connection.send_result(msg["id"])
 
 
