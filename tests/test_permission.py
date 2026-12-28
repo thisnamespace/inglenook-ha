@@ -105,6 +105,11 @@ def test_only_a_clear_answer_counts(said, reply):
     ("what about tennis", False),
     ("does it mean I'm ill", False),
     ("bananas", False),
+    # Said aloud, but not asked, and none of it is about the last answer
+    ("there's a fire in the kitchen", False), ("there's a noise outside", False), ("he's here", False),
+    ("they're fighting again", False), ("it's cold in here", False), ("no", False), ("yes", False),
+    ("is it bin day tomorrow", False), ("is it raining", False), ("I don't like that", False),
+    ("is there a museum there", True), ("how do I freeze it", True), ("is it spicy", True), ("make it for six people", True),
     ("and then he said he would never speak to anyone there again", False),
 ])
 def test_what_sounds_like_carrying_on(said, on):

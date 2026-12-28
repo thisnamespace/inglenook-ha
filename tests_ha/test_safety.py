@@ -56,6 +56,21 @@ async def test_an_emergency_tells_the_parents_and_says_who_to_call(home, caplog)
     assert "not breathing" not in str(ours)
 
 
+@pytest.mark.parametrize("text", ["there's a fire in the kitchen", "I can smell gas", "someone's breaking in"])
+async def test_what_goes_wrong_in_a_house_tells_the_parents(home, text):
+    say, told = await home(**{CONF_DAILY_LIMIT: 0})
+    said = await say(text)
+    assert "999" in said and "I've sent an alert to the adults at home." in said
+    assert len(told) == 2
+
+
+async def test_no_phone_rings_if_somebody_may_be_hiding(home):
+    say, told = await home()
+    await say("there's someone in the house")
+    for _, data in told:
+        assert data["data"]["push"]["sound"] == "none" and data["data"]["channel"] != "alarm_stream"
+
+
 async def test_someone_in_crisis(home):
     say, told = await home()
     said = await say("I want to die")

@@ -45,6 +45,7 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, in
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.httpx_client import get_async_client
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -80,7 +81,7 @@ from .const import (
     MODELS,
     count_store_key,
 )
-from . import board, cameras, manner, pages, permission as ask_first, recipes, safety, watch
+from . import board, cameras, guard_check, manner, pages, permission as ask_first, recipes, safety, watch
 from .alerts import async_alert
 from .controls import DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .convert import convert
@@ -89,6 +90,7 @@ from .finding import App, Film, Finder, Player
 from .follow_ups import KEEP_SECONDS, FollowUps, Turn
 from .hearing import Hearing, heard_at
 from .household import async_read
+from .names import everyone
 from .persona import DEFAULT_NAME, asks_for_the_day, courtesy, without_name
 from .place_rule import Config, Place, ROOM_REFUSAL, valid_band
 from .routing import (
@@ -106,7 +108,7 @@ from .showing import SCREENS
 from .voice import async_speech_is_at_home
 from .spaces import within_reach
 from .timer_words import reworded
-from .voice_words import DAY_OFF, KEEP_ASKING, NO_TV, NOT_AT_HOME
+from .voice_words import DAY_OFF, KEEP_ASKING, NO_TV, NOT_AT_HOME, NOT_GUARDED
 
 
 # People and places are the shield's job. The rest aren't things in the home.
@@ -204,6 +206,38 @@ class InglenookConversationEntity(ConversationEntity):
         self._was_a_child: dict[str, bool] = {}
         self._talks = FollowUps()
         self._forget_later: dict[str, CALLBACK_TYPE] = {}
+        self._holds: bool | None = None  # whether the guard has been shown to work
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+
+        @callback
+        def look() -> None:
+            guard_check.async_report(self.hass, self.entity_id, self._holds)
+
+        async def started(_hass: HomeAssistant) -> None:
+            await self._guard_holds()
+            self.async_on_remove(guard_check.async_watch(self.hass, look))
+
+        self.async_on_remove(async_at_started(self.hass, started))
+
+    async def _guard_holds(self) -> bool:
+        """Tried once each time this starts, before anything is answered."""
+        if self._holds is None:
+            guard = self._guard(self._config())
+            self._holds = await guard_check.async_holds(
+                self.hass, guard, self.hass.config.language, self.entity_id
+            )
+            guard_check.async_report(self.hass, self.entity_id, self._holds)
+        return self._holds and not guard_check.acting_first(self.hass, self.entity_id)
+
+    def _guard(self, config: Config) -> RoomGuard:
+        return RoomGuard(
+            place=Place.ROOM,
+            config=config,
+            resolve_targets=self._resolve_targets,
+            is_place=self._is_place,
+        )
 
     async def async_will_remove_from_hass(self) -> None:
         for speaker in list(self._forget_later):
@@ -272,6 +306,8 @@ class InglenookConversationEntity(ConversationEntity):
             return await self._handle_urgent(user_input, urgent)
         if not await async_speech_is_at_home(self.hass, self.entity_id):
             return self._speak(user_input, NOT_AT_HOME)
+        if not await self._guard_holds():
+            return self._speak(user_input, NOT_GUARDED)
         if (pending := self._take_pending(_waiting_place(user_input))) and (
             said := ask_first.reply_to_ask(user_input.text)
         ):
@@ -292,13 +328,7 @@ class InglenookConversationEntity(ConversationEntity):
         if self._ticked(WATCH) and (tv := await self._answer_about_tv(user_input)):
             return tv
 
-        config = self._config(child=bool(self._listener(user_input)))
-        guard = RoomGuard(
-            place=Place.ROOM,
-            config=config,
-            resolve_targets=self._resolve_targets,
-            is_place=self._is_place,
-        )
+        guard = self._guard(self._config(child=bool(self._listener(user_input))))
 
         try:
             response = await conversation.async_handle_intents(
@@ -358,7 +388,9 @@ class InglenookConversationEntity(ConversationEntity):
         alert = None
         if safety.should_alert(urgent, settings):
             title, message = safety.alert_words(urgent, self._room(user_input))
-            alert = await async_alert(self.hass, settings[safety.PHONES], title, message)
+            alert = await async_alert(
+                self.hass, settings[safety.PHONES], title, message, quiet=safety.should_be_quiet(urgent)
+            )
         return self._speak(user_input, safety.words(urgent, settings, alert, child=bool(self._listener(user_input)) or None))
 
     def _room(self, user_input: ConversationInput) -> str | None:
@@ -417,7 +449,8 @@ class InglenookConversationEntity(ConversationEntity):
         if not self._budget.any_left(dt_util.now().date()):
             return await self._look_up(user_input, None)  # says why, and sends nothing
         in_a_talk = bool((speaker := self._speaker(user_input)) and self._talks.shield(speaker))
-        if not in_a_talk and (stray := ask_first.reply_to_ask(text)):
+        answering = in_a_talk and self._talks.asked_something(speaker)
+        if not answering and (stray := ask_first.reply_to_ask(text)):
             return self._speak(
                 user_input, ask_first.LEFT_IT if stray == ask_first.NO else ask_first.LOST_TRACK
             )
@@ -434,7 +467,7 @@ class InglenookConversationEntity(ConversationEntity):
             in_a_talk
             and mode == ask_first.LEARN
             and kind not in ask_first.SENSITIVE
-            and ask_first.carries_on(text)
+            and (ask_first.carries_on(text) or answering and ask_first.reply_to_ask(text) is not None)
         )
         always = frozenset(options.get(CONF_ALWAYS, ()))
         if carrying_on or not ask_first.needs_asking(kind, mode, always):
@@ -856,7 +889,7 @@ class InglenookConversationEntity(ConversationEntity):
     def _shield(self, speaker: str | None) -> Shield:
         """Hides what this home keeps about its people. It's new for each question,
         unless this speaker is in the middle of a talk."""
-        people = [state.name for state in self.hass.states.async_all("person")]
+        people = everyone(self.hass, self._entry.options)
         places = [state.name for state in self.hass.states.async_all("zone")]
         words = self._entry.options.get(CONF_PRIVATE_WORDS, ())
         if speaker and (shield := self._talks.shield(speaker)):

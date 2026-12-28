@@ -42,6 +42,11 @@ class FollowUps:
         talk = self._talks.get(speaker)
         return talk.shield if talk else None
 
+    def asked_something(self, speaker: str) -> bool:
+        """Did the last answer end by asking? Only then does a bare "yes" mean anything."""
+        talk = self._talks.get(speaker)
+        return bool(talk and talk.turns and talk.turns[-1].answer.rstrip().endswith("?"))
+
     def earlier(self, speaker: str, question: str) -> list[Turn]:
         """What to send before this question, oldest first.
 

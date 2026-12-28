@@ -5,13 +5,15 @@
         "title": "Set up Inglenook",
         "data": {
           "name": "What to call your assistant",
+          "family": "Everyone at home, by name",
           "level": "How private should it be?",
           "api_key": "Anthropic API key"
         },
         "data_description": {
           "name": "Your home's own name for it. You can change this at any time.",
           "api_key": "From console.anthropic.com. It's kept by Home Assistant on this machine. Use a key made just for Inglenook, with a monthly spending limit.",
-          "level": "A starting point. Every setting can be changed afterwards. Heating, cameras and calendars stay off until you set them up, whichever you pick."
+          "level": "A starting point. Every setting can be changed afterwards. Heating, cameras and calendars stay off until you set them up, whichever you pick.",
+          "family": "Children too. These names are always swapped for an alias before a question is sent. Take out any that aren't a person."
         }
       },
       "reconfigure": {
@@ -43,6 +45,7 @@
           "climate_max": "Highest heating (°C)",
           "model": "Model for questions and web search",
           "daily_limit": "General questions a day",
+          "family": "Everyone at home, by name",
           "private_words": "Words to keep private",
           "blocked_sites": "Websites never to use",
           "shared_space": "Rooms that are one open space",
@@ -57,6 +60,7 @@
           "scenes": "Only scenes that change nothing but lights, speakers and TVs.",
           "climate_min": "Heating stays off voice until you set both. A room can then only set it between these two.",
           "daily_limit": "Each one sends the words of the question to Anthropic, with private words hidden. 0 turns this off. With web search ticked, each question can also use up to 2 searches, which Anthropic charges for.",
+          "family": "Children too, and any nicknames. They're always swapped for an alias before a question is sent, and a question with one in it is always asked about first.",
           "private_words": "Your surname or street, for example. They're always swapped for an alias before a question is sent, and so are the names of people in Home Assistant. Leave towns out, or \"weather in\" your town can't be looked up.",
           "blocked_sites": "For example, example.com",
           "shared_space": "A kitchen that opens onto a family room, say. Something asked for in one shows on a screen or TV in another, if there isn't one where it was asked. Lights and heating still go by the one room. Not a child's room.",
@@ -133,6 +137,7 @@
               "alert_emergency": "Alert them in an emergency",
               "alert_crisis": "Alert them if someone may want to harm themselves",
               "emergency_number": "Emergency number",
+              "gas_line": "Gas emergency line",
               "listener": "Someone to talk to",
               "child_listener": "Someone for a child to talk to",
               "harm_helpline": "Help for someone being hurt at home"
@@ -209,6 +214,27 @@
         "balanced": "Balanced: also answers general questions, asking you first",
         "open": "Open: everything it can do, web search included"
       }
+    }
+  },
+  "issues": {
+    "acts_first": {
+      "title": "Home Assistant acts before Inglenook's rules",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Switch off \"Prefer handling commands locally\"",
+            "description": "These voice assistants have it switched on: {names}. Home Assistant then carries out what it recognises first, so anyone could unlock a door before Inglenook hears about it. Inglenook won't answer until it's off. It still does lights, timers and lists at home without it.\n\nSwitch it off for them now?"
+          }
+        }
+      }
+    },
+    "listens_itself": {
+      "title": "Some automations listen without Inglenook's rules",
+      "description": "These start from something said out loud: {names}. They run before any assistant, so Inglenook can't stop them, whoever is speaking. Check that none of them unlocks, opens or turns off anything a visitor shouldn't."
+    },
+    "guard_broken": {
+      "title": "Inglenook has stopped, to be safe",
+      "description": "When it started, Inglenook tested the rules that keep locks, doors and alarms away from a room, and they didn't hold. A Home Assistant update may have changed something. It will only answer in an emergency until this is fixed. Look for an update to Inglenook, or go back to the last version of Home Assistant that worked."
     }
   }
 }
