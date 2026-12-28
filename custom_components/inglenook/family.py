@@ -277,6 +277,12 @@ def say_meals(question: Asked, meals: Sequence[Event] | None) -> str:
     return " ".join(f"{day:%A}: {_join([_title(m.title) for m in found], 4)}." for day, found in by_day.items())
 
 
+def tonight(meals: Sequence[Event]) -> str | None:
+    """Dinner, for somebody who has just walked in."""
+    kept = [title for m in meals if (title := _title(m.title)) and not says_the_house_is_empty(m.title)]
+    return f"It's {_join(kept, 2)} tonight." if kept else None
+
+
 def say_days(question: Asked, events: Sequence[tuple[str, Event]] | None) -> str:
     """`events` come with the name of their calendar."""
     days = question.days
