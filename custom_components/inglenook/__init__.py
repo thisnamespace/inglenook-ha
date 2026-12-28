@@ -25,6 +25,7 @@ async def async_setup_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool
     from .reminders import REMINDERS, Reminders
     from .showing import SCREENS, Screens
     from .spaces import within_reach
+    from .welcome import WELCOME, Welcome
 
     hass.data.setdefault(SCREENS, {})[entry.entry_id] = Screens(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, _platforms(entry))
@@ -32,10 +33,12 @@ async def async_setup_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool
     await async_ready(hass)
     kept = hass.data[REMINDERS] = Reminders(hass, entry.entry_id, lambda room: within_reach(room, entry.options))
 
+    welcome = hass.data[WELCOME] = Welcome(hass, entry.options)
     detectors = hass.data[DETECTORS] = Detectors(hass, entry.options)
 
     async def started(_hass: "HomeAssistant") -> None:
         detectors.async_start()
+        welcome.async_start()
         await kept.async_start()
 
     entry.async_on_unload(async_at_started(hass, started))
@@ -59,6 +62,7 @@ async def async_unload_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> boo
     from .detectors import DETECTORS
     from .reminders import REMINDERS
     from .showing import SCREENS
+    from .welcome import WELCOME
 
     await hass.data[SCREENS][entry.entry_id].hide_all()
     done = await hass.config_entries.async_unload_platforms(entry, _platforms(entry))
@@ -66,6 +70,7 @@ async def async_unload_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> boo
         async_close_screen(hass)
         await hass.data.pop(REMINDERS).async_stop()
         await hass.data.pop(DETECTORS).async_stop()
+        hass.data.pop(WELCOME).async_stop()
         hass.data[SCREENS].pop(entry.entry_id)
     return done
 

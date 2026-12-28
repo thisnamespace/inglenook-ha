@@ -77,6 +77,7 @@ from .const import (
     CONF_SCREEN_SHOPPING,
     CONF_SHARED,
     CONF_VOICE_SENSORS,
+    CONF_WELCOME,
     CONF_YOUNGER,
     CONF_YOUNGER_NAMES,
     DEFAULT_CAMERA_MINUTES,
@@ -252,6 +253,11 @@ def _aloud_form(options: dict[str, Any]) -> section:
                 vol.Optional(
                     CONF_QUIET_ROOMS, default=kept.get(CONF_QUIET_ROOMS, sorted(childrens_rooms(options)))
                 ): AreaSelector(AreaSelectorConfig(multiple=True)),
+                vol.Optional(CONF_WELCOME, default=kept.get(CONF_WELCOME, [])): EntitySelector(
+                    EntitySelectorConfig(
+                        domain="binary_sensor", device_class=["door", "motion", "occupancy", "presence", "opening"], multiple=True
+                    )
+                ),
             }
         ),
         {"collapsed": False},

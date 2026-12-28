@@ -105,10 +105,12 @@
             "data": {
               "quiet_from": "Quiet from",
               "quiet_to": "Quiet until",
-              "quiet_rooms": "Rooms to leave in peace then"
+              "quiet_rooms": "Rooms to leave in peace then",
+              "welcome": "Sensors by the front door, to say welcome home"
             },
             "data_description": {
-              "quiet_rooms": "The children's rooms, until you change it."
+              "quiet_rooms": "The children's rooms, until you change it.",
+              "welcome": "When one of these sees somebody just after a person's phone has come home, they're greeted by name on that room's speaker, and told what's for dinner if the day ahead is ticked. Not in quiet times. Leave it empty for no greeting."
             }
           },
           "cameras": {
