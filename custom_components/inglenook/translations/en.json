@@ -68,6 +68,22 @@
           "level": "This ticks the boxes below to match and shows them to you. Nothing is saved until you submit again."
         },
         "sections": {
+          "screen": {
+            "name": "The family's screen",
+            "description": "Adds a page called Family screen to Home Assistant, for a tablet or any browser at home. It's a corkboard until someone touches it. Anyone in the room can see it, so trips are left out, because they say when the house is empty. Nothing on it is sent to an AI.",
+            "data": {
+              "on": "Show the family screen",
+              "calendars": "Calendars to show",
+              "meals": "Calendars that hold the meal plan",
+              "chores": "Lists of chores",
+              "shopping": "Shopping lists",
+              "rest_after": "Go back to the corkboard after (minutes)"
+            },
+            "data_description": {
+              "calendars": "Each event shows the name of its calendar, so name them after people. Don't pick one kept for travel.",
+              "chores": "Things can be ticked off on the screen. Nothing else can be changed there."
+            }
+          },
           "cameras": {
             "name": "Cameras on a screen",
             "description": "Say \"show me the baby monitor\" and it goes on a screen in the same room. Anyone in that room can ask, guests included, but not in a child's room or if it hears a child. The picture is never sent to an AI. It's a convenience, so keep a proper baby monitor.",

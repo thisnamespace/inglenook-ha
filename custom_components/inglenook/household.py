@@ -27,7 +27,7 @@ async def async_read(
         weather=await _weather(hass, start, tomorrow), has_calendars=bool(calendars)
     )
     for calendar in calendars:
-        found = await _ask(
+        found = await ask(
             hass, "calendar", "get_events", calendar,
             start_date_time=start.isoformat(), end_date_time=end.isoformat(),
         )
@@ -37,7 +37,7 @@ async def async_read(
         household.events += parse_events(found["events"], dt_util.as_local)
     for entity_id in [] if tomorrow else lists:
         state = hass.states.get(entity_id)
-        found = await _ask(hass, "todo", "get_items", entity_id, status=["needs_action"])
+        found = await ask(hass, "todo", "get_items", entity_id, status=["needs_action"])
         household.lists[state.name if state else "a list"] = found and [
             item["summary"]
             for item in found["items"]
@@ -46,7 +46,7 @@ async def async_read(
     return household
 
 
-async def _ask(
+async def ask(
     hass: HomeAssistant, domain: str, service: str, entity_id: str, **data: Any
 ) -> dict[str, Any] | None:
     """One read. None if it didn't work, with no detail in the log but its name."""
@@ -67,7 +67,7 @@ async def _weather(hass: HomeAssistant, start: datetime, tomorrow: bool) -> Weat
             continue
         if state.state in ("unavailable", "unknown"):
             continue
-        found = await _ask(hass, "weather", "get_forecasts", state.entity_id, type="daily") or {}
+        found = await ask(hass, "weather", "get_forecasts", state.entity_id, type="daily") or {}
         day = next(
             (
                 f

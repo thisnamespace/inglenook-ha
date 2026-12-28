@@ -23,6 +23,13 @@ _AWAY = re.compile(
     r"|abroad|camping|cruise|ferry|eurostar|check[ -]?in|house ?sitter|cat ?sitter|dog ?sitter|kennels?|cattery)\b",
     re.IGNORECASE,
 )
+# A child's day out from school doesn't empty the house. Only the word "trip" is let off,
+# so "flight for the school trip" still counts
+_SCHOOL_TRIP = re.compile(
+    r"\b(?:school|class|nursery|year (?:\d+|one|two|three|four|five|six)|museum|permission|consent)\b.*\btrip\b"
+    r"|\btrip (?:slip|letter|form|money)\b|\btrip\b.*\b(?:school|class|nursery)\b",
+    re.IGNORECASE,
+)
 _SKIES = {
     "clear-night": "clear",
     "cloudy": "cloudy",
@@ -82,8 +89,14 @@ class Household:
     lists: dict[str, list[str] | None] = field(default_factory=dict)
 
 
+def says_the_house_is_empty(text: str) -> bool:
+    if _SCHOOL_TRIP.search(text):
+        text = re.sub(r"\btrip\b", "", text, flags=re.IGNORECASE)
+    return bool(_AWAY.search(text))
+
+
 def gives_away_an_empty_house(event: Event) -> bool:
-    return bool(_AWAY.search(event.title)) or event.end - event.start > timedelta(days=1)
+    return says_the_house_is_empty(event.title) or event.end - event.start > timedelta(days=1)
 
 
 def day_report(
@@ -164,7 +177,7 @@ def _lists(lists: dict[str, list[str] | None]) -> list[str]:
     for name, items in lists.items():
         if items is None:
             said.append(f"I couldn't check {_title(name)}.")
-        elif kept := [_title(i) for i in items if _title(i) and not _AWAY.search(i)]:
+        elif kept := [_title(i) for i in items if _title(i) and not says_the_house_is_empty(i)]:
             said.append(f"{_title(name)}: {_join(kept, MOST_ITEMS)}.")
     return said
 
