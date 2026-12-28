@@ -143,6 +143,28 @@ Cross. The gas line is for England, Wales and Scotland. Northern Ireland has its
   can't tell who is speaking, so the words suit anyone.
 - The phrases are English and will miss some. It's no substitute for an alarm.
 
+## Smoke, gas, leaks and the burglar alarm
+
+Every detector that tells Home Assistant it's for smoke, carbon monoxide, gas or water, and
+every burglar alarm, alerts the phones chosen under Safety. Nothing has to be set up for
+each one, no AI is involved, and it works even while Inglenook has stopped answering.
+
+- **Which ones wake people is the home's choice.** To start with, all five go through
+  silent mode, and a detector that isn't working sends an ordinary notification.
+- **Smoke, carbon monoxide and gas are also said on every speaker,** three times, with what
+  to do, in the children's rooms and at any hour. A leak or the burglar alarm isn't.
+- A phone that can't be reached is tried six times over two minutes.
+- It says so once more after 10 minutes, and when it stops. One that comes and goes alerts
+  once in 5 minutes. One that drops off the network while sounding isn't taken as over.
+- Every 15 minutes it looks for a detector that's been silent for an hour, or is at 10%
+  battery or less.
+- **Press "Inglenook test alert"** after choosing the phones, with each one on silent. An
+  iPhone has to be allowed critical alerts in its settings for Home Assistant.
+
+**It's an extra, not the alarm.** An alert goes through Apple's or Google's servers, so it
+names the room and the kind of alarm and needs the internet. If the power or the broadband
+goes, only the alarm on the ceiling is left.
+
 ## General questions
 
 A question goes to a model only when it isn't about the home. Three checks come

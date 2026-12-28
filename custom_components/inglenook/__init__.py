@@ -21,6 +21,7 @@ async def async_setup_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool
     from homeassistant.helpers.start import async_at_started
 
     from .aloud import async_ready
+    from .detectors import DETECTORS, Detectors
     from .reminders import REMINDERS, Reminders
     from .showing import SCREENS, Screens
     from .spaces import within_reach
@@ -31,7 +32,10 @@ async def async_setup_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool
     await async_ready(hass)
     kept = hass.data[REMINDERS] = Reminders(hass, entry.entry_id, lambda room: within_reach(room, entry.options))
 
+    detectors = hass.data[DETECTORS] = Detectors(hass, entry.options)
+
     async def started(_hass: "HomeAssistant") -> None:
+        detectors.async_start()
         await kept.async_start()
 
     entry.async_on_unload(async_at_started(hass, started))
@@ -46,12 +50,13 @@ def _platforms(entry: "ConfigEntry") -> list[str]:
     options = entry.runtime_data[1] if getattr(entry, "runtime_data", None) else entry.options
     screen = options.get(CONF_SCREEN, {})
     if not screen.get(CONF_SCREEN_ON):
-        return ["conversation", "sensor"]
-    return ["conversation", "sensor", "timer_list", *(["image"] if screen.get(CONF_SCREEN_PICTURE) else [])]
+        return ["button", "conversation", "sensor"]
+    return ["button", "conversation", "sensor", "timer_list", *(["image"] if screen.get(CONF_SCREEN_PICTURE) else [])]
 
 
 async def async_unload_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool:
     from .board import async_close_screen
+    from .detectors import DETECTORS
     from .reminders import REMINDERS
     from .showing import SCREENS
 
@@ -60,6 +65,7 @@ async def async_unload_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> boo
     if done:
         async_close_screen(hass)
         await hass.data.pop(REMINDERS).async_stop()
+        await hass.data.pop(DETECTORS).async_stop()
         hass.data[SCREENS].pop(entry.entry_id)
     return done
 
