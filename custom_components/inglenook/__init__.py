@@ -19,7 +19,12 @@ if TYPE_CHECKING:
 async def async_setup_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool:
     from homeassistant.const import Platform
 
-    await hass.config_entries.async_forward_entry_setups(entry, [Platform.CONVERSATION])
+    from .showing import SCREENS, Screens
+
+    hass.data.setdefault(SCREENS, {})[entry.entry_id] = Screens(hass, entry)
+    await hass.config_entries.async_forward_entry_setups(
+        entry, [Platform.CONVERSATION, Platform.SENSOR]
+    )
     entry.runtime_data = _settings(entry)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
@@ -28,9 +33,15 @@ async def async_setup_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool
 async def async_unload_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool:
     from homeassistant.const import Platform
 
-    return await hass.config_entries.async_unload_platforms(
-        entry, [Platform.CONVERSATION]
+    from .showing import SCREENS
+
+    await hass.data[SCREENS][entry.entry_id].hide_all()
+    done = await hass.config_entries.async_unload_platforms(
+        entry, [Platform.CONVERSATION, Platform.SENSOR]
     )
+    if done:
+        hass.data[SCREENS].pop(entry.entry_id)
+    return done
 
 
 async def async_remove_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> None:
