@@ -62,6 +62,7 @@ from .const import (
     CONF_SCREEN_CHORES,
     CONF_SCREEN_MEALS,
     CONF_SCREEN_ON,
+    CONF_SCREEN_PINS,
     CONF_SCREEN_REST,
     CONF_SCREEN_SHOPPING,
     CONF_VOICE_SENSORS,
@@ -202,6 +203,9 @@ def _screen_form(kept: dict[str, Any]) -> section:
                         (CONF_SCREEN_SHOPPING, "todo"),
                     )
                 },
+                vol.Required(
+                    CONF_SCREEN_PINS, default=kept.get(CONF_SCREEN_PINS, False)
+                ): BooleanSelector(),
                 vol.Required(
                     CONF_SCREEN_REST, default=kept.get(CONF_SCREEN_REST, DEFAULT_SCREEN_REST)
                 ): vol.All(vol.Coerce(int), vol.Range(min=1, max=60)),

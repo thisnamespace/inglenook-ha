@@ -83,4 +83,4 @@ def test_the_page_loads_nothing_from_the_internet():
 
 def test_nothing_that_talks_to_a_model_can_see_it():
     for name in ("brain.py", "follow_ups.py"):
-        assert not re.search(r"planner|board|household", (FOLDER / name).read_text())
+        assert not re.search(r"planner|board|household|pins", (FOLDER / name).read_text())
