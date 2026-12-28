@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Collection
 
-from . import brain, cameras, pages, permission, persona, recipes
+from . import aloud_words, brain, cameras, pages, permission, persona, recipes, reminder_words
 from .place_rule import ROOM_REFUSAL
 from .voice_words import DAY_OFF, HALF_DONE, KEEP_ASKING, NO_MEALS, NO_TV, NOT_AT_HOME, NOT_GUARDED
 
@@ -39,6 +39,15 @@ _CHILD: dict[str, str] = {
     pages.NO_SCREEN: "I can't see a family screen in here.",
     recipes.CLOSED: "Okay, the recipe's all put away!",
     KEEP_ASKING: "Okay, I'll keep asking.",
+    aloud_words.NOT_ALOUD: "I can't say that one out loud. Can you think of another way?",
+    reminder_words.ALARMS_OFF: "I can't set alarms yet. A grown-up can switch them on for you.",
+    reminder_words.WHAT_TIME: "What time would you like?",
+    reminder_words.GONE: "Oops, that time has gone! What time would you like?",
+    reminder_words.TOO_MANY: "I've got lots already! Cancel one first, and then I can set it.",
+    reminder_words.NO_SPEAKER: "Ask me that from a speaker, so I know where to ring!",
+    reminder_words.CANNOT_RING: "This speaker can't ring, so I haven't set it. Please tell a grown-up.",
+    reminder_words.STOPPED: "Okay, all quiet!",
+    reminder_words.ALL_GONE: "Okay, they're all gone!",
     brain.OFF: "I can't look things up here. Try asking a grown-up.",
     brain.CAPPED: "I've answered lots of questions today, so I'm having a rest. Ask me again tomorrow!",
     brain.OFFLINE: "I can't find that out right now. Let's try again later.",

@@ -176,6 +176,7 @@
         "questions": "General questions (sends the question to Anthropic)",
         "web_search": "Web search, for general questions",
         "follow_ups": "Follow-up questions (sends the last few questions again)",
+        "alarms": "Alarms and reminders (kept at home, and said out loud in the room they were set in)",
         "watch": "TVs: open an app, find and play a film",
         "day": "The day ahead: \"good morning\" and \"what's on today\" (stays at home)",
         "listen": "Listen for a reply after asking something, with no wake word"

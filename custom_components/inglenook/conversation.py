@@ -86,9 +86,11 @@ from .const import (
     MODELS,
     count_store_key,
 )
-from . import board, cameras, family, guard_check, manner, pages, permission as ask_first, recipes, safety, watch
+from . import board, cameras, family, guard_check, manner, pages, permission as ask_first, recipes, reminder_words, reminders, safety, watch
 from .alerts import async_alert
-from .controls import DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
+from .aloud import speakers
+from .aloud_words import NOT_ALOUD, fit_to_say
+from .controls import ALARMS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .convert import convert
 from .day import anything_else, day_report
 from .everyday_words import a_scene, off_a_list, two_things
@@ -211,6 +213,8 @@ class InglenookConversationEntity(ConversationEntity):
         # What was last offered in each place, and until when
         self._offered_to_watch: dict[str, tuple[float, Offered]] = {}
         self._was_a_child: dict[str, bool] = {}
+        # An alarm or reminder that still needs a time, and until when it's waited for
+        self._needs_a_time: dict[str, tuple[float, reminder_words.Asked]] = {}
         self._talks = FollowUps()
         self._forget_later: dict[str, CALLBACK_TYPE] = {}
         self._holds: bool | None = None  # whether the guard has been shown to work
@@ -311,6 +315,8 @@ class InglenookConversationEntity(ConversationEntity):
         _LISTENER.set(self._who_is_speaking(user_input))
         if urgent := safety.spot(user_input.text):
             return await self._handle_urgent(user_input, urgent)
+        if ringing := await self._stop_ringing(user_input):
+            return ringing
         if not await async_speech_is_at_home(self.hass, self.entity_id):
             return self._speak(user_input, NOT_AT_HOME)
         if not await self._guard_holds():
@@ -324,6 +330,8 @@ class InglenookConversationEntity(ConversationEntity):
             return await self._after_asking(user_input, pending, said)
         if self._ticked(WATCH) and (tv := await self._chose(user_input)):
             return tv
+        if remembered := await self._remind(user_input):
+            return remembered
         if cooking := self._turn_the_recipe(user_input):
             return cooking
         if at_home := await self._answer_at_home(user_input):
@@ -472,6 +480,7 @@ class InglenookConversationEntity(ConversationEntity):
             self._forget(origin)
             self._asked_the_day.pop(origin, None)
             self._offered_to_watch.pop(origin, None)
+            self._needs_a_time.pop(origin, None)
         return listener
 
     def _soften(self, response: intent.IntentResponse) -> None:
@@ -647,6 +656,68 @@ class InglenookConversationEntity(ConversationEntity):
         if await screens.show(camera, area_id):
             return self._speak(user_input, cameras.showing(name, screens.minutes))
         return self._speak(user_input, cameras.no_picture(name))
+
+    async def _stop_ringing(self, user_input: ConversationInput) -> ConversationResult | None:
+        """"Stop", "I'm up" or "snooze", while something is ringing in this room."""
+        kept: reminders.Reminders = self.hass.data[reminders.REMINDERS]
+        ringing = kept.ringing_near(self._reach(user_input))
+        said = ringing and reminder_words.while_ringing(user_input.text)
+        if not said:
+            return None
+        if said.do == reminder_words.SNOOZE:
+            await kept.snooze(ringing, said.minutes)
+            return self._speak(
+                user_input, reminder_words.say_snoozed(said.minutes, child=bool(self._listener(user_input)))
+            )
+        await kept.stop(ringing)
+        if asks_for_the_day(user_input.text):
+            return None  # "good morning" stops it, and gets its answer too
+        return self._speak(user_input, reminder_words.STOPPED)
+
+    async def _remind(self, user_input: ConversationInput) -> ConversationResult | None:
+        """Alarms and reminders. All kept at home, and none of it is ever sent."""
+        now, place, child = dt_util.now(), _waiting_place(user_input), bool(self._listener(user_input))
+        until, waiting = self._needs_a_time.pop(place, (0.0, None))
+        ask = reminder_words.asked(user_input.text, now)
+        if ask is None and waiting and self.hass.loop.time() < until:
+            if ask_first.reply_to_ask(user_input.text) == ask_first.NO:
+                return self._speak(user_input, ask_first.LEFT_IT)
+            if said := reminder_words.answer_to_what_time(user_input.text, now):
+                ask = replace(waiting, said=said)
+        if ask is None:
+            return None
+        if not self._ticked(ALARMS):
+            return self._speak(user_input, reminder_words.ALARMS_OFF)
+        area_id, kept = self._area_id(user_input), self.hass.data[reminders.REMINDERS]
+        if area_id is None:
+            return self._speak(user_input, reminder_words.NO_SPEAKER)
+        here = kept.in_rooms([area_id])
+        shown = [each.shown() for each in here]
+        if ask.do == reminder_words.LIST:
+            return self._speak(user_input, reminder_words.say_list(ask.kind, shown, now, child=child))
+        if ask.do == reminder_words.CANCEL:
+            meant = reminder_words.matching(ask, shown, now)
+            if not meant:
+                return self._speak(user_input, reminder_words.say_none(ask))
+            if len(meant) > 1 and not ask.every:
+                return self._speak(user_input, reminder_words.say_which(ask, [shown[n] for n in meant], now))
+            await kept.remove([here[n] for n in meant])
+            gone = shown[meant[0]] if len(meant) == 1 else None
+            return self._speak(user_input, reminder_words.say_cancelled(ask, gone, now, child=child))
+        if not fit_to_say(f"{ask.who} {ask.what}"):
+            return self._speak(user_input, NOT_ALOUD)
+        if not speakers(self.hass, self._reach(user_input)):
+            return self._speak(user_input, reminder_words.CANNOT_RING)
+        if (at := reminder_words.moment(ask, now)) is None:
+            # Nothing was said, or it has been and gone, or it isn't enough to go on
+            self._needs_a_time[place] = (self.hass.loop.time() + OFFER_SECONDS, ask)
+            gone = ask.said is not None and "hour" in ask.said.seen
+            return self._speak(user_input, reminder_words.GONE if gone else reminder_words.WHAT_TIME, listen=self._ticked(LISTEN))
+        if kept.is_full():
+            return self._speak(user_input, reminder_words.TOO_MANY)
+        days = ask.said.days if ask.said else ()
+        await kept.add(reminders.new(ask.kind, at, area_id, days=days, what=ask.what, who=ask.who, child=child))
+        return self._speak(user_input, reminder_words.say_set(ask, at, now, child=child))
 
     def _turn_the_recipe(self, user_input: ConversationInput) -> ConversationResult | None:
         """"Next step", from the recipe that's up in this room. Nothing is sent."""

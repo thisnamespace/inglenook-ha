@@ -76,6 +76,8 @@ WEB_SEARCH = "web_search"
 FOLLOW_UPS = "follow_ups"
 # "Good morning" and "what's on today", put together at home and never sent
 DAY = "day"
+# Alarms and reminders, kept and rung at home (reminders.py)
+ALARMS = "alarms"
 # After it asks something, hear the answer without a wake word
 LISTEN = "listen"
 # Apps and films on whatever TVs the home has (watch.py, finding.py)
