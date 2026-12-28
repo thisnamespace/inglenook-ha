@@ -322,6 +322,21 @@ still can't send anything to a phone.
   the assistant were going.
 - 6 announcements in 10 minutes is the most. It won't say another assistant's name.
 
+## Welcome home
+
+Pick the door or motion sensors by the front door, under Speaking up, and someone who has
+just come home is greeted on that room's speaker: "Good evening, Sam. Welcome home. It's
+fish pie tonight." No sensors, no greeting.
+
+- **A phone has to have come home and the hall has to have seen somebody,** in either order.
+  A visitor isn't greeted by name, and nor is an empty hall.
+- It never says who else is in or out.
+- Not in quiet times, not while the burglar alarm is waiting for its code, and not twice in
+  an hour. Under 10 minutes away counts as a phone losing its place.
+- People need the Home Assistant app on their phone, or something else that tells Home
+  Assistant they're home. Children without a phone aren't greeted.
+- Dinner comes from the meal calendar, between 3 and 8pm, if the day ahead is ticked.
+
 ## The family's screen
 
 Off until it's switched on in the options. Then Home Assistant has a page called Family
