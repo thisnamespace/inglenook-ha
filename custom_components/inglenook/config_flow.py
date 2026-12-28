@@ -36,6 +36,10 @@ from .const import (
     CONF_ASKING,
     CONF_BLOCKED_SITES,
     CONF_CALENDARS,
+    CONF_CAMERA_DASHBOARDS,
+    CONF_CAMERA_MINUTES,
+    CONF_CAMERA_PLAYERS,
+    CONF_CAMERAS,
     CONF_CHILD_APPS,
     CONF_CHILD_MUSIC,
     CONF_CHILDREN,
@@ -43,6 +47,7 @@ from .const import (
     CONF_CLIMATE_MIN,
     CONF_CONTROLS,
     CONF_DAILY_LIMIT,
+    CONF_LEVEL,
     CONF_LISTS,
     CONF_MODEL,
     CONF_NAME,
@@ -55,6 +60,7 @@ from .const import (
     CONF_VOICE_SENSORS,
     CONF_YOUNGER,
     CONF_YOUNGER_NAMES,
+    DEFAULT_CAMERA_MINUTES,
     DEFAULT_DAILY_LIMIT,
     DEFAULT_MODEL,
     DOMAIN,
@@ -64,6 +70,7 @@ from . import safety
 from .alerts import phones
 from .controls import CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .finding import every_app
+from .levels import BALANCED, LEVELS
 from .permission import LEARN, MODES, TOPICS
 from .persona import DEFAULT_NAME, valid_name
 from .place_rule import valid_band
@@ -147,6 +154,42 @@ def _children_form(hass: HomeAssistant, kept: dict[str, Any]) -> section:
     )
 
 
+def _cameras_form(kept: dict[str, Any]) -> section:
+    """Which cameras may go on a screen, and which screens."""
+    return section(
+        vol.Schema(
+            {
+                vol.Optional(CONF_CAMERAS, default=kept.get(CONF_CAMERAS, [])): EntitySelector(
+                    EntitySelectorConfig(domain="camera", multiple=True)
+                ),
+                vol.Optional(
+                    CONF_CAMERA_PLAYERS, default=kept.get(CONF_CAMERA_PLAYERS, [])
+                ): EntitySelector(EntitySelectorConfig(domain="media_player", multiple=True)),
+                vol.Optional(
+                    CONF_CAMERA_DASHBOARDS, default=kept.get(CONF_CAMERA_DASHBOARDS, [])
+                ): AreaSelector(AreaSelectorConfig(multiple=True)),
+                vol.Required(
+                    CONF_CAMERA_MINUTES, default=kept.get(CONF_CAMERA_MINUTES, DEFAULT_CAMERA_MINUTES)
+                ): vol.All(vol.Coerce(int), vol.Range(min=1, max=120)),
+            }
+        ),
+        {"collapsed": False},
+    )
+
+
+def _level_box() -> SelectSelector:
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=list(LEVELS), mode=SelectSelectorMode.DROPDOWN, translation_key=CONF_LEVEL
+        )
+    )
+
+
+def _at_level(level: str) -> dict[str, Any]:
+    boxes, asking = LEVELS[level]
+    return {CONF_CONTROLS: [box for box in BOXES if box in boxes], CONF_ASKING: asking}
+
+
 def _safety_form(hass: HomeAssistant, kept: dict[str, Any]) -> section:
     """Who to call and who to alert. Filled in for the UK, and blank elsewhere."""
     now = {**safety.defaults(hass.config.country), **kept}
@@ -193,12 +236,20 @@ class InglenookConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             if name := _tidy_name(self.hass, typed):
                 return self.async_create_entry(
-                    title="Inglenook", data=_typed(user_input), options={CONF_NAME: name}
+                    title="Inglenook",
+                    data=_typed(user_input),
+                    options={CONF_NAME: name, **_at_level(user_input.get(CONF_LEVEL, BALANCED))},
                 )
             errors[CONF_NAME] = "bad_name"
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema({vol.Required(CONF_NAME, default=typed): TextSelector(), **_KEY}),
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_NAME, default=typed): TextSelector(),
+                    vol.Required(CONF_LEVEL, default=BALANCED): _level_box(),
+                    **_KEY,
+                }
+            ),
             errors=errors,
         )
 
@@ -228,7 +279,11 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
     ) -> config_entries.ConfigFlowResult:
         errors: dict[str, str] = {}
         refused: list[str] = []
-        if user_input is not None:
+        level = user_input.pop(CONF_LEVEL, None) if user_input else None
+        if level:
+            # Tick the boxes and show them, so nothing is saved unseen
+            user_input = {**user_input, **_at_level(level)}
+        elif user_input is not None:
             low, high = user_input.get(CONF_CLIMATE_MIN), user_input.get(CONF_CLIMATE_MAX)
             refused = unsafe_scenes(self.hass, user_input.get(CONF_SCENES, []))
             name = _tidy_name(self.hass, user_input.get(CONF_NAME, DEFAULT_NAME))
@@ -258,6 +313,7 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 vol.Required(
                     CONF_NAME, default=current.get(CONF_NAME, DEFAULT_NAME)
                 ): TextSelector(),
+                vol.Optional(CONF_LEVEL): _level_box(),
                 vol.Required(
                     CONF_CONTROLS,
                     default=[c for c in BOXES if c in current.get(CONF_CONTROLS, DEFAULT_CONTROLS)],
@@ -326,6 +382,7 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(
                     CONF_BLOCKED_SITES, default=current.get(CONF_BLOCKED_SITES, [])
                 ): TextSelector(TextSelectorConfig(multiple=True)),
+                vol.Optional(CONF_CAMERAS): _cameras_form(current.get(CONF_CAMERAS, {})),
                 vol.Optional(CONF_CHILDREN): _children_form(
                     self.hass, current.get(CONF_CHILDREN, {})
                 ),
