@@ -65,7 +65,7 @@ def test_nothing_in_a_calendar_can_break_it(board):
 
 
 def test_what_does_not_fit_is_counted():
-    font = picture._font("patrick-hand", 60)
+    font = picture._font("reenie-beanie", 80)
     assert picture._lines("Swimming", font, 400, 2) == ["Swimming"]
     assert picture._lines("Football \U0001f389 club", font, 400, 2) == ["Football club"]
     assert picture._lines("\U0001f389", font, 400, 2) == ["Something on"]

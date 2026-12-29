@@ -86,7 +86,7 @@ export function browser({ key = "a-key" } = {}) {
     document, HTMLElement: Node, WebSocket: Socket, FontFace: class { constructor(family) { this.family = family; } load() { return Promise.resolve(); } },
     location: { hash: key ? `#${key}` : "", origin: "http://home.test", protocol: "http:", host: "home.test", reloads: 0, reload() { this.reloads += 1; }, assign() {} },
     sessionStorage: { getItem: (name) => kept[name] ?? null, setItem: (name, value) => (kept[name] = value) }, localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    customElements: { get: (name) => known.get(name), define: (name, made) => known.set(name, made) }, CSS: { escape: (text) => text }, window: globalThis,
+    customElements: { get: (name) => known.get(name), define: (name, made) => known.set(name, made) }, CSS: { escape: (text) => text }, window: globalThis, addEventListener() {}, removeEventListener() {},
     setInterval: (does, ms) => every.push({ does, ms, due: clock.now + ms }), clearInterval: (id) => { if (every[id - 1]) every[id - 1].does = null; },
     setTimeout: (does, ms = 0) => every.push({ does, due: clock.now + ms }), clearTimeout: (id) => { if (every[id - 1]) every[id - 1].does = null; },
   });

@@ -71,7 +71,7 @@ async def test_the_page_is_there_and_needs_no_internet(hass, screen, no_provider
     panel = hass.data[DATA_PANELS][PAGE]
     assert panel.require_admin is False
     web = await hass_client_no_auth()
-    for file in ("board.js", "cork.webp", "fonts/patrick-hand.woff2", "fonts/permanent-marker.woff2"):
+    for file in ("board.js", "cork.webp", "real/clock.webp", "real/pin-red.webp", "fonts/patrick-hand.woff2", "fonts/reenie-beanie.woff2"):
         assert (await web.get(f"/inglenook_screen/{file}")).status == 200
     assert (await web.get("/inglenook_screen/../const.py")).status == 404
 

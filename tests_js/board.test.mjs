@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BOARD, browser, clock, load, whatHasFocus } from "./page.mjs";
 
-async function screen({ board = BOARD, on = {} } = {}) {
+async function screen({ board = BOARD, on = {}, wall = true } = {}) {
   clock.now = Date.parse("2027-01-12T10:00:00Z");
   const page = browser();
   const asked = [];
@@ -12,7 +12,7 @@ async function screen({ board = BOARD, on = {} } = {}) {
   await load("board.js", "7");
   const made = document.createElement("inglenook-board");
   made.hass = {
-    onTheWall: true, room: "kitchen", states: { "camera.cot": { attributes: { friendly_name: "Baby monitor" } } },
+    onTheWall: wall, room: "kitchen", areas: { kitchen: { area_id: "kitchen", name: "Kitchen" } }, states: { "camera.cot": { attributes: { friendly_name: "Baby monitor" } } },
     async callWS(ask) {
       asked.push(ask);
       if (!home) throw new Error("away");
@@ -122,4 +122,61 @@ test("a screen reader can read the cork, and a dialog keeps it inside", async ()
   assert.equal(whatHasFocus().getAttribute("data-key"), "timer-name");
   box.press("keydown", { key: "Escape" });
   assert.equal(root.querySelector('[role="dialog"]'), null);
+});
+
+test("saying which room it's in leaves the panel open", async () => {
+  const { root, hear } = await screen({ wall: false });
+  root.querySelector(".wake").press();
+  root.querySelector('[data-key="this"]').press();
+  const room = root.querySelector('[data-key="room"]');
+  room.value = "kitchen";
+  room.press("change");
+  hear({ recipe: null, step: 0, keep: 0, timers: [], done: [], camera: null, alerts: [] });
+  assert.ok(root.querySelector('[data-key="room"]'));
+});
+
+test("the clock on the wall can be read out, and its hands are right", async () => {
+  const { root } = await screen();
+  const [hours, minutes] = root.querySelector(".clock").textContent.split(":").map(Number);
+  const turned = (hand) => Number(/rotate\(([\d.]+)deg/.exec(root.querySelector(hand).style.transform)[1]);
+  assert.ok(turned(".minute") >= 6 * minutes && turned(".minute") < 6 * minutes + 6);
+  assert.ok(Math.abs(turned(".hour") - 30 * (hours % 12) - minutes / 2) < 0.6);
+});
+
+test("what was on stays up when home can't be reached", async () => {
+  const day = { date: "2027-01-12", meals: ["Fish pie"], events: [{ time: "16:00", title: "Swimming", who: ["Ella"], ends: "2027-01-12T17:00:00Z" }] };
+  const { root, made } = await screen({ board: { ...BOARD, has_meals: true, days: [day, ...BOARD.days.slice(1)] } });
+  made.away();
+  const said = root.querySelector(".cork").textContent;
+  assert.match(said, /Swimming/);
+  assert.match(said, /Can’t reach home/);
+});
+
+test("one kitchen timer shows them all, the next to go off first", async () => {
+  const { root, hear } = await screen();
+  const board = root.querySelector(".board");
+  hear({ timers: [timer({ id: "a", name: "rice", left: 600 }), timer({ id: "b", left: 60 })], done: [] });
+  assert.equal(root.querySelectorAll(".egg").length, 1);
+  assert.deepEqual(root.querySelectorAll(".egg .left").map((each) => each.textContent), ["1:00", "10:00"]);
+  assert.equal(root.querySelector(".board"), board); // nothing moved to make room
+  hear({ timers: ["a", "b", "c", "d"].map((id, number) => timer({ id, left: 60 * (number + 1) })), done: [] });
+  assert.match(root.querySelector(".egg").textContent, /and 2 more/);
+  hear({ timers: [], done: [] });
+  assert.equal(root.querySelector(".egg"), null);
+  assert.doesNotMatch(root.querySelector(".board").textContent, /null/);
+});
+
+test("the board says what it is, and the menu has the whole week", async () => {
+  const meals = ["Fish pie", "Tacos", "Pizza", "Roast", "Pasta", "Soup", ""];
+  const days = meals.map((meal, number) => ({ date: `2027-01-${28 + number > 31 ? "" : 28 + number}`, meals: meal ? [meal] : [], events: [] }))
+    .map((day, number) => (number > 3 ? { ...day, date: `2027-02-0${number - 3}` } : day));
+  const { root } = await screen({ board: { ...BOARD, days, has_meals: true } });
+  assert.match(root.querySelector(".title").textContent, /The week ahead.*28 January to 3 February/);
+  const menu = root.querySelector(".menu").textContent;
+  for (const meal of meals.filter(Boolean)) assert.ok(menu.includes(meal));
+  assert.match(menu, /Tonight\s+Fish pie/);
+  assert.match(menu, /Not planned/);
+  assert.doesNotMatch(root.querySelector(".planner").textContent, /Tacos/);
+  const none = await screen({ board: { ...BOARD, days, has_meals: false } });
+  assert.equal(none.root.querySelector(".menu"), null);
 });
