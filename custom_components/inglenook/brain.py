@@ -257,7 +257,7 @@ def read_reply(message: Any, *, laid_out: bool = False) -> Reply | None:
             texts = []
         elif block.type == "text":
             texts.append(block)
-    text = "".join(block.text for block in texts)
+    text = "".join(block.text for block in texts) if laid_out else _without_rows(texts)
     if len(text) > MOST_LETTERS:
         text = whole_sentences(text[:MOST_LETTERS])
     if not laid_out:
@@ -267,8 +267,32 @@ def read_reply(message: Any, *, laid_out: bool = False) -> Reply | None:
     return Reply(text, tuple(_sites(texts)))
 
 
+_DIVIDER = re.compile(r"\s[\u00b7\u2022|]\s")
+_LABEL = re.compile(r"\b[^\W\d]+: ?\S")
+
+
+def _without_rows(texts: list[Any]) -> str:
+    """"Night: rain \u00b7 Morning: rain", copied off a page, is no good read out. It goes if
+    there's a whole sentence before it. If not, it may be all the answer there is."""
+    said, dropped = "", False
+    for block in texts:
+        cited = bool(getattr(block, "citations", None))
+        for part in [block.text] if cited else re.split(r"(?<=[.!?])(?=\s)", block.text):
+            a_row = len(_DIVIDER.findall(part)) > 1 or (cited and len(_LABEL.findall(part)) > 1)
+            if a_row and said.rstrip().endswith((".", "!", "?")):
+                dropped = True
+                continue
+            if dropped:
+                if not (rest := part.lstrip(" ,;.")):
+                    continue
+                part, dropped = f" {rest[0].upper()}{rest[1:]}", False  # it was ", so take a coat"
+            said += part
+    return said
+
+
 def in_plain_words(text: str) -> str:
     """Drop formatting that would be read aloud."""
+    text = _DIVIDER.sub(", ", text)
     text = re.sub(r"^[ \t]*[-*#>]+[ \t]+", "", text, flags=re.MULTILINE)
     # A list, not "1969. That was the year" or "7. It's a prime"
     if len(re.findall(r"^[ \t]*\d{1,2}\.[ \t]", text, flags=re.MULTILINE)) > 1:

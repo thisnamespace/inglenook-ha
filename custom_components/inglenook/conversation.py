@@ -102,7 +102,7 @@ from .everyday_words import a_scene, each_thing, off_a_list, two_things
 from .finding import App, Film, Finder, Player
 from .follow_ups import KEEP_SECONDS, FollowUps, Turn
 from .hearing import Hearing, heard_at
-from .household import async_events, async_lists, async_read
+from .household import ask as read_from, async_events, async_lists, async_read
 from .little_things import little_thing, say_again
 from .names import everyone
 from .persona import DEFAULT_NAME, asks_for_the_day, courtesy, without_name
@@ -515,15 +515,17 @@ class InglenookConversationEntity(ConversationEntity):
         if result is None or guard(result) or (named and not family.means_shopping(str(named.value))):
             return None
         item = str(result.entities["item"].value).strip()
-        there = next(iter((await async_lists(self.hass, [picked])).values()))
+        there = await read_from(self.hass, "todo", "get_items", picked, status=["needs_action"])
         if there is None:
             return self._speak(user_input, LIST_NOT_READ)
-        waiting = {each.casefold(): each for each in there}
+        waiting = {each["summary"].casefold(): each for each in there["items"]}
         if result.intent.name in _TICK_SHOPPING:
             if (found := waiting.get(item.casefold())) is None:
                 return self._speak(user_input, NOT_ON_THE_LIST)
-            done = await self._change_list("update_item", picked, item=found, status="completed")
-            return self._speak(user_input, f"Ticked off {found}." if done else LIST_NOT_SAVED)
+            # By its own number, or the milk that was ticked off last week is found first
+            this_one = found.get("uid") or found["summary"]
+            done = await self._change_list("update_item", picked, item=this_one, status="completed")
+            return self._speak(user_input, f"Ticked off {found['summary']}." if done else LIST_NOT_SAVED)
         things = each_thing(item)
         for thing in things:
             thing = thing[:1].upper() + thing[1:]
