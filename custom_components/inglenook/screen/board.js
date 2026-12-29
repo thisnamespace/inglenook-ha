@@ -268,7 +268,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .cork, .cork.showing { font-size: min(3.25vw, 1.72vh); padding: calc(1.2em + env(safe-area-inset-top, 0px)) 1.1em 1.3em; gap: 1.8em; }
   .hang { font-size: .86em; } .dial { width: 7.4em; }
   .menu { width: 20.5em; }
-  .title { font-size: .84em; }
+  .title { font-size: .76em; }
   .board, .cork.showing .board { padding: 2em 1.5em 1.7em; column-gap: 1.2em; }
 }
 @media (max-width: 600px) {
