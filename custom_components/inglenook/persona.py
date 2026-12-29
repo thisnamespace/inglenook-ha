@@ -76,7 +76,7 @@ def _plain(text: str) -> str:
     return re.sub(r"[^\w' ]+", " ", text.casefold().replace("\u2019", "'")).strip()
 
 
-def courtesy(text: str, name: str, *, child: bool = False) -> Courtesy | None:
+def courtesy(text: str, name: str, *, child: bool = False, looks_up: bool = True) -> Courtesy | None:
     """The reply to a greeting or a thank you, or None if this is neither. `text`
     has had the name taken off, so calling the name alone leaves nothing."""
     said = " ".join(_plain(text).split())
@@ -96,10 +96,11 @@ def courtesy(text: str, name: str, *, child: bool = False) -> Courtesy | None:
         return Courtesy("All right. I'm here if you need me.", goodbye=True)
     if re.fullmatch(r"(?:what|which things) (?:can|do) you do|what (?:can|could) i (?:ask|say)(?: you| to you)?|what are you (?:for|able to do)|how (?:can|do) you help(?: me| us)?|help|what do you know", said):
         if child:
-            return Courtesy("I can turn lights on, set timers, ring alarms, tell you what's on today, and lots more. Try asking me a question!")
+            return Courtesy("I can turn lights on, set timers, ring alarms, tell you what's on today, and lots more." + (" Try asking me a question!" if looks_up else ""))
         return Courtesy(
             "Lights, music and heating, timers, alarms and reminders, your calendar, meals and lists, and a message to another room. "
-            "I can look things up too, if you say yes. Doors, locks and anything private stay on your phone."
+            + ("I can look things up too, if you say yes. " if looks_up else "")
+            + "Doors, locks and anything private stay on your phone."
         )
     if re.fullmatch(r"how are you(?: doing)?(?: today)?|how's it going|you ok(?:ay)?", said):
         return Courtesy("All well here, thank you.", HELP)

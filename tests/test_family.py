@@ -205,8 +205,8 @@ def test_who_has_swimming():
     from custom_components.inglenook.family import say_who
 
     events = [("Ella", _at("Swimming lesson")), ("Family", _at("Swimming lesson")), ("Pip", _at("Football", 1)), ("Pip", _at("Swimming trip", 2))]
-    assert say_who(_ask("who has swimming today"), events) == "Today: Swimming lesson at 5 pm, in Ella and Family."
-    assert say_who(_ask("who's got football on Tuesday"), events).endswith("Football at 5 pm, in Pip.")
+    assert say_who(_ask("who has swimming today"), events, ["ella", "pip"]) == "Today: Swimming lesson at 5 pm, on Ella's and the Family calendars."
+    assert say_who(_ask("who's got football on Tuesday"), events, ["ella", "pip"]).endswith("Football at 5 pm, on Pip's calendar.")
     assert say_who(_ask("who has swimming on Wednesday"), events) is None  # that would say who's away
     assert say_who(_ask("who has won today"), events) is None  # not ours, so it carries on
     assert _ask("who is the prime minister") is None

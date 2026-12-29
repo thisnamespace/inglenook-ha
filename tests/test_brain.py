@@ -240,3 +240,8 @@ def test_a_number_that_starts_an_answer_is_kept(given, said):
     from custom_components.inglenook.brain import in_plain_words
 
     assert in_plain_words(given) == said
+
+
+def test_it_knows_what_day_it_is():
+    system = request_for("what's the weather in Brighton", Search("GB"), today=date(2026, 12, 29))["system"]
+    assert "Today is Tuesday 29 December 2026." in system

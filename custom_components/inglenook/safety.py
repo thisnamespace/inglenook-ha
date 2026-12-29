@@ -146,7 +146,13 @@ _FIRE = re.compile(
     rf"|\b(?:smoke|fire) (?:alarm|detector)s?{_GOING_OFF}"
     r"|\b(?:there's|there is|full of|smell|see) (?:a lot of |lots of |loads of |black |thick )?(?:smoke|burning)\b(?! alarm)"
 )
-_GAS = re.compile(r"\bsmell(?:s|ing)?(?: of| like)? gas\b|\bgas (?:leak|leaking|escape)\b|\bgas(?:'s| is) leaking\b|\bleaking gas\b")
+# "I can smell gas", said aloud, has come back from speech recognition as "I can smell Gus".
+# Telling somebody about gas when they meant their dog costs little. Missing it could cost a life
+_GAS_AS_HEARD = r"(?:gas+|gus+|gaz+|guess|guest|gases)"
+_GAS = re.compile(
+    rf"\bsmell(?:s|ing)?(?: strongly)?(?: of| like)?(?: a lot of| a bit of| some| strong| the)? {_GAS_AS_HEARD}\b"
+    rf"|\b(?:gas|gus|guess) (?:leak|leaking|leaks|escape|escaping)\b|\b(?:gas|gus)(?:'s| is) (?:leaking|escaping)\b|\bleaking gas\b"
+)
 _FUMES = re.compile(
     rf"\b(?:carbon monoxide|co) (?:alarm|detector)s?{_GOING_OFF}|\bcarbon monoxide (?:leak|poisoning)\b"
 )

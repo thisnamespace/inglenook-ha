@@ -24,6 +24,22 @@ def off_a_list(text: str) -> str | None:
     return f"check off {match['item']} from the {match['list']} list" if match else None
 
 
+# One thing to buy, with "and" in its name
+_ONE_THING = re.compile(
+    r"\b(?:fish and chips|mac(?:aroni)? and cheese|cheese and (?:onion|chive)|salt and (?:vinegar|pepper)|sour cream and (?:onion|chive)|bread and butter pudding|sage and onion"
+    r"|sweet and sour|steak and (?:ale|kidney)|chicken and mushroom|ham and cheese|half and half|head and shoulders|m and ms|ben and jerry's|lemon and ginger|garlic and herb"
+    r"|tomato and basil|black and white|marks and spencer)\b", re.IGNORECASE
+)
+
+
+def each_thing(items: str) -> list[str]:
+    """"Fish fingers and oat milk" is two things to buy. "Mac and cheese" is one."""
+    kept = _ONE_THING.sub(lambda found: re.sub(" and ", "\0", found.group(), flags=re.IGNORECASE), items)
+    parts = re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", kept, flags=re.IGNORECASE)
+    parts = [re.sub(r"^(?:some|a|an|the) ", "", part.strip(), flags=re.IGNORECASE) for part in parts]
+    return [part.replace("\0", " and ") for part in parts if part]
+
+
 def a_scene(text: str, scenes: Collection[str]) -> str | None:
     """"Turn on film night", if the home has let a room run a scene of that name."""
     match = _START.match(plain(text))

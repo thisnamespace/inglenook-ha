@@ -1,7 +1,7 @@
 """Everyday ways to say what Home Assistant calls something else."""
 import pytest
 
-from custom_components.inglenook.everyday_words import a_scene, off_a_list, two_things
+from custom_components.inglenook.everyday_words import a_scene, off_a_list, each_thing, two_things
 
 
 @pytest.mark.parametrize("said, put", [
@@ -33,3 +33,12 @@ def test_two_things(said, both):
         assert two_things(said) is None or " and " in two_things(said)[1]
     else:
         assert two_things(said) == both
+
+
+@pytest.mark.parametrize("said, things", [
+    ("fish fingers and oat milk", ["fish fingers", "oat milk"]), ("milk, eggs and some bread", ["milk", "eggs", "bread"]),
+    ("Milk, eggs, and bread", ["Milk", "eggs", "bread"]), ("mac and cheese", ["mac and cheese"]),
+    ("Mac and Cheese and peas", ["Mac and Cheese", "peas"]), ("oat milk", ["oat milk"]), ("sandwiches", ["sandwiches"]),
+])
+def test_each_thing_to_buy(said, things):
+    assert each_thing(said) == things

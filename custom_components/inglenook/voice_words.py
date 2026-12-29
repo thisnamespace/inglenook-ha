@@ -8,6 +8,9 @@ DAY_OFF = "I can't see the calendar from here. It can be switched on in Inglenoo
 NO_MEALS = "I can't see a meal plan from here. A calendar of meals can be picked in Inglenook's settings"
 NO_TV = "I can't find a TV that I can use. It has to be shown to Assist in Home Assistant"
 HALF_DONE = "I may only have done half of that. Could you check?"
+LIST_NOT_READ = "I couldn't get to the shopping list, so I haven't changed it."
+LIST_NOT_SAVED = "I couldn't save all of that to the shopping list. Could you check it?"
+NOT_ON_THE_LIST = "I can't see that on the shopping list."
 KEEP_ASKING = "All right, I'll keep asking."
 NOT_GUARDED = (
     "I've stopped, because something in Home Assistant could let a request get past my rules. "
