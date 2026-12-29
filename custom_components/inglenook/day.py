@@ -20,7 +20,8 @@ ENDINGS = {1: "st", 2: "nd", 3: "rd"}
 
 _AWAY = re.compile(
     r"\b(?:holidays?|vacation|flights?|fly(?:ing)?|airport|hotel|hostel|airbnb|away|trip|travel(?:ling)?"
-    r"|abroad|camping|cruise|ferry|eurostar|check[ -]?in|house ?sitter|cat ?sitter|dog ?sitter|kennels?|cattery)\b",
+    r"|abroad|camping|cruise|ferry|eurostar|check[ -]?in|house ?sitter|cat ?sitter|dog ?sitter|kennels?|cattery)\b"
+    r"|\b(?:house|home|flat)(?:['\u2019]s| is| will be)? empty\b|\bempty (?:house|flat)\b|\b(?:nobody|no[ -]?one)(?:['\u2019]s| is| will be)? (?:at )?home\b",
     re.IGNORECASE,
 )
 # A child's day out from school doesn't empty the house. Only the word "trip" is let off,
