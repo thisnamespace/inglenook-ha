@@ -83,6 +83,27 @@ CONF_CHILD_LAMPS = "lamps"
 CONF_CHILD_DARK_FROM = "dark_from"
 CONF_CHILD_DARK_UNTIL = "dark_until"
 
+# Guests, on their own phones while they're in the house (guest_rules.py). The parts each kind
+# of guest has are kept under that kind's own name
+CONF_GUESTS = "guests"
+CONF_GUESTS_ON = "on"
+CONF_GUEST_ROOMS = "rooms"
+CONF_GUEST_SHARED_ROOMS = "shared_rooms"
+CONF_GUEST_THERMOSTATS = "thermostats"
+CONF_GUEST_MINUTES = "heating_minutes"
+CONF_GUEST_CALENDARS = "calendars"
+CONF_GUEST_BEDTIMES = "bedtimes"
+CONF_GUEST_CONTACTS = "contacts"
+CONF_GUEST_ALLERGIES = "allergies"
+CONF_GUEST_WIFI = "wifi_name"
+CONF_GUEST_WIFI_PASSWORD = "wifi_password"
+CONF_GUEST_LET_IN = "who_lets_in"
+CONF_GUEST_PORT = "port"
+CONF_GUEST_HOST = "address"
+CONF_GUEST_CERTIFICATE = "certificate"
+CONF_GUEST_CERTIFICATE_KEY = "certificate_key"
+DEFAULT_GUEST_PORT = 8140
+
 # A starting point for the boxes (levels.py). It's applied, not stored
 CONF_LEVEL = "level"
 
