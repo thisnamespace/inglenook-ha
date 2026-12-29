@@ -34,6 +34,9 @@ class Announcement:
     rooms: tuple[str, ...] = ()  # none means everywhere
     to: str = ""  # who or where, as it was said
     unknown: bool = False  # it's for somebody, but there's no telling which room
+    asks: bool = False  # a question for them (message_words.py)
+    answers: bool = False  # back to whoever sent the last one
+    raw: str = ""  # as it was said, for safety.py to look at by itself
 
 
 def _plain(text: str) -> str:
@@ -62,9 +65,9 @@ def asked(text: str, rooms: Mapping[str, str], people: Sequence[str] = ()) -> An
             return None  # "tell the hall light to go off"
         areas = names[match["to"]]
         to = said[match.start("to"):match.end("to")]
-        return Announcement(_worded(rest), areas, to, unknown=not areas)
+        return Announcement(_worded(rest), areas, to, unknown=not areas, raw=rest)
     if match := _EVERYONE.match(low):
-        return Announcement(_worded(said[match.start("rest"):]))
+        return Announcement(_worded(said[match.start("rest"):]), raw=said[match.start("rest"):].strip(" :"))
     return None
 
 
@@ -90,7 +93,7 @@ _FROM_SOMEONE = re.compile(r"\b(?:i|i'm|i've|i'll|i'd|me|my|we|we're|us|our)\b",
 
 def as_said(words: str, room: str | None) -> str:
     """In its own voice, "I'm leaving" would sound as if the assistant were."""
-    return f"A message from the {room}. {words}" if room and _FROM_SOMEONE.search(words) else words
+    return f"A message from {_the(room)}. {words}" if room and _FROM_SOMEONE.search(words) else words
 
 
 @dataclass(frozen=True)

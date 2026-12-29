@@ -3,7 +3,7 @@ from datetime import datetime
 
 import pytest
 
-from custom_components.inglenook import aloud_words, announce_words, brain, covers, manner, music_words, permission, reminder_words, voice_words
+from custom_components.inglenook import aloud_words, announce_words, brain, covers, manner, message_words, music_words, permission, reminder_words, voice_words
 from custom_components.inglenook.brain import request_for
 from custom_components.inglenook.day import Household, Weather, anything_else, day_report
 from custom_components.inglenook.manner import (
@@ -33,7 +33,7 @@ def _lines(module):
 
 @pytest.mark.parametrize(
     "line",
-    [ROOM_REFUSAL, HELP, *_lines(voice_words).values(), *_lines(permission).values(), *_lines(reminder_words).values(), *_lines(aloud_words).values(), *_lines(announce_words).values(), *_lines(covers).values(), *_lines(music_words).values()]
+    [ROOM_REFUSAL, HELP, *_lines(voice_words).values(), *_lines(permission).values(), *_lines(reminder_words).values(), *_lines(aloud_words).values(), *_lines(announce_words).values(), *_lines(covers).values(), *_lines(music_words).values(), *_lines(message_words).values()]
     + [brain.OFF, brain.CAPPED, brain.OFFLINE, brain.NOT_WORKING, brain.NO_ANSWER],
 )
 def test_every_fixed_line_has_a_childs_version(line):

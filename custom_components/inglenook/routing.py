@@ -237,6 +237,22 @@ _ALWAYS = re.compile(
 )
 
 
+# What isn't said in another room, whoever asks for it. The speaker there would do nothing,
+# but a guest in the kitchen could be telling a child to open the front door. "Shut the
+# door", "turn the oven off" and "ring Gran" are all right: those are for a person to do.
+_NOT_PASSED_ON = re.compile(
+    r"\b(?:unlock|disarm|preheat)\b"
+    r"|\b(?:open|pop)\b.*\b(?:doors?|garages?|gates?|locks?)\b|\b(?:leave|put|prop)\b.*\b(?:doors?|garages?|gates?)\b.*\b(?:open|up|unlocked)\b"
+    r"|\b(?:turn|switch|put)\b.*\bon\b.*\b(?:ovens?|hobs?|cookers?)\b|\b(?:turn|switch|put)\b.*\b(?:ovens?|hobs?|cookers?)\b.*\bon\b"
+    r"|\b(?:turn|switch)\b.*\boff\b.*\b(?:alarms?|cameras?|cctv)\b|\b(?:turn|switch)\b.*\b(?:alarms?|cameras?|cctv)\b.*\boff\b"
+)
+
+
+def not_passed_on(words: str) -> bool:
+    """Is this something a message to another room may not say?"""
+    return any(_ALWAYS.search(part) or _NOT_PASSED_ON.search(part) for part in _parts(words))
+
+
 _YES_OR_NO = re.compile(r"^(?:is|are|was|were|do|does|did)\b")
 # What you would say to make a device do something
 _DEVICE_VERB = re.compile(
