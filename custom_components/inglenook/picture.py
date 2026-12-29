@@ -49,9 +49,10 @@ def draw(board: Mapping[str, Any], photos: Sequence[bytes] = ()) -> bytes:
         for each in board[kind]
         if each["items"]
     ][:3]
+    room = 3 if board["has_meals"] else 4
+    below += [_photo(raw, pin["title"], pin["day"]) for raw, pin in zip(photos, board["pins"] or [])][: room - len(below)]
     if board["has_meals"]:
-        below = [_menu(days), *below]
-    below += [_photo(raw, pin["title"], pin["day"]) for raw, pin in zip(photos, board["pins"] or [])][: 4 - len(below)]
+        below.append(_menu(days))
     spare = WIDTH - 2 * _EDGE - sum(card.width for card in below)
     left = _EDGE + spare // (len(below) + 1)
     for number, card in enumerate(below):

@@ -29,8 +29,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
    and the shadow round the edge is what that would drop on it. A clock and a menu
    aren't things you'd pin, so they hang on it. Sizes follow the screen, so it reads the same
    on a tablet or a TV */
-.cork { position: absolute; inset: 0; overflow: hidden; display: grid; gap: 2.5em; padding: calc(1.7em + env(safe-area-inset-top, 0px)) 2.2em 1.9em 2.1em; font-size: min(1.72vw, 3.05vh); line-height: 1.22; color: #1C2A5E;
-  background: #B98B57 center / cover; font-family: "Inglenook Pen", "Inglenook Hand", "Comic Sans MS", cursive; cursor: pointer; grid-template-columns: 11.6em minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.cork { position: absolute; inset: 0; overflow: hidden; display: grid; gap: .9em 2.5em; padding: calc(1.7em + env(safe-area-inset-top, 0px)) 2.2em 1.9em 2.1em; font-size: min(1.72vw, 3.05vh); line-height: 1.22; color: #1C2A5E;
+  background: #B98B57 center / cover; font-family: "Inglenook Pen", "Inglenook Hand", "Comic Sans MS", cursive; cursor: pointer; grid-template: "title hang" auto "board hang" minmax(0, 1fr) / minmax(0, 1fr) 11.6em; }
 .cork h1, .cork h2, .cork h3 { font-weight: 400; margin: 0; }
 .felt { font-family: "Inglenook Felt", "Inglenook Hand", cursive; }
 .print { font-family: "Inglenook Print", system-ui, sans-serif; }
@@ -45,8 +45,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pin { position: absolute !important; top: -2.5em; left: 50%; width: 5.3em; height: 5.3em; margin-left: -2.45em; z-index: 1; background: var(--pin) center / contain no-repeat; pointer-events: none; }
 .pin.left { left: 1.6%; } .pin.right { left: 98.4%; }
 
-.hang { display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; min-width: 0; min-height: 0; container-type: size; }
-.cork.bare { grid-template-columns: 9.4em minmax(0, 1fr); }
+.hang { grid-area: hang; display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; min-width: 0; min-height: 0; container-type: size; }
+.cork.bare { grid-template-columns: minmax(0, 1fr) 9.4em; }
 /* Both with air between them, however short the wall is */
 .hang > .real { font-size: calc(min(100cqw / 11.6, 100cqh / 28.5)); }
 .dial { --out: -12%; width: 8.8em; aspect-ratio: 1; flex: none; }
@@ -74,8 +74,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .menu .course .day { flex: none; font: 600 .72em/1 "Inglenook Print", system-ui, sans-serif; color: #8A6430; }
 
 .cork::after { content: ""; position: absolute; inset: 0; box-shadow: inset .3em .42em 1.1em rgba(35, 18, 4, .5), inset -.1em -.1em .6em rgba(35, 18, 4, .28); pointer-events: none; }
-.board { position: relative; min-width: 0; min-height: 0; display: grid; gap: 0 2.1em; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, .82fr); grid-template-rows: auto minmax(0, 1fr) auto; }
-.title { --out: -7.5% -5.02%; grid-column: 1 / -1; justify-self: start; display: flex; align-items: baseline; gap: .7em; padding: .28em 1.6em .34em .9em; margin-bottom: .9em; white-space: nowrap; }
+.board { grid-area: board; position: relative; min-width: 0; min-height: 0; display: grid; gap: 0 2.1em; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, .82fr); grid-template-rows: minmax(0, 1fr) auto; }
+.title { --out: -7.5% -5.02%; grid-area: title; justify-self: start; display: flex; align-items: baseline; gap: .7em; padding: .28em 1.6em .34em .9em; white-space: nowrap; }
 .title h1 { font: 400 2em/1.1 "Inglenook Felt", "Inglenook Hand", cursive; color: #22252B; }
 .title p { font-size: 1.9em; line-height: 1; -webkit-text-stroke: .02em currentColor; white-space: nowrap; }
 .title .pin { font-size: .8em; left: 98%; top: -2.2em; }
@@ -233,7 +233,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 :host([warned]) > .cork, :host([warned]) > .app { top: 56px; }
 .alert .plain { font-family: system-ui, sans-serif; background: #FFFFFF; color: #7A0F0F; min-height: 56px; padding: 0 28px; font-size: 20px; }
 @media (min-aspect-ratio: 2/1) {
-  .cork { grid-template-columns: 19.4em minmax(0, 1fr); }
+  .cork { grid-template-columns: minmax(0, 1fr) 19.4em; }
   .hang > .real { font-size: calc(min(100cqw / 19.4, 100cqh / 20.5)); }
 }
 /* Too short or too narrow for the menu to hang tall, so it's opened out */
@@ -246,12 +246,12 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .menu h2 { font-size: 1.4em; }
 }
 @media (max-aspect-ratio: 1/1) {
-  .cork { font-size: min(2.6vw, 1.72vh); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); padding: calc(1.7em + env(safe-area-inset-top, 0px)) 1.9em 1.8em; gap: 1.6em; }
+  .cork { font-size: min(2.6vw, 1.72vh); grid-template: "title" auto "hang" auto "board" minmax(0, 1fr) / minmax(0, 1fr); padding: calc(1.7em + env(safe-area-inset-top, 0px)) 1.9em 1.8em; gap: 1.6em; }
   .hang { flex-direction: row; container-type: normal; }
   .menu { width: 21.5em; }
   .hang > .real { font-size: 1em; }
-  .board, .cork.showing .board { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1.25fr) minmax(0, 1fr) auto; }
-  .cork.showing .board { grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .board, .cork.showing .board { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr) auto; }
+  .cork.showing .board { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto; }
   .cork.bare { grid-template-columns: minmax(0, 1fr); }
   .flyers { grid-column: 1 / -1; order: 1; margin-top: 1.6em; }
   .planner { order: 2; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 13.4em; row-gap: .4em; }
@@ -1115,14 +1115,13 @@ class InglenookBoard extends HTMLElement {
     if (pins.length) cork.classList.add("showing");
     if (!this._board.has_meals) cork.classList.add("bare");
     board.append(
-      this._title(this._board.days),
       ...(pins.length
         ? [el("div", { class: "column" }, day(9)), this._flyer(pins), el("div", { class: "column side" }, chores(6), shopping(6))]
         : [day(9), el("div", { class: "column" }, chores(9)), el("div", { class: "column side" }, shopping(9))]),
       this._real("div", "planner", "planner", { tilt: 0.15 }, this._pin(3, "left"), this._pin(4, "right"), later.map((each, number) => this._later(each, number))),
       this._running(true), lost ?? "",
     );
-    cork.append(el("div", { class: "hang" }, this._dial(), this._board.has_meals ? this._menu(this._board.days) : null), board, wake);
+    cork.append(this._title(this._board.days), board, el("div", { class: "hang" }, this._dial(), this._board.has_meals ? this._menu(this._board.days) : null), wake);
     return cork;
   }
 
