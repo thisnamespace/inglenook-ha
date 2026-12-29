@@ -787,6 +787,93 @@ along the top until it's over. The burglar alarm doesn't.
 The fonts in `screen/fonts` are Patrick Hand (SIL Open Font License) and Permanent Marker
 (Apache License 2.0). Their licences are beside them.
 
+### Guests
+
+A babysitter, a grandparent or a visiting friend can have a page on their own phone while
+they're in the house, with no app and no sign-in. It's off until you turn it on under Guests
+in Inglenook's settings, and it needs the family's screen on, because that's where you let
+somebody in.
+
+**Letting somebody in**
+
+1. On the family screen, signed in, choose Guests and "Let a guest in". Say who it is, what
+   kind of guest, and until when: tonight, tomorrow night, a week, or a date up to 31 days
+   away. Each runs to 4 in the morning after that day.
+2. They join the home's Wi-Fi and point their camera at the square, or type the address and
+   the code. A code works once, for ten minutes.
+3. Both screens show the same four figures. If they match, say yes. If they don't, say no:
+   somebody else may have used the code.
+
+Only then does their phone get a key. Being on the Wi-Fi isn't enough, and nor is the code.
+Administrators can let guests in, and so can anybody you pick in the settings. "End it" on the
+same page closes an open page at once and deletes everything kept about that guest. So does
+reaching the end time.
+
+**What each kind of guest has**
+
+| | To begin with | You can add |
+| --- | --- | --- |
+| Babysitter | Today, tonight's meal, bedtimes, who to call, lights, music | Allergies, heating, the Wi-Fi, the rest of the week |
+| Grandparents and regulars | The same | Heating, the Wi-Fi, the rest of the week |
+| Visiting friend | The Wi-Fi, if you've typed it | Lights, music and heating |
+
+- **Today** comes from the calendars you pick. Trips and anything else that says when the
+  house will be empty are left out, as on the family screen, and so is an event with the word
+  surprise, secret or private in it. That goes by the words, so an event worded another way can
+  get through. Don't pick a calendar that holds anything a guest shouldn't read.
+- **Who to call** starts with the emergency number from Safety and medical, then the names and
+  numbers you typed. Touching one calls it.
+- **Allergies** are shown exactly as you typed them, never shortened and never sent to an AI.
+  They're only as right as the last time you checked them.
+- **Lights and music** are the lights and speakers shown to Assist, in the rooms you pick. TVs are
+  left out. A group is left out if anything in it is in another room. Speakers playing together
+  are paused together, wherever they are. Friends have their own list of shared rooms, which
+  can't include a child's.
+- **Heating** goes between the limits you set for a room, on the thermostats you pick, and goes back
+  after an hour unless you change that. It still goes back if Home Assistant restarts, if the guest has left,
+  or if you turn guests off. If anybody else changes it first, theirs is kept. One that's off stays
+  off. Nobody can change a schedule from here: the page says who to ask.
+- **Never:** locks, doors, alarms, cameras, switches, who's home, chores, stickers, photos or
+  shopping. `guest_rules.py` lists the few things the page can ask for, and home refuses the rest.
+
+The list shows when each guest's page was last open. Nothing else about what they did is kept
+by Inglenook, though Home Assistant's own history still shows that a light went on. There's
+nothing here for people who come to work on the house.
+
+**Only at home**
+
+- The page has a port of its own, 8140 unless you change it. Nothing of Home Assistant's is on
+  it, its sign-in page included. If you have a guest Wi-Fi network, allow it to reach this
+  machine on that port and no other. If your router keeps guests from everything at home, the
+  page can't open until you do.
+- It answers only addresses on a home network. The family's private network, such as Tailscale,
+  doesn't count, and nor does anything that arrives through a proxy or a tunnel. **Never forward the port
+  from the internet.**
+- It can't tell when something on the home network passes others on: a private network's
+  subnet router, or Home Assistant in a container without host networking, where every visitor
+  has the same address. In a container, also type the machine's address in the settings.
+- It uses IPv4 only.
+
+**What isn't protected**
+
+- **It isn't encrypted unless you give it a certificate.** Somebody else on the same Wi-Fi, with
+  the right tools, could read what the page shows: names, numbers, bedtimes, allergies, the
+  Wi-Fi password. They could also change what a guest sees, or act as that guest. To limit that, a key only
+  works from the address it was given to. From another, a grown-up has to say yes again. It
+  makes a copied key less use, and doesn't stop somebody who can take over the address too.
+- For a certificate, phones have to trust it already, so it has to be for a name you own that leads to
+  this machine at home. Give both file paths and that name in the settings. If they can't be read the page stays
+  shut, and it says so under Repairs. Reload Inglenook after a certificate is renewed.
+- A guest can photograph their screen, or hand their phone to somebody.
+- A phone that leaves the Wi-Fi clears the page after ten minutes, apart from the emergency number.
+  Until then what it had is still on it.
+- A router can give a phone a new address, and some phones ask for one. Then it needs another yes.
+- What you type is kept with Inglenook's settings, as it is, on this machine and in its backups.
+  Anyone who runs your Home Assistant can read it.
+
+If something else is using the port, the page doesn't open, Repairs says so, and the rest
+carries on. It's written for a phone from about 2017, and has only been tried in a new Chrome.
+
 ## Cameras on a screen
 
 None until the home picks the cameras and the screens. Then "show me the baby monitor"

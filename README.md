@@ -22,6 +22,8 @@ your own calendars and lists, at home. When something has to be looked up, it as
   with buttons for it. It can also draw the week as a picture for a TV on the wall.
 - **Stickers for chores.** A grown-up says it's done, the child picks the sticker, and enough
   of them earn a present you chose. A frame in their room shows it, and works their lamps.
+- **A page for guests,** on their own phone and only while they're in the house: bedtimes and
+  who to call for a babysitter, the Wi-Fi for a friend. You say yes to each phone, and until when.
 - **Films and apps** on the TVs your Home Assistant already knows about.
 - **Smoke, gas, leak and burglar alarms** sent to your phones, with no AI involved.
 - **It speaks differently to children,** and knows what to say if someone isn't all right.
@@ -43,6 +45,7 @@ time it starts.
 | Who's home, if you show it | Nothing. Only the word "home", "out" or a place's name goes to the screen in your home |
 | Music you ask for | Nothing from Inglenook. Home Assistant or the speaker asks your music service or the radio station for it |
 | A message to another room | Nothing. It's spoken in a home voice and not kept |
+| A guest's page | Nothing. It goes from your machine to their phone, on your home's network. It isn't encrypted unless you give it a certificate |
 | Speech | Nothing. It refuses to work through a cloud voice |
 | A general question you've said yes to | The words, to Anthropic, with your family's names swapped for aliases, and your country. A nickname, a friend or a street it hasn't been told goes as it is |
 | Trying your key when you type it in | The key, to Anthropic, and nothing about your home |
