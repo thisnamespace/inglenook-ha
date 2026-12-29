@@ -82,4 +82,57 @@ def timer():
         box(.98,screen+.05,.014,(0,top,.128),dark,.012,6); box(.92,screen,.010,(0,top,.131),lcd,.004,4)
         for x,m in ((-.30,grey),(0,grey),(.30,go)): box(.20,.075,.034,(x,-high/2+.095,.135),m,.018,8)
         save(sc,R+f'timer-{rows}.png')
+def tube(points,r,m,order=4):
+    d=bpy.data.curves.new('c','CURVE'); d.dimensions='3D'; d.bevel_depth=r; d.bevel_resolution=8; d.resolution_u=24; s=d.splines.new('NURBS'); s.points.add(len(points)-1)
+    for p,q in zip(s.points,points): p.co=(*q,1)
+    s.use_endpoint_u=True; s.order_u=min(order,len(points)); d.materials.append(m); d.use_fill_caps=True; o=bpy.data.objects.new('c',d); bpy.context.collection.objects.link(o); return o
+def player():
+    """A record player from above. Once with the needle down, and once with the arm put away."""
+    for name,playing in (('player',True),('player-off',False)):
+        W,H=1.42,1.10; sc=scene(1200,round(1200*(H+.24)/(W+.24)),110,H+.24); sc.camera.data.ortho_scale=W+.24; catcher()
+        wood=mat('wood',(.2,.09,.04),.38,0,Coat_Weight=.35,Coat_Roughness=.25); recolour(wood,grain(wood,5.5,.10,.004,10,(.55,9,1)),((.28,(.060,.022,.010)),(.46,(.150,.062,.026)),(.58,(.230,.105,.045)),(.74,(.105,.042,.018))))
+        metal=mat('m',(.66,.66,.67),.24,1); dark=mat('d',(.020,.020,.022),.42); chrome=mat('c',(.80,.80,.81),.12,1); black=mat('k',(.012,.012,.013),.35,0,Coat_Weight=.6)
+        box(W,H,.16,(0,0,.08),wood,.035,10)
+        cx=-.18
+        lathe([(0,.165),(.515,.165),(.530,.172),(.530,.196),(.520,.204),(0,.204)],metal,200,(cx,0,0)); lathe([(0,.205),(.505,.205),(.505,.209),(0,.209)],dark,160,(cx,0,0))
+        vinyl=mat('v',(.010,.010,.011),.30,0,Anisotropic=.92,Specular_IOR_Level=.75); n=vinyl.node_tree.nodes; l=vinyl.node_tree.links; b=n['Principled BSDF']
+        t=n.new('ShaderNodeTangent'); t.direction_type='RADIAL'; t.axis='Z'; l.new(t.outputs[0],b.inputs['Tangent'])
+        co=n.new('ShaderNodeTexCoord'); ln=n.new('ShaderNodeVectorMath'); ln.operation='LENGTH'; l.new(co.outputs['Object'],ln.inputs[0]); no=n.new('ShaderNodeTexNoise'); no.noise_dimensions='1D'; no.inputs['Scale'].default_value=150; no.inputs['Detail'].default_value=2; l.new(ln.outputs['Value'],no.inputs['W'])
+        bu=n.new('ShaderNodeBump'); bu.inputs['Strength'].default_value=.30; bu.inputs['Distance'].default_value=.002; l.new(no.outputs[0],bu.inputs['Height']); l.new(bu.outputs[0],b.inputs['Normal'])
+        rings=[(0,.216),(.236,.216),(.240,.2165),(.262,.2165)]
+        for r in (.262,.335,.405,.470): rings+=[(r,.2175),(r+.004,.2163),(r+.008,.2175)]
+        rings+=[(.484,.2178),(.490,.215),(.490,.210)]
+        lathe(rings,vinyl,240,(cx,0,0)); label=paper((.42,.055,.030),'label',.6); lathe([(0,.2172),(.232,.2172),(.234,.216)],label,160,(cx,0,0))
+        lathe([(0,.262),(.006,.260),(.0095,.252),(.0095,.21)],chrome,40,(cx,0,0))
+        px,py=.560,.360; a=math.atan2(-.13-py,.215-px) if playing else math.radians(-91)
+        at=lambda along,side=0,z=.30:(px+along*math.cos(a)-side*math.sin(a),py+along*math.sin(a)+side*math.cos(a),z)
+        lathe([(.088,.16),(.088,.176),(.080,.184),(0,.184)],metal,90,(px,py,0)); lathe([(.040,.18),(.040,.27),(.034,.285),(0,.285)],dark,60,(px,py,0)); lathe([(.026,.28),(.026,.318),(.020,.325),(0,.325)],chrome,50,(px,py,0))
+        tube([at(-.08),at(.02),at(.30),at(.44,.004),at(.52,.004)],.0125,chrome)
+        w=lathe([(0,-.05),(.040,-.05),(.046,-.044),(.046,.030),(.040,.036),(0,.036)],metal,70); w.location=at(-.125); w.rotation_euler=(0,math.pi/2,a)
+        h=box(.115,.052,.020,(0,0,0),black,.007,5); h.location=at(.565,-.004,.288); h.rotation_euler=(0,0,a-.20)
+        f=box(.010,.040,.006,(0,0,0),chrome,.002,3); f.location=at(.545,.034,.292); f.rotation_euler=(0,0,a-.20)
+        if not playing: box(.030,.050,.13,(px+.004,py-.42,.225),dark,.008,5)
+        for x,y,r in ((.575,-.430,.052),(.435,-.460,.030)):
+            lathe([(r,.16),(r,.205),(r*.93,.214),(0,.214)],metal,70,(x,y,0)); q=box(.006,r*.62,.004,(x,y+r*.55,.2155),dark,.001,2)
+        lamp=mat('lamp',(.9,.32,.05),.3); lamp.node_tree.nodes['Principled BSDF'].inputs['Emission Color'].default_value=(1,.35,.06,1); lamp.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=4 if playing else 0
+        lathe([(.011,.16),(.011,.166),(0,.169)],lamp if playing else dark,30,(.435,-.400,0))
+        save(sc,R+name+'.png')
+def ticket():
+    """A cinema ticket, with a stub to tear off."""
+    W,H=1.56,.70; sc=scene(1240,round(1240*(H+.2)/(W+.2)),64,H+.2); sc.camera.data.ortho_scale=W+.2; catcher()
+    card=paper((.80,.60,.30),'ticket',1.5); red=mat('red',(.42,.035,.025),.8); lift=lambda u,v:.030*(1-v)**2.4*(.4+abs(2*u-1)**2)
+    o=sheet(W,H,card,lift,nx=700,ny=314,thick=.004); bm=bmesh.new(); bm.from_mesh(o.data); tear=W/2-.36; gone=[]
+    for f in bm.faces:
+        c=f.calc_center_median(); x,y=c.x,c.y
+        bite=any((x-s*W/2)**2+(y-k*.0875)**2<.0265**2 for s in (-1,1) for k in range(-4,5)) or any((x-tear)**2+(y-s*H/2)**2<.042**2 for s in (-1,1)) or (abs(x-tear)<.0042 and math.fmod(y+10,.040)<.021)
+        if bite: gone.append(f)
+    bmesh.ops.delete(bm,geom=gone,context='FACES'); bm.to_mesh(o.data)
+    def line(x,y,w,h): z=sheet(w,h,red,lambda u,v:lift((x+(u-.5)*w)/W+.5,(y+(v-.5)*h)/H+.5)+.0035,nx=max(1,int(w*60)),ny=max(1,int(h*60)),thick=.0006); z.location=(x,y,0)
+    a,b2=-W/2+.075,tear-.045
+    for i,t in ((0,.0075),(.017,.0028)):
+        for y in (H/2-.055-i,-H/2+.055+i): line((a+b2)/2,y,b2-a-2*i,t)
+        for x in (a+i,b2-i): line(x,0,t,H-.11-2*i)
+    for text,size,x in (('ADMIT',.080,tear+.125),('ONE',.080,tear+.225)):
+        q=words(text,size,(x,0,.042),red,'libre-franklin-600',rot=math.pi/2); q.visible_shadow=False
+    save(sc,R+'ticket.png')
 for name in sys.argv[1:]: globals()[name]()

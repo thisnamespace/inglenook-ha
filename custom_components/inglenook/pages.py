@@ -17,13 +17,15 @@ _NAMES = {
     "chores": ("chores", "jobs", "chore list", "to do list", "todo list"),
     "shopping": ("shopping", "shopping list", "groceries"),
     "pinned": ("pinned", "pins", "fridge", "what's pinned", "what's on the fridge", "flyers", "photos", "pinned photos"),
+    "playing": ("playing", "music", "what's playing", "what's on the speaker", "record player", "remote", "music controls"),
     "timers": ("timers", "timer", "running timers", "how long is left"),
     REST: ("corkboard", "cork board", "board", "holding screen", "main screen"),
 }
 _PAGES = {name: page for page, names in _NAMES.items() for name in names}
 _SPOKEN = {
     "today": "today", "week": "the week", "meals": "the meal plan", "chores": "the chores",
-    "shopping": "the shopping list", "pinned": "what's pinned", "timers": "the timers", REST: "the corkboard",
+    "shopping": "the shopping list", "pinned": "what's pinned", "playing": "what's playing",
+    "timers": "the timers", REST: "the corkboard",
 }
 _TURN = re.compile(
     rf"^{_ASK}(?:{_SHOW}|open|go(?: back)? to|switch to) (?:the |my |our )?(?P<what>.+?){_WHERE}(?: page)?(?: please)?$"

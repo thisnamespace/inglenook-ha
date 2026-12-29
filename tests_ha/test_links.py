@@ -95,10 +95,10 @@ async def test_it_hears_that_something_changed(wall, no_provider):
 
 
 async def test_it_can_do_nothing_else(hass, wall, no_provider):
-    """Every command Home Assistant has, bar the six that are allowed."""
+    """Every command Home Assistant has, bar the few that are allowed."""
     screen, *_ = await wall()
     every = set(hass.data[websocket_api.DOMAIN])
-    assert links.MAY <= every and len(links.MAY) == 7
+    assert links.MAY <= every and len(links.MAY) == 9
     calls = []
     hass.bus.async_listen("call_service", lambda e: calls.append(e.data))
     for kind in sorted(every - links.MAY):
@@ -243,7 +243,7 @@ async def test_a_camera_comes_a_picture_at_a_time_and_never_with_its_key(hass, h
 async def test_a_screen_that_was_away_is_told_what_has_gone(hass, wall, no_provider):
     screen, _, _, key, web, _ = await wall()
     await screen.ask("inglenook/board/listen")
-    assert screen.first == {"alerts": [], "timers": [], "done": [], "camera": None, "recipe": None, "step": 0, "keep": 0, "ringing": None}
+    assert screen.first == {"alerts": [], "playing": [], "timers": [], "done": [], "camera": None, "recipe": None, "step": 0, "keep": 0, "ringing": None}
     timer = (await screen.ask("inglenook/board/timer", do="start", seconds=600, name="pasta"))["result"]["timer"]
     again = Wall(await _open(web, key))
     await again._socket.receive_json()

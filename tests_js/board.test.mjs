@@ -191,3 +191,113 @@ test("every picture's address has the version on it, so an update isn't hidden b
   for (const each of asked) assert.match(each, /\$\{NEW\}\)`$/);
   if (looks.includes("webp")) assert.match(looks, /cork\.webp\?7/);
 });
+
+// --- what's playing ---
+
+const song = (more) => ({ id: "media_player.k", what: "music", on: true, title: "Paper Boats", by: "The Larks", name: "Kitchen speaker", room: "Kitchen", here: true, volume: 30, does: ["pause", "play", "next", "previous", "volume", "louder", "quieter"], cover: null, others: [{ id: "media_player.l", name: "Lounge", on: false }], ...more });
+const film = (more) => song({ id: "media_player.t", what: "film", title: "The Tin Robot", by: null, name: "Lounge TV", room: "Lounge", here: false, does: ["pause", "play", "back", "forward", "off"], others: [], ...more });
+const keyed = (root, key) => root.querySelectorAll("[data-key]").find((each) => each.getAttribute("data-key") === key);
+const press = (root, key) => keyed(root, key).press();
+
+test("a record player is there while something's on, and gone when it isn't", async () => {
+  const { root, hear } = await screen();
+  assert.equal(root.querySelector(".deck"), null);
+  hear({ playing: [song()] });
+  assert.match(root.querySelector(".deck").textContent, /Paper Boats\s+The Larks/);
+  assert.ok(root.querySelector(".label.going"));
+  hear({ playing: [song({ on: false })] });
+  assert.equal(root.querySelector(".label.going"), null);
+  hear({ playing: [] });
+  assert.equal(root.querySelector(".deck"), null);
+  assert.doesNotMatch(root.querySelector(".board").textContent, /null/);
+});
+
+test("a film gets a ticket, saying which room if it isn't this one", async () => {
+  const { root, hear } = await screen();
+  hear({ playing: [film()] });
+  assert.match(root.querySelector(".ticket").textContent, /Now showing.*The Tin Robot.*Lounge/s);
+  hear({ playing: [film({ here: true, on: false })] });
+  assert.match(root.querySelector(".ticket").textContent, /Paused/);
+  assert.doesNotMatch(root.querySelector(".ticket").textContent, /Lounge/);
+});
+
+test("touching it opens the buttons, and not today's page as well", async () => {
+  const { root, hear } = await screen();
+  hear({ playing: [song()] });
+  press(root, "deck");
+  hear({ playing: [song(), film()] });
+  assert.equal(root.querySelectorAll(".player").length, 2);
+  assert.equal(root.querySelector('[aria-current="page"]').textContent, "Playing");
+});
+
+test("the buttons ask home for just what they say", async () => {
+  const { root, hear, asked } = await screen({ on: { "inglenook/board/play": () => ({}) } });
+  hear({ playing: [song(), film()] });
+  press(root, "deck");
+  const did = () => asked.filter((each) => each.type === "inglenook/board/play").map(({ player, do: what, other, volume, room }) => [player, what, other ?? volume ?? null, room]);
+  for (const key of ["next media_player.k", "previous media_player.k", "media_player.l media_player.k", "back media_player.t", "forward media_player.t", "off media_player.t"]) press(root, key);
+  const slide = keyed(root, "volume media_player.k");
+  slide.value = "55";
+  slide.press("change");
+  assert.deepEqual(did(), [
+    ["media_player.k", "next", null, "kitchen"], ["media_player.k", "previous", null, "kitchen"], ["media_player.k", "add", "media_player.l", "kitchen"],
+    ["media_player.t", "back", null, "kitchen"], ["media_player.t", "forward", null, "kitchen"], ["media_player.t", "off", null, "kitchen"], ["media_player.k", "volume", 55, "kitchen"],
+  ]);
+});
+
+test("pause answers at once, and goes back if it didn't work", async () => {
+  let works = true;
+  const { root, hear, wait } = await screen({ on: { "inglenook/board/play": () => { if (!works) throw new Error("no"); return {}; } } });
+  hear({ playing: [song()] });
+  press(root, "deck");
+  press(root, "pause media_player.k");
+  assert.ok(keyed(root, "play media_player.k"));
+  await wait(1);
+  works = false;
+  press(root, "play media_player.k");
+  await wait(1);
+  assert.ok(keyed(root, "play media_player.k"));
+});
+
+test("nothing is drawn again from under a finger on the volume", async () => {
+  const { root, hear } = await screen();
+  hear({ playing: [song()] });
+  press(root, "deck");
+  const slide = keyed(root, "volume media_player.k");
+  slide.press("input");
+  hear({ playing: [song({ volume: 12 })] });
+  assert.equal(keyed(root, "volume media_player.k"), slide);
+});
+
+test("only the buttons a player has are shown", async () => {
+  const { root, hear } = await screen();
+  hear({ playing: [song({ does: ["pause"], others: [] })] });
+  press(root, "deck");
+  assert.deepEqual(root.querySelectorAll(".player button").map((each) => each.getAttribute("aria-label") ?? each.textContent), ["Pause"]);
+  assert.equal(root.querySelector(".player input"), null);
+});
+
+test("the album's cover is asked for once, however often the board is drawn", async () => {
+  const { root, hear, asked, wait } = await screen({ on: { "inglenook/board/cover": () => btoa("a picture") } });
+  hear({ playing: [song({ cover: "one" })] });
+  await wait(1);
+  assert.match(root.querySelector(".label img").src, /^blob:/);
+  hear({ playing: [song({ cover: "one", title: "Tall Ships" })] });
+  hear({ playing: [song({ cover: "two" })] });
+  await wait(1);
+  assert.equal(asked.filter((each) => each.type === "inglenook/board/cover").length, 2);
+});
+
+test("a speaker's late answer doesn't undo the volume just chosen", async () => {
+  const { root, hear, wait } = await screen({ on: { "inglenook/board/play": () => ({}) } });
+  hear({ playing: [song({ volume: 30 })] });
+  press(root, "deck");
+  const slide = keyed(root, "volume media_player.k");
+  slide.value = "55";
+  slide.press("change");
+  hear({ playing: [song({ volume: 31 })] });
+  assert.equal(keyed(root, "volume media_player.k").value, 55);
+  await wait(4);
+  hear({ playing: [song({ volume: 20 })] }); // turned down by somebody else
+  assert.equal(keyed(root, "volume media_player.k").value, 20);
+});

@@ -23,7 +23,12 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import (
+    TrackStates,
+    async_track_state_change_event,
+    async_track_state_change_filtered,
+    async_track_time_interval,
+)
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
@@ -43,7 +48,7 @@ from .const import (
 from .day import parse_events
 from .household import ask
 from .persona import DEFAULT_NAME
-from . import timers
+from . import playing, timers
 from .links import PAGE_URL, Links, ScreenConnection, ScreenPage, ScreenSocket
 from .pins import CannotPin, Pins
 from .detectors import SOUNDING, sounding
@@ -91,7 +96,7 @@ async def async_open_screen(hass: HomeAssistant, entry: ConfigEntry) -> None:
         hass.data[_READY] = True
         await hass.http.async_register_static_paths([StaticPathConfig(_FILES_URL, str(_FILES), False)])
         websocket_api.async_register_command(hass, _read_board)
-        commands = (_read_board, _tick, _listen, _unpin, _hide_camera, _timer, _step, _ring)
+        commands = (_read_board, _tick, _listen, _unpin, _hide_camera, _timer, _step, _ring, _play, _cover)
         for command in (*commands[1:], _links):
             websocket_api.async_register_command(hass, command)
         age = hass.data[_READY] = await hass.async_add_executor_job(_stamp)
@@ -369,6 +374,20 @@ def _listen(
     def alerts() -> None:
         say(alerts=sounding(hass))
 
+    def its_playing() -> dict[str, Any]:
+        found = _settings(hass)
+        return {"playing": playing.playing(hass, found[0].options, room) if found else []}
+
+    shown = its_playing()
+
+    @callback
+    def played(_now: Any = None) -> None:
+        # A player reports how far it's got every few seconds, and that isn't worth saying
+        nonlocal shown
+        if (now := its_playing()) != shown:
+            shown = now
+            say(**now)
+
     if (watch := hass.data.get(_WATCH)) is None:
         watch = hass.data[_WATCH] = timers.Watch(hass)
     stops = [
@@ -379,6 +398,8 @@ def _listen(
         async_dispatcher_connect(hass, _TURN, turn),
         async_dispatcher_connect(hass, CAMERA_CHANGED, camera),
         async_dispatcher_connect(hass, SOUNDING, alerts),
+        async_track_state_change_filtered(hass, TrackStates(False, set(), {"media_player"}), played).async_remove,
+        async_track_time_interval(hass, played, timedelta(minutes=1)),  # one that's been paused too long
     ]
     if isinstance(connection, ScreenConnection) and (found := _settings(hass)):
         # It can't see Home Assistant's own list of what has changed
@@ -400,7 +421,48 @@ def _listen(
     connection.subscriptions[msg["id"]] = stop
     connection.send_result(msg["id"])
     here = {**its_camera(), **its_recipe(), "ringing": _ringing_in(hass, room)} if room else {}
-    say(alerts=sounding(hass), **its_timers(timers.running(hass), []), **here)
+    say(alerts=sounding(hass), **its_timers(timers.running(hass), []), **shown, **here)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "inglenook/board/play",
+        vol.Required("player"): str,
+        vol.Required("do"): vol.In(playing.DOES),
+        vol.Optional("volume"): vol.All(int, vol.Range(min=0, max=100)),
+        vol.Optional("other"): str,
+        vol.Optional("room"): vol.Any(str, None),
+    }
+)
+@websocket_api.async_response
+async def _play(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """A button on the record player or the remote."""
+    found = _settings(hass)
+    options = found[0].options if found else {}
+    if await playing.async_do(
+        hass, options, msg.get("room"), msg["player"], msg["do"], msg.get("volume"), msg.get("other")
+    ):
+        connection.send_result(msg["id"])
+    else:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_ALLOWED, "That didn't work")
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "inglenook/board/cover",
+        vol.Required("player"): str,
+        vol.Optional("room"): vol.Any(str, None),
+    }
+)
+@websocket_api.async_response
+async def _cover(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    found = _settings(hass)
+    options = found[0].options if found else {}
+    connection.send_result(msg["id"], await playing.async_cover(hass, options, msg.get("room"), msg["player"]))
 
 
 def _ringing_in(hass: HomeAssistant, room: str) -> dict[str, str] | None:

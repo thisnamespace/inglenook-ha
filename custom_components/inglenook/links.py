@@ -43,9 +43,9 @@ _MOST_BYTES = 16 * 1024
 
 # Everything a link may do. Each is one of the board's own commands
 MAY = frozenset(
-    f"inglenook/board{what}" for what in ("", "/tick", "/listen", "/timer", "/step", "/hide_camera", "/ring")
+    f"inglenook/board{what}" for what in ("", "/tick", "/listen", "/timer", "/step", "/hide_camera", "/ring", "/play", "/cover")
 )
-_GOES_BY_ROOM = frozenset(f"inglenook/board/{what}" for what in ("listen", "timer", "step", "hide_camera", "ring"))
+_GOES_BY_ROOM = frozenset(f"inglenook/board/{what}" for what in ("listen", "timer", "step", "hide_camera", "ring", "play", "cover"))
 _PHOTO, _FRAME, _LISTEN = "inglenook/board/photo", "inglenook/board/frame", "inglenook/board/listen"
 
 

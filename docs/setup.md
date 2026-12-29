@@ -419,6 +419,31 @@ corkboard shows one at a time, large, soonest first, and they take turns.
   typed in, because nothing here reads the flyer.
 - A pin isn't checked for trips, because someone chose to put it there.
 
+### What's playing
+
+Off until its box is switched on, and it needs music and TVs ticked as something a room may
+do. Then a record player shows on the corkboard while music is on, with the album's cover on
+the record. A film gets a cinema ticket. Touch it, or say "show me what's playing", for the
+buttons: pause, skip, volume, back and forward in a film, and other rooms to play it in.
+
+- The sound comes from the home's own speakers and TVs. The screen is only the remote, and
+  it doesn't start anything new. Ask for that aloud.
+- `playing.py` shows only players that are shown to Assist, in the screen's own room or one
+  that shares its space. So give each one a room in Home Assistant. A phone or browser
+  signed in to Home Assistant, with no room picked, shows them all.
+- A child's screen keeps to its own room. Nothing can be added to a child's room from
+  another screen.
+- Each player gets only the buttons Home Assistant says it can do. Another room is offered
+  only if both speakers can be grouped and come from the same integration. If you take out
+  the speaker that started it, some makes stop the rest too.
+- Home Assistant fetches the covers, often from the music service, as it does for its own
+  pages. Titles and covers are never sent to an AI, and none are kept.
+- To try it with no speaker, copy `tools/pretend_players` into `custom_components`, add
+  `pretend_players:` to `configuration.yaml` and restart. That's two speakers and a TV that
+  make no sound, with invented songs and a film.
+- Something paused for half an hour is taken down. So is anything with no title, and
+  Inglenook's own announcements never show.
+
 ### Timers
 
 Every timer running at home shows on the corkboard and across the top of the pages, and

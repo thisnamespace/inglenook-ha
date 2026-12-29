@@ -57,7 +57,14 @@ class Node {
   }
   querySelector(wanted) { return this.querySelectorAll(wanted)[0] ?? null; }
   closest(wanted) { return this.is(wanted) ? this : this.parentNode?.closest?.(wanted) ?? null; }
-  press(name = "click", more = {}) { for (let node = this; node; node = node.parentNode) for (const does of node.handlers?.[name] ?? []) does({ target: this, ...more }); }
+  press(name = "click", more = {}) {
+    let stopped = false;
+    const event = { target: this, stopPropagation: () => (stopped = true), ...more };
+    for (let node = this, up; node && !stopped; node = up) {
+      up = node.parentNode; // where it was, even if this draws everything again
+      for (const does of node.handlers?.[name] ?? []) does(event);
+    }
+  }
 }
 let focused = null;
 export const whatHasFocus = () => focused;
