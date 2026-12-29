@@ -203,7 +203,7 @@ _THING = (
     r"|gates?|locks?|doors?)"
 )
 _ACT = (
-    r"(?:show|see|watch|view|check|open|close|shut|pop|turn|switch|put|set|arm|start"
+    r"(?:show|see|watch|view|check|open|close|shut|pop|raise|lift|lower|roll|wind|pull|slide|turn|switch|put|set|arm|start"
     r"|stop|cancel|silence|mute|reset|clear|activate|deactivate|disable|enable|lock|let)"
 )
 # "How do locks work" is fine. "How about you open the door" is a command.

@@ -2,12 +2,12 @@
 
 These rules do not bend.
 
-1. **Place decides, not voice.** A room speaker may do lights, music, heating
-   within limits, timers, its own alarms and
+1. **Place decides, not voice.** A room speaker may do lights, music, blinds, fans,
+   heating within limits, timers, its own alarms and
    reminders, saying something in the home's other rooms, general questions and
    what is "on the fridge".
    Recognising a voice never unlocks anything.
-2. **A room never gets:** private things, locks, doors, burglar alarms, cameras, ovens
+2. **A room never gets:** private things, locks, doors, garages, gates, burglar alarms, cameras, ovens
    or hobs, buying, sending messages, or when the house will be empty. The
    answer is always "Ask me that on your phone". In a child's room it is always
    "That's one to ask a grown-up".

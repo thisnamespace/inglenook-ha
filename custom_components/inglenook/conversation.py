@@ -250,6 +250,7 @@ class InglenookConversationEntity(MoreByVoice, ConversationEntity):
         # The room that last sent each room a message, and until when it can be answered.
         # Never the words
         self._messages: dict[str, tuple[float, str]] = {}
+        self._answered: dict[str | None, list[float]] = {}
         self._needs_a_time: dict[str, tuple[float, reminder_words.Asked]] = {}
         # "Which one?" and "What should I say?", waiting for the answer
         self._which_one: dict[str, tuple[float, list[reminders.Kept]]] = {}
@@ -466,6 +467,8 @@ class InglenookConversationEntity(MoreByVoice, ConversationEntity):
             handled = response.intent
             if handled is not None and handled.intent_type == intent.INTENT_NEVERMIND:
                 self._forget(self._speaker(user_input))
+            if handled is not None and handled.intent_type == intent.INTENT_SET_POSITION and response.response_type is not intent.IntentResponseType.ERROR:
+                response.async_set_speech(covers.now_at(handled.slots["position"]["value"]))
             if self._listener(user_input):
                 self._remember_who_asked(user_input, handled)
                 self._soften(response)
@@ -566,12 +569,19 @@ class InglenookConversationEntity(MoreByVoice, ConversationEntity):
             return None
         asked = [replace(user_input, text=part) for part in parts]
         agent = get_agent_manager(self.hass).default_agent
+        here = []
         for part in asked:
             results = await agent.async_recognize_intents(part, strict_intents_only=True)
-            if not results or any(guard(result) for result in results):
+            alone = self._room_guard(user_input)
+            dropped = [guard(result) | alone(result) for result in results]
+            if not results or any(dropped) and not (alone.nothing_there and len(results) == 1):
                 return None
+            if not alone.nothing_there:
+                here.append(part)
+        if not here:
+            return self._speak(user_input, covers.NO_BLINDS)
         response = None
-        for part in asked:
+        for part in here:  # "the blinds and the curtains", in a room that only has blinds
             response = await conversation.async_handle_intents(self.hass, part, chat_log, intent_filter=guard)
             if response is None or response.response_type is intent.IntentResponseType.ERROR:
                 return self._speak(user_input, HALF_DONE)
@@ -1002,8 +1012,10 @@ class InglenookConversationEntity(MoreByVoice, ConversationEntity):
             return self._speak(user_input, ROOM_REFUSAL)
         child = bool(self._listener(user_input))
         now, here = self.hass.loop.time(), self._area_id(user_input)
-        self._announced = [when for when in self._announced if now - when < ANNOUNCE_WITHIN]
-        if len(self._announced) >= MOST_ANNOUNCEMENTS:
+        # An answer counts against its own room, or a busy evening could stop anyone replying
+        lately = self._answered.setdefault(here, []) if told.answers else self._announced
+        lately[:] = [when for when in lately if now - when < ANNOUNCE_WITHIN]
+        if len(lately) >= MOST_ANNOUNCEMENTS:
             return self._speak(user_input, announce_words.TOO_OFTEN)
         quiet = quiet_times(self._entry.options)
         # A grown-up may still speak to one room by name. A child can't wake another
@@ -1018,7 +1030,7 @@ class InglenookConversationEntity(MoreByVoice, ConversationEntity):
         chosen = [speaker for speaker in could if speaker.area_id not in resting]
         if not chosen:
             return self._speak(user_input, announce_words.NOWHERE)
-        self._announced.append(now)
+        lately.append(now)
         words = announce_words.as_said(told.words, self._room(user_input))
         if told.asks or told.answers:
             words = message_words.prefixed(told.words, self._room(user_input), asks=told.asks, answers=told.answers)

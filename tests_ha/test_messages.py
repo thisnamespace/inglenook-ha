@@ -235,6 +235,17 @@ async def test_a_child_cannot_wake_another_but_can_reach_a_grown_up(hass, home):
     assert await ask("tell Ella to wake up", "Pip's room") == "Okay! I've told Ella."
 
 
+async def test_a_busy_evening_does_not_stop_an_answer(home):
+    ask, there, _ = await home()
+    for n in range(6):
+        await ask(f"ask Ella if she likes number {n}")
+    assert await ask("ask Pip if he wants tea") == TOO_OFTEN
+    heard(there)
+    said = [await ask("reply yes", "Ella's room") for _ in range(7)]
+    assert said == ["I've told the kitchen."] * 6 + [TOO_OFTEN]
+    assert heard(there) == {"Kitchen": ["An answer from Ella's room. Yes."] * 6}
+
+
 async def test_a_child_with_a_new_toy(hass, home):
     ask, there, _ = await home(_children(hass))
     said = [await ask(f"ask Ella if she likes number {n}", "Pip's room") for n in range(7)]

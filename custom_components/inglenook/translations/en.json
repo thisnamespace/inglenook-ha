@@ -60,7 +60,7 @@
     "step": {
       "init": {
         "title": "What a room may use",
-        "description": "Anyone in the room can use what you tick. Choose which lights, speakers and radiators in Settings > Voice assistants > Expose. Locks, doors and alarms are never available from a room. A camera is only if you pick it below.",
+        "description": "Anyone in the room can use what you tick. Choose which lights, blinds, fans, speakers and radiators in Settings > Voice assistants > Expose. Locks, doors and alarms are never available from a room. A camera is only if you pick it below.",
         "data": {
           "name": "What to call your assistant",
           "level": "Start again from a privacy level",

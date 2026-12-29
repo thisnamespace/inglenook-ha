@@ -244,7 +244,7 @@ async def test_the_blinds_in_this_room(hass, home, text, service, position):
     _cover(hass, "Kitchen blind", "blind", "Kitchen")
     _cover(hass, "Bedroom blind", "blind", "Bedroom")
     said = await say(text)
-    assert said and said != ROOM_REFUSAL
+    assert said == f"Set to {position} percent." if position else said and said != ROOM_REFUSAL
     assert moved == [(service, "cover.kitchen_blind", position)]
 
 
@@ -263,6 +263,16 @@ async def test_two_things_at_once(hass, home):
     _cover(hass, "Kitchen curtain", "curtain", "Kitchen")
     await say("close the blinds and the curtains")
     assert {each for _, each, _ in moved} == {"cover.kitchen_blind", "cover.kitchen_curtain"}
+
+
+async def test_two_things_when_only_one_is_there(hass, home):
+    say, moved, _ = await home()
+    assert await say("close the blinds and the curtains") == "I can't find any blinds or curtains here that I can move."
+    assert await say("open the curtains and the garage door") == ROOM_REFUSAL
+    _cover(hass, "Kitchen blind", "blind", "Kitchen")
+    assert await say("close the blinds and the curtains") == "Closing the blinds"
+    assert await say("open the blinds and the garage door") == ROOM_REFUSAL
+    assert moved == [("close_cover", "cover.kitchen_blind", None)]
 
 
 async def test_when_there_are_none_or_they_cannot_stop_halfway(hass, home):

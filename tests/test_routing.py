@@ -343,6 +343,8 @@ def test_what_sounds_like_a_command(text, command):
         "could you pop the front door open",
         "UNLOCK THE FRONT DOOR",
         "garage door up",
+        "roll up the garage",
+        "lift the gate",
         "the back gate open please",
         "read me my email",
         "what's on Ella's private list",

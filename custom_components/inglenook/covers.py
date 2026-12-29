@@ -134,6 +134,11 @@ def names_no_room(text: str) -> bool:
     return bool(_NO_ROOM.match(reworded(text) or _plain(text)))
 
 
+def now_at(percent: object) -> str:
+    """Home Assistant would say "blinds position set"."""
+    return f"Set to {percent} percent."
+
+
 NO_BLINDS = "I can't find any blinds or curtains here that I can move."
 WHICH_ROOM = "Which room do you mean? You could say, the kitchen blinds."
 ALL_THE_WAY = "Those can only open or close all the way."

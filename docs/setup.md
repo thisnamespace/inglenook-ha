@@ -22,7 +22,7 @@ things in a voice pipeline run first, checked against 2026.12.2:
 - **Sentence triggers.** An automation that starts from a spoken sentence always
   runs before the agent. The repairs list names them, as a warning. If one is switched on
   and could work a lock, an alarm, a valve, a door or a garage, by itself or through a
-  script or scene, Inglenook answers only emergencies until that's changed. Blinds are fine.
+  script or scene, Inglenook answers only emergencies until that's changed. Blinds and shutters are fine.
 
 `guard_check.py` does both. It also tests the guard each time Inglenook starts, because the
 guard leans on parts of Home Assistant that an update can change. It asks for the time with
@@ -90,9 +90,9 @@ model, so it can go wrong. The rest of this section is enforced in code.
   these up without asking" are looked up, and nothing can be added from their room.
 - Anything personal, or about health or money, is never sent from there. It says to
   tell a grown-up.
-- Playing music by name is off there until it's switched on, because nothing says if a
-  song is explicit. Home Assistant would play the first match of any kind, so for a
-  child `finding.py` plays only what the player calls music.
+- Playing music by name is off there until it's switched on, because most songs don't say
+  if they're explicit. Home Assistant would play the first match of any kind, so
+  `music.py` plays only what the player calls music, and for a child never the radio.
 - A child never starts a film, because a player doesn't say its age rating. On a TV they
   can open only the apps a grown-up picked in the options. What an app then shows is up
   to its own child profile.
@@ -259,6 +259,88 @@ code, and a test checks that. `watch.py` reads the words and `finding.py` asks t
 - Reading a library stops after 8 seconds or 30 folders, so a very large one may be
   missing films. It's kept in memory for an hour and never sent to a model.
 - With nothing at home to suggest, it can offer to look up a film, as with any question.
+
+## Blinds, fans, music and talking between rooms
+
+All of it is worked out at home with no AI. Blinds, fans and music by name are off until
+their boxes are ticked.
+
+### Blinds, curtains and fans
+
+"Open the blinds", "close the bedroom curtains", "blinds halfway", "stop the blinds", "fan to
+40 percent", "fan faster". Say it to a speaker in that room, or name the room.
+
+- **A garage door is a "cover" to Home Assistant too,** so each one is checked every time it's
+  asked for. Only one that says it's a blind, a curtain, a shade or an awning moves. A door, a
+  garage, a gate, a window or a damper never does, and nor does one that doesn't say what it
+  is. `covers.py` has the rule.
+- **One door stops the lot.** If a group, a name or a room's blinds include something that
+  isn't a blind, none of them move.
+- **Shutters don't count,** because Home Assistant has one word for the slatted sort indoors
+  and the steel sort on a shop. If yours are indoors, open that shutter's page in Home
+  Assistant, choose the cog and show it as a blind. Then call it by its name.
+- If something you know is a blind is refused, it probably doesn't say what it is. Show it as
+  a blind in the same place. One that its maker calls a door stays put whatever it's shown as,
+  and so does one with garage, gate or door in its name, unless the name also says blind.
+- A scene that moves any cover still can't be run from a room.
+- **What it can't see:** it believes Home Assistant. A garage door that its integration calls a
+  blind, with nothing in its name to say otherwise, would open. So take anything that isn't a
+  blind off the Expose page as well.
+
+### Music, playlists and the radio
+
+"Play Paper Boats by The Larks", "play my cooking playlist", "play some jazz in the study",
+"put the radio on", "play some music". It uses the players in that room, or the room you
+name, and never one somewhere else.
+
+| If a player has | Then |
+| --- | --- |
+| Search | It's asked for the song, with who it's by, then without |
+| Things to browse | Its favourites, playlists and stations are looked through |
+| Sources that are stations | They can be picked by name |
+| None of these | It can still be paused, skipped and turned down |
+
+- It says what it's playing, or that it couldn't find it. "Some jazz" plays whatever the
+  player finds first.
+- It opens 25 folders or looks for 12 seconds at most, so a very large library may miss some.
+- It plays only what the player calls music, a station or a podcast. Never a film, and never
+  the cameras that Home Assistant lists beside its own music.
+- **Inglenook sends nothing, but a music service does.** Searching one, or playing a station,
+  goes over the internet from Home Assistant or the speaker, as it does from their own apps.
+- **For a child,** it needs "Let them play music by name". They get no radio, because nobody
+  can say what's on next, and nothing whose title says it's explicit. The same goes for a
+  child's room when a grown-up asks. Home Assistant has no other way for a player to say a
+  song is explicit, so block those in the music account too.
+
+"Next episode" and "play the next one" skip on a TV with an episode on, if the TV or the
+library playing on it can. If not, it says you'll need the remote.
+
+### From one room to another
+
+"Ask Sam in the study if he wants tea" is said there as "A question from the Kitchen. Do you
+want tea?" Then, in the study, "reply, yes please", "tell them yes" or "tell the kitchen I'm
+coming". It comes with the box for announcements, and has the same limits.
+
+- An answer goes to the room that sent the last message, for 5 minutes. Say the assistant's
+  name first, as usual. It never opens a microphone in another room.
+- **No sound is recorded and no words are kept,** only which room to answer, in memory. They're
+  spoken in a home voice or not at all.
+- **Somebody being hurt, or calling for help, is answered and not passed on.** See Safety.
+- It won't tell anyone to unlock or open a door, a garage or a gate, turn off an alarm or turn
+  an oven on, or say when the house is empty. A guest could be telling a child to. "Shut the
+  door" and "ring Gran" are fine.
+- A child's room may send messages. It can't send one to a room in its quiet time, so a child
+  can't wake another, but the kitchen can still be reached. A grown-up can speak to one room by
+  name at any hour, as before.
+- It can't tell who's in a room. "Sam in the study" goes to the study, whoever is there.
+
+### Trying it with nothing real
+
+Copy `tools/pretend_home` into `custom_components`, add `pretend_home:` to
+`configuration.yaml` and restart. That's an invented home with blinds, a garage door, a gate, a
+shutter and a cover that doesn't say what it is, fans, music, and a TV with a series on. Each
+room has a "Say in" box: type there, and the answer shows under "Heard in". For messages between
+rooms, choose "Pretend voice" as the text-to-speech of the assistant that uses Inglenook.
 
 ## How private
 

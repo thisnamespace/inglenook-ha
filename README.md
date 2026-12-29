@@ -9,10 +9,12 @@ your own calendars and lists, at home. When something has to be looked up, it as
 
 ## What it does
 
-- **Lights, music, timers, heating and lists** by voice, with no AI and no internet.
+- **Lights, blinds, fans, timers, heating and lists** by voice, with no AI and no internet.
+- **Music by name, playlists, the radio and the next episode,** on the speakers and TVs you have.
 - **Alarms and reminders** that ring in the room they were set in.
 - **Your family's day:** "what's on today", "when is Ella's swimming", "what's for dinner".
-- **"Tell everyone dinner's ready"**, on the other speakers.
+- **"Tell everyone dinner's ready"**, on the other speakers, or "ask Sam in the study if he
+  wants tea", and Sam can answer.
 - **A family screen** for a tablet: a corkboard at rest, a scene for the season that
   changes for birthdays, Easter and Christmas, or a framed board with a hook that shows who's
   home, for anyone who has said yes to it. Touch it for the week, meals, chores,
@@ -39,6 +41,8 @@ time it starts.
 | --- | --- |
 | Lights, timers, alarms, lists, the calendar, the screen, children's stickers | Nothing from Inglenook. A light or a calendar that lives in somebody's cloud still talks to it |
 | Who's home, if you show it | Nothing. Only the word "home", "out" or a place's name goes to the screen in your home |
+| Music you ask for | Nothing from Inglenook. Home Assistant or the speaker asks your music service or the radio station for it |
+| A message to another room | Nothing. It's spoken in a home voice and not kept |
 | Speech | Nothing. It refuses to work through a cloud voice |
 | A general question you've said yes to | The words, to Anthropic, with your family's names swapped for aliases, and your country. A nickname, a friend or a street it hasn't been told goes as it is |
 | Trying your key when you type it in | The key, to Anthropic, and nothing about your home |
@@ -78,7 +82,7 @@ Then:
    Assistant acts before Inglenook's rules do, so Inglenook won't answer.
 4. **Give every speaker that assistant,** on the speaker's own page. One with another assistant
    has none of these rules. Inglenook lists any it finds under Repairs.
-5. Under Expose, choose which lights, speakers and radiators it may use.
+5. Under Expose, choose which lights, blinds, speakers and radiators it may use.
 6. Press Configure on Inglenook to pick calendars, children's rooms, the screen and the rest.
 7. Press **Inglenook test alert** with each phone on silent.
 
