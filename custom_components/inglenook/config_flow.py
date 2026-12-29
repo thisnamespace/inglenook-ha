@@ -62,6 +62,7 @@ from .const import (
     CONF_CONTROLS,
     CONF_DAILY_LIMIT,
     CONF_FAMILY,
+    CONF_GUESTS,
     CONF_LEVEL,
     CONF_LISTS,
     CONF_MODEL,
@@ -111,6 +112,7 @@ from .alerts import phones
 from .brain import key_problem
 from .controls import ALARMS, ANNOUNCE, CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .finding import every_app
+from .guest_form import guests_form, problem as guests_problem
 from .levels import BALANCED, LEVELS
 from .names import guessed
 from .permission import LEARN, MODES, TOPICS
@@ -532,6 +534,8 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 errors[CONF_SHARED] = "childs_room"
             elif (send := user_input.get(CONF_SCREEN, {}).get(CONF_SCREEN_SEND)) and await async_valid(self.hass, send) is None:
                 errors["base"] = "bad_action"
+            elif wrong := guests_problem(self.hass, user_input):
+                errors["base"] = wrong
             elif refused:
                 errors[CONF_SCENES] = "bad_scene"
             elif not all(_SITE.fullmatch(_site(s)) for s in user_input.get(CONF_BLOCKED_SITES, [])):
@@ -636,6 +640,7 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                     self.hass, current.get(CONF_CHILDREN, {})
                 ),
                 vol.Optional(CONF_SAFETY): _safety_form(self.hass, current.get(CONF_SAFETY, {})),
+                vol.Optional(CONF_GUESTS): guests_form(current),
             }
         )
         return self.async_show_form(

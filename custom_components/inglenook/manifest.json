@@ -9,6 +9,7 @@
     "http",
     "intent",
     "mobile_app",
+    "network",
     "panel_custom",
     "script",
     "timer_list",
@@ -26,7 +27,8 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/thisnamespace/inglenook-ha/issues",
   "requirements": [
-    "anthropic>=2.3.0"
+    "anthropic>=2.3.0",
+    "PyQRCode>=1.2.1"
   ],
   "single_config_entry": true,
   "version": "0.1.0"
