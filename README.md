@@ -99,7 +99,7 @@ Then:
   monitor. An alert can fail for many reasons. In an emergency, call for help yourself.
 - **The safety wording is the UK's.** Elsewhere the numbers start blank, so fill them in. It
   follows official advice, and hasn't been reviewed by a professional.
-- **It's young.** About 1,500 quick tests and 840 in a real Home Assistant pass on every
+- **It's young.** About 1,900 quick tests and 980 in a real Home Assistant pass on every
   change. It hasn't been widely used on real speakers, phones or TVs.
 - Anyone who runs your Home Assistant can read what it keeps.
 
