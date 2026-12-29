@@ -5,10 +5,11 @@
  * list item can be written by a stranger. Nothing is loaded from the internet.
  */
 const NEW = new URL(import.meta.url).search; // on every picture too, or a browser shows the ones it kept from before an update
-const PAGES = ["Today", "Week", "Meals", "Chores", "Shopping", "Pinned", "Playing", "Stickers"];
+const PAGES = ["Today", "Week", "Meals", "Chores", "Shopping", "Pinned", "Playing", "Stickers", "Guests"];
 const PINNED = 5;
 const PLAYING = 6;
 const STICKERS = 7;
+const GUESTS = 8;
 const LONGEST_SIDE = 1800;
 const TURN_MS = 30_000;
 const MINUTES = [1, 3, 5, 10, 15, 20, 30, 45, 60];
@@ -596,6 +597,9 @@ class InglenookBoard extends HTMLElement {
     this._stopListening?.then((stop) => stop()).catch(() => {});
     this._stopListening = null;
     this._awake?.release?.().catch(() => {});
+    this._desk?.close();
+    this._desk?.stop?.();
+    this._desk = null;
   }
 
   _start() {
@@ -612,7 +616,8 @@ class InglenookBoard extends HTMLElement {
     this._read();
     this._listen();
     this._askStickers();
-    this._timers = [setInterval(() => { this._read(); this._askStickers(); }, 60_000), setInterval(() => this._clock(), 5_000), setInterval(() => this._count(), 250)];
+    this._askGuests();
+    this._timers = [setInterval(() => { this._read(); this._askStickers(); this._askGuests(); }, 60_000), setInterval(() => this._clock(), 5_000), setInterval(() => this._count(), 250)];
     this._stayAwake();
     // A browser lets go of this whenever the page is hidden, and never takes it up again
     document.addEventListener("visibilitychange", this._woke);
@@ -635,9 +640,25 @@ class InglenookBoard extends HTMLElement {
     } catch { /* there's no such page then */ }
   }
 
+  /** Who has been let in, for a grown-up who may do that. A wall screen never asks. */
+  async _askGuests() {
+    if (this._hass.onTheWall || this._desk) return;
+    try {
+      const { may } = await this._hass.callWS({ type: "inglenook/guests" });
+      if (!may) return;
+      const { GuestDesk } = await import(`./guests.js${NEW}`);
+      const desk = new GuestDesk({ el, ask: (what, more) => this._hass.callWS({ type: `inglenook/guests${what}`, ...more }),
+        listen: (hear) => this._hass.connection.subscribeMessage(hear, { type: "inglenook/guests/listen" }),
+        changed: () => this._page === GUESTS && this._draw(), using: () => this._inUse() });
+      await desk.read();
+      this._desk = desk;
+      if (!this._busy && this._page !== null) this._draw();
+    } catch { /* there's no such page then */ }
+  }
+
   /** Nobody loses what they were typing, or the sticker they were choosing. */
   get _busy() {
-    return Boolean(this._form || this._sheet?.busy);
+    return Boolean(this._form || this._sheet?.busy || this._desk?.busy);
   }
 
   _resting() {
@@ -1140,6 +1161,8 @@ class InglenookBoard extends HTMLElement {
     this._setting = null;
     this._cooking = false;
     this._sheet?.close();
+    this._desk?.close();
+    if (page === GUESTS) this._desk?.read().then(() => this._page === GUESTS && !this._busy && this._draw()).catch(() => {});
     if (page === STICKERS) this._sheet?.read().then(() => this._page === STICKERS && !this._busy && this._draw()).catch(() => {});
     this._draw();
     this._inUse();
@@ -1153,6 +1176,7 @@ class InglenookBoard extends HTMLElement {
     this._page = null;
     this._form = null;
     this._sheet?.close();
+    this._desk?.close();
     this._looking = null;
     this._settings = false;
     this._done.clear();
@@ -1414,7 +1438,7 @@ class InglenookBoard extends HTMLElement {
   // --- drawing --------------------------------------------------------------
 
   _draw() {
-    const style = el("style", {}, CSS, this._board?.look ? (this._board.look.framed ? FRAMED : SCENE) : "", this._page === STICKERS && this._sheet ? this._sheet.css : "");
+    const style = el("style", {}, CSS, this._board?.look ? (this._board.look.framed ? FRAMED : SCENE) : "", this._page === STICKERS && this._sheet ? this._sheet.css : this._page === GUESTS && this._desk ? this._desk.css : "");
     const view = this._cooking && this._recipe && !this._form && !this._setting ? this._recipeView() : this._page === null ? (!this._board?.look ? this._cork() : this._board.look.framed ? this._framed(this._board.look) : this._scene(this._board.look)) : this._app();
     const at = this.shadowRoot.activeElement?.getAttribute("data-key");
     const scrolled = this.shadowRoot.querySelector(".body")?.scrollTop ?? 0;
@@ -1751,7 +1775,7 @@ class InglenookBoard extends HTMLElement {
 
   _app() {
     const board = this._board;
-    const has = PAGES.map((_, page) => page).filter((page) => page === this._page || ((page !== PINNED || board?.pins) && (page !== PLAYING || this._playing.length) && (page !== STICKERS || this._sheet)));
+    const has = PAGES.map((_, page) => page).filter((page) => page === this._page || ((page !== PINNED || board?.pins) && (page !== PLAYING || this._playing.length) && (page !== STICKERS || this._sheet) && (page !== GUESTS || this._desk?.may)));
     const go = (page) => () => this._open(page);
     const beside = (by) => this._open(has[Math.max(0, Math.min(has.length - 1, has.indexOf(this._page) + by))]);
     const app = el("div", { class: "app" },
@@ -1769,7 +1793,7 @@ class InglenookBoard extends HTMLElement {
         board?.unread && this._page < 2 ? el("p", { class: "notice" }, "A calendar couldn’t be read, so something may be missing.") : null,
         board ? el("div", { class: "cols" }, this._groups(board)) : null),
       el("nav", { "aria-label": "Pages" }, has.map((page) => el("button", { type: "button", "data-key": `page${page}`, "aria-current": page === this._page ? "page" : null, onclick: go(page) }, PAGES[page]))),
-      this._form ? this._pinForm() : this._looking ? this._look() : this._settings ? this._thisScreen() : this._setting ? this._timerForm() : this._page === STICKERS ? this._sheet?.dialog() : null);
+      this._form ? this._pinForm() : this._looking ? this._look() : this._settings ? this._thisScreen() : this._setting ? this._timerForm() : this._page === STICKERS ? this._sheet?.dialog() : this._page === GUESTS ? this._desk?.dialog() : null);
     let from = null;
     app.addEventListener("pointerdown", (event) => {
       from = event.target.type === "range" ? null : [event.clientX, event.clientY]; // sliding the volume isn't turning the page
@@ -1785,6 +1809,7 @@ class InglenookBoard extends HTMLElement {
       this._inUse();
       if (event.key !== "Escape" || !(this._busy || this._looking || this._settings || this._setting)) return;
       this._sheet?.close();
+      this._desk?.close();
       if (this._form?.preview) URL.revokeObjectURL(this._form.preview);
       this._form = this._looking = this._setting = null;
       this._settings = false;
@@ -1813,6 +1838,7 @@ class InglenookBoard extends HTMLElement {
     if (this._page === 4) return lists(board.shopping, "Shopping");
     if (this._page === PLAYING) return this._players();
     if (this._page === STICKERS) return this._sheet.view();
+    if (this._page === GUESTS) return this._desk?.view() ?? null;
     return [
       ...(board.pins ?? []).map((pinned) => el("button", { type: "button", class: "photo", "data-key": pinned.id, onclick: () => { this._looking = { id: pinned.id, pinned }; this._draw(); } },
         this._photo(pinned), el("span", {}, pinned.title), el("span", {}, this._when(pinned) || "No date"))),
