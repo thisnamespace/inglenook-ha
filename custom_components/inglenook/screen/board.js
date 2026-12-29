@@ -53,7 +53,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hang { grid-area: hang; display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; min-width: 0; min-height: 0; container-type: size; }
 .cork.bare { grid-template-columns: minmax(0, 1fr) 9.4em; }
 /* Both with air between them, however short the wall is */
-.hang > .real { font-size: calc(min(100cqw / 11.6, 100cqh / 28.5)); }
+.hang > .real, .hang > .deck { font-size: calc(min(100cqw / 11.6, 100cqh / 28.5)); }
+.hang.playing > .real, .hang.playing > .deck { font-size: calc(min(100cqw / 11.6, 100cqh / 34)); }
 .dial { --out: -12%; width: 8.8em; aspect-ratio: 1; flex: none; }
 .clock { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .hands { position: absolute !important; inset: 0; filter: drop-shadow(.11em .14em .07em rgba(20, 22, 20, .42)); }
@@ -130,15 +131,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .egg .left { flex: none; font: 400 1.35em/1 "Inglenook Digits", ui-monospace, monospace; }
 .egg.of1 .left { font-size: 1.75em; }
 .egg .ending { background: rgba(190, 50, 30, .3); }
-/* A record player, there while something's on. Only the label goes round: the light on a real
-   record stays where it is */
-.deck { flex: none; position: relative; z-index: 5; width: 73%; max-width: 11.6em; margin: 0 auto -1.1em; }
-.column:has(.deck) { gap: .7em; }
-.column:has(.deck) .sticky { min-height: 0; margin-top: .7em; padding-top: .5em; padding-bottom: .4em; }
-/* With a photo up it goes under today, and lies flat so that today keeps its room */
-.showing .deck { width: 100%; max-width: 15em; display: flex; align-items: center; margin: 0; }
-.showing .deck .turntable { flex: none; width: 5.6em; }
-.showing .deck .sleeve { flex: 1; min-width: 0; margin: 0 0 0 -.5em; }
+/* A record player, there while something's on. It lies under the menu, so no note moves to make
+   room for it. Only the label goes round: the light on a real record stays where it is */
+.deck { flex: none; position: relative; z-index: 5; width: 11.4em; display: flex; align-items: center; }
+.deck .turntable { flex: none; width: 6.1em; }
+.deck .sleeve { flex: 1; min-width: 0; margin: 0 0 0 -.55em; }
 .cork button.real { appearance: none; display: block; border: 0; padding: 0; background: none; font: inherit; color: inherit; text-align: inherit; }
 .turntable { --out: -10.91% -8.45%; width: 100%; aspect-ratio: 1.42 / 1.1; }
 .turntable .label { position: absolute; left: 37.32%; top: 50%; width: 32.6%; aspect-ratio: 1; margin: -16.3% 0 0 -16.3%; border-radius: 50%; overflow: hidden; }
@@ -146,17 +143,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .label:has(img)::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 .12em .05em rgba(0, 0, 0, .45); }
 .spindle { position: absolute; left: 37.32%; top: 50%; width: .28em; height: .28em; margin: -.14em; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #FFFFFF, #8D8F93 60%, #55575B); box-shadow: .09em .12em .12em rgba(0, 0, 0, .5); }
 @media (prefers-reduced-motion: no-preference) { .label.going { animation: round 1.8s linear infinite; } }
-.sleeve { --out: -7.5% -5.02%; margin: -.75em -.7em 0; padding: .16em .6em .3em; text-align: center; }
-.sleeve p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.sleeve .song { font-size: 1.24em; line-height: 1.16; color: #22252B; } .sleeve .song.long { font-size: .98em; line-height: 1.46; } .sleeve .by { font-size: 1.12em; line-height: 1; }
+.sleeve { --out: -7.5% -5.02%; padding: .3em .45em .4em; text-align: center; }
+.sleeve p { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.sleeve .by { -webkit-line-clamp: 1; }
+.sleeve .song { font-size: 1.24em; line-height: 1.04; color: #22252B; } .sleeve .song.long { font-size: 1em; } .sleeve .by { font-size: 1.12em; line-height: 1; }
 /* A film gets a ticket */
-.ticket { --out: -14.29% -6.41%; flex: none; z-index: 5; width: 100%; max-width: 14em; margin: .9em auto .3em; aspect-ratio: 1.56 / .7; }
+.ticket { --out: -14.29% -6.41%; flex: none; z-index: 5; width: 11em; margin-top: .8em; aspect-ratio: 1.56 / .7; }
 .ticket .pin { left: 88%; top: -2.7em; }
 .stub { position: absolute !important; left: 7.5%; right: 28%; top: 11%; bottom: 11%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .16em; text-align: center; color: #6E1712; }
 .stub .print { font-size: .56em; line-height: 1.2; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
 .film { flex: none; max-width: 100%; font: 600 .92em/1.05 "Inglenook Menu Heading", Georgia, serif; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .film.long { font-size: .8em; } .film.longer { font-size: .64em; -webkit-line-clamp: 3; }
-.showing .ticket { max-width: 11em; margin-bottom: 0; }
 .lost { position: absolute !important; z-index: 2; bottom: -.9em; left: 1.5em; min-height: 0; padding: .45em 1.2em .6em; }
 .lost p { font-size: 1.3em; }
 .cork.showing .board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .8fr); }
@@ -283,7 +280,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .alert .plain { font-family: system-ui, sans-serif; background: #FFFFFF; color: #7A0F0F; min-height: 56px; padding: 0 28px; font-size: 20px; }
 @media (min-aspect-ratio: 2/1) {
   .cork { grid-template-columns: minmax(0, 1fr) 19.4em; }
-  .hang > .real { font-size: calc(min(100cqw / 19.4, 100cqh / 20.5)); }
+  .hang > .real, .hang > .deck { font-size: calc(min(100cqw / 19.4, 100cqh / 20.5)); }
+  /* Too short for a third thing underneath, so the clock moves over */
+  .hang.playing { display: grid; grid-template: "clock on" auto "menu menu" auto / 8.8em 1fr; gap: 0 1em; align-content: space-evenly; }
+  .hang.playing > .real, .hang.playing > .deck { font-size: calc(min(100cqw / 19.4, 100cqh / 20.5)); }
+  .hang.playing > .dial { grid-area: clock; } .hang.playing > .menu { grid-area: menu; } .hang.playing > .on { grid-area: on; align-self: center; justify-self: center; width: 9.6em; }
 }
 /* Too short or too narrow for the menu to hang tall, so it's opened out */
 @media (min-aspect-ratio: 2/1), (max-aspect-ratio: 1/1) {
@@ -313,6 +314,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .planner section:nth-of-type(4) { border-left: 0; }
   .cork:not(.showing) .side { grid-column: 1 / -1; flex-direction: row; }
   .cork:not(.showing) .side .sticky { width: 50%; align-self: flex-start; }
+  .flyers:has(.on) { justify-content: space-evenly; } .flyers:has(.on) .flyer { font-size: .9em; } .flyers .on { align-self: center; }
+  .flyers:has(.on) img { max-width: calc(100cqw - 15.5em); }
+  .cork:not(.showing) .side .on { margin: 1em auto 0; align-self: flex-start; font-size: 1.12em; }
   .recipe { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) and (max-aspect-ratio: 1/1) {
@@ -829,14 +833,14 @@ class InglenookBoard extends HTMLElement {
     };
     const more = { type: "button", "data-key": "deck", onclick: open, "aria-label": `${[player.title, player.by && (player.what === "film" ? player.by : `by ${player.by}`), where].filter(Boolean).join(", ")}. ${player.on ? "Playing" : "Paused"}. Open the controls` };
     if (player.what === "film") {
-      return this._real("button", "ticket", "ticket", { ...more, tilt: -1.8 }, this._pin(1), el("span", { class: "stub ink" },
+      return this._real("button", "ticket on", "ticket", { ...more, tilt: -1.8 }, this._pin(1), el("span", { class: "stub ink" },
         el("span", { class: "print" }, player.on ? "Now showing" : "Paused"), el("span", { class: player.title.length > 30 ? "film longer" : player.title.length > 15 ? "film long" : "film" }, player.title), where ? el("span", { class: "print" }, where) : null));
     }
     const going = player.on && !this._lost;
     const label = el("span", { class: going ? "label going" : "label" }, this._cover(player));
     // Drawn again whenever something changes, and the record shouldn't jump back when it is
     if (going) label.style.animationDelay = `-${((Date.now() / 1000) % ONE_TURN).toFixed(2)}s`;
-    return el("div", { class: "deck" }, this._real("button", "turntable", going ? "player" : "player-off", more, label, el("span", { class: "spindle" })),
+    return el("div", { class: "deck on" }, this._real("button", "turntable", going ? "player" : "player-off", more, label, el("span", { class: "spindle" })),
       this._real("div", "sleeve", "card", { tilt: -0.8 }, el("p", { class: player.title.length > 15 ? "felt song long" : "felt song" }, player.title), player.by || where ? el("p", { class: "by" }, [player.by, where].filter(Boolean).join(", ")) : null));
   }
 
@@ -1282,7 +1286,7 @@ class InglenookBoard extends HTMLElement {
   _cork() {
     // The button is beside the board and not around it, or a screen reader would say
     // only the button's name and nothing of the day
-    const cork = el("div", { class: "cork", onclick: () => this._open(0) });
+    const cork = el("div", { class: "cork", onclick: (event) => this._open(this._touched(event)) });
     const wake = el("button", { type: "button", class: "wake", "data-key": "wake", "aria-label": "Use the family screen" });
     cork.style.backgroundImage = `url(${this._files}/cork.webp${NEW})`;
     const board = el("div", { class: "board" });
@@ -1294,20 +1298,31 @@ class InglenookBoard extends HTMLElement {
     }
     const [today, ...later] = this._board.days;
     const pins = this._board.pins ?? [];
-    const day = (most) => this._real("section", "sheet page", "page", { tilt: -0.7 }, this._pin(0), el("div", { class: "clip fit ink" }, el("h2", {}, "Today", el("span", { class: "when" }, ` ${said(dayOf(today.date), { weekday: "short", day: "numeric" })}`)), el("div", { class: "lines" }, this._today(today, most))));
-    const chores = (most) => this._board.chores.length ? this._real("section", "sheet index", "card", { tilt: 0.8 }, this._pin(1), el("div", { class: "clip fit ink" }, el("h2", {}, "Still to do"), el("div", { class: "lines" }, this._glance(this._board.chores, most, true)))) : null;
-    const shopping = (most) => this._board.shopping.length ? this._real("section", "sheet sticky", "sticky", { tilt: -1.6 }, el("div", { class: "clip fit ink" }, el("h2", {}, "Shopping"), this._glance(this._board.shopping, most))) : null;
+    // Held upright, there's an empty place beside the shopping, and none under the menu
+    const upright = window.innerHeight >= window.innerWidth;
+    const day = (most) => this._real("section", "sheet page", "page", { tilt: -0.7, "data-page": 0 }, this._pin(0), el("div", { class: "clip fit ink" }, el("h2", {}, "Today", el("span", { class: "when" }, ` ${said(dayOf(today.date), { weekday: "short", day: "numeric" })}`)), el("div", { class: "lines" }, this._today(today, most))));
+    const chores = (most) => this._board.chores.length ? this._real("section", "sheet index", "card", { tilt: 0.8, "data-page": 3 }, this._pin(1), el("div", { class: "clip fit ink" }, el("h2", {}, "Still to do"), el("div", { class: "lines" }, this._glance(this._board.chores, most, true)))) : null;
+    const shopping = (most) => this._board.shopping.length ? this._real("section", "sheet sticky", "sticky", { tilt: -1.6, "data-page": 4 }, el("div", { class: "clip fit ink" }, el("h2", {}, "Shopping"), this._glance(this._board.shopping, most))) : null;
     if (pins.length) cork.classList.add("showing");
     if (!this._board.has_meals) cork.classList.add("bare");
     board.append(
       ...(pins.length
-        ? [el("div", { class: "column" }, day(9), this._nowOn()), this._flyer(pins), el("div", { class: "column side" }, chores(6), shopping(6))]
-        : [day(9), el("div", { class: "column" }, chores(9)), el("div", { class: "column side" }, shopping(9), this._nowOn())]),
-      this._real("div", "planner", "planner", { tilt: 0.15 }, this._pin(3, "left"), this._pin(4, "right"), later.map((each, number) => this._later(each, number))),
+        ? [el("div", { class: "column" }, day(12)), this._flyer(pins, upright ? this._nowOn() : null), el("div", { class: "column side" }, chores(12), shopping(12))]
+        : [day(14), el("div", { class: "column" }, chores(14)), el("div", { class: "column side" }, shopping(14), upright ? this._nowOn() : null)]),
+      this._real("div", "planner", "planner", { tilt: 0.15, "data-page": 1 }, this._pin(3, "left"), this._pin(4, "right"), later.map((each, number) => this._later(each, number))),
       this._running(true), lost ?? "",
     );
-    cork.append(this._title(this._board.days), board, el("div", { class: "hang" }, this._dial(), this._board.has_meals ? this._menu(this._board.days) : null), wake);
+    cork.append(this._title(this._board.days), board, el("div", { class: this._playing.length && !upright ? "hang playing" : "hang" }, this._dial(), this._board.has_meals ? this._menu(this._board.days) : null, upright ? null : this._nowOn()), wake);
     return cork;
+  }
+
+  /** The page for whatever was touched: the shopping note opens the whole shopping list. The
+   *  button that wakes the board covers it all, so this looks underneath. From a keyboard, or
+   *  on bare cork, it's today. */
+  _touched({ clientX, clientY, detail }) {
+    if (!detail) return 0;
+    const under = this.shadowRoot.elementsFromPoint?.(clientX, clientY) ?? [];
+    return Number(under.map((each) => each.closest("[data-page]")).find(Boolean)?.getAttribute("data-page") ?? 0);
   }
 
   _dial() {
@@ -1325,7 +1340,7 @@ class InglenookBoard extends HTMLElement {
   _menu(days) {
     const [today, ...later] = days;
     const tonight = today.meals.join(", ") || "Not planned";
-    const menu = this._real("section", "menu", "menu", {}, el("div", { class: "pages" },
+    const menu = this._real("section", "menu", "menu", { "data-page": 2 }, el("div", { class: "pages" },
       el("div", { class: "front" }, el("h2", {}, "Menu"), el("div", { class: "rule" }), el("p", { class: "label" }, "Tonight"), " ", el("p", { class: tonight.length > 22 ? "tonight long" : "tonight" }, tonight)),
       el("div", { class: "rest fit" }, later.map((day) => el("div", { class: "course one" },
         el("span", { class: day.meals.length ? "dish" : "dish none" }, day.meals.join(", ") || "Not planned"), el("span", { class: "dots" }), " ", el("span", { class: "day" }, said(dayOf(day.date), { weekday: "short" })))))));
@@ -1342,12 +1357,12 @@ class InglenookBoard extends HTMLElement {
   }
 
   /** One photo at a time, big enough to read. They take turns, half a minute each. */
-  _flyer(pins) {
+  _flyer(pins, beside) {
     const number = Math.floor(Date.now() / TURN_MS) % pins.length;
     const pinned = pins[number];
     this._turn = `${number} ${pins.length}`;
-    return el("div", { class: "flyers" }, this._real("figure", "flyer", "photo", { tilt: TILTS[number % TILTS.length] },
-      this._pin(number + 2), this._photo(pinned), el("p", { class: "felt" }, [pinned.title, this._when(pinned)].filter(Boolean).join(", "))));
+    return el("div", { class: "flyers" }, this._real("figure", "flyer", "photo", { tilt: TILTS[number % TILTS.length], "data-page": PINNED },
+      this._pin(number + 2), this._photo(pinned), el("p", { class: "felt" }, [pinned.title, this._when(pinned)].filter(Boolean).join(", "))), beside);
   }
 
   /** The first few, and how many more, so nothing is dropped without saying so. */

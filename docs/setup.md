@@ -376,6 +376,10 @@ screen, at `/family-screen`, that any browser at home can open. It's a corkboard
 nobody is using it. A touch opens plain pages for today, the week, meals, chores and
 shopping, and it goes back to the corkboard after 2 minutes, unless that's changed.
 
+Each note shows as much as there's room for, then says how many more there are. Touch a note
+to open its whole list, and tick things off there. Anywhere else opens today. A TV that
+can't be touched can be asked aloud, such as "show me the shopping list".
+
 - `board.py` reads the calendars and lists that were picked, live, and stores none of them.
   `planner.py` lays out the week and `screen/board.js` draws it.
 - Anyone in the room can see it. Trips are left out by the same rule as what's read

@@ -301,3 +301,31 @@ test("a speaker's late answer doesn't undo the volume just chosen", async () => 
   hear({ playing: [song({ volume: 20 })] }); // turned down by somebody else
   assert.equal(keyed(root, "volume media_player.k").value, 20);
 });
+
+test("touching a note opens that page, with everything on it", async () => {
+  const items = Array.from({ length: 30 }, (_, number) => ({ uid: `${number}`, text: `Thing ${number}` }));
+  const list = (id) => [{ id, name: id, items }];
+  const day = { date: "2027-01-12", meals: ["Fish pie"], events: [] };
+  const { root, made } = await screen({ board: { ...BOARD, has_meals: true, days: [day, ...BOARD.days.slice(1)], chores: list("todo.chores"), shopping: list("todo.shopping") } });
+  assert.match(root.querySelector(".sticky").textContent, /and 17 more/);
+  for (const [note, page] of [[".sticky", "Shopping"], [".index", "Chores"], [".menu", "Meals"], [".planner", "Week"], [".page", "Today"]]) {
+    root.elementsFromPoint = () => [root.querySelector(".wake"), root.querySelector(`${note} h2`) ?? root.querySelector(note)];
+    root.querySelector(".cork").press("click", { detail: 1, clientX: 5, clientY: 5 });
+    assert.equal(root.querySelector('[aria-current="page"]').textContent, page);
+    if (page === "Shopping") assert.equal(root.querySelectorAll(".tick").length, 30);
+    made._rest();
+  }
+  root.elementsFromPoint = () => [root.querySelector(".wake")];
+  root.querySelector(".cork").press("click", { detail: 1 }); // bare cork
+  assert.equal(root.querySelector('[aria-current="page"]').textContent, "Today");
+  made._rest();
+  root.querySelector(".cork").press(); // from a keyboard
+  assert.equal(root.querySelector('[aria-current="page"]').textContent, "Today");
+});
+
+test("the player lies under the menu, and moves no note", async () => {
+  const { root, hear } = await screen({ board: { ...BOARD, has_meals: true } });
+  hear({ playing: [song()] });
+  assert.ok(root.querySelector(".hang .deck"));
+  assert.equal(root.querySelector(".board .deck"), null);
+});
