@@ -151,3 +151,17 @@ test("what was on stays up when home can't be reached", async () => {
   assert.match(said, /Swimming/);
   assert.match(said, /Can’t reach home/);
 });
+
+test("one kitchen timer shows them all, the next to go off first", async () => {
+  const { root, hear } = await screen();
+  const board = root.querySelector(".board");
+  hear({ timers: [timer({ id: "a", name: "rice", left: 600 }), timer({ id: "b", left: 60 })], done: [] });
+  assert.equal(root.querySelectorAll(".egg").length, 1);
+  assert.deepEqual(root.querySelectorAll(".egg .left").map((each) => each.textContent), ["1:00", "10:00"]);
+  assert.equal(root.querySelector(".board"), board); // nothing moved to make room
+  hear({ timers: ["a", "b", "c", "d"].map((id, number) => timer({ id, left: 60 * (number + 1) })), done: [] });
+  assert.match(root.querySelector(".egg").textContent, /and 2 more/);
+  hear({ timers: [], done: [] });
+  assert.equal(root.querySelector(".egg"), null);
+  assert.doesNotMatch(root.querySelector(".board").textContent, /null/);
+});

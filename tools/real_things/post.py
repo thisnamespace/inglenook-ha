@@ -2,8 +2,8 @@
 import numpy as np, sys, os
 from PIL import Image
 R='renders/'; O='../../custom_components/inglenook/screen/real/'; os.makedirs(O,exist_ok=True)
-SIZES={'clock':(640,.10),'calendar':(560,.09),'slate':(720,.05),'timer':(620,.09),'page':(720,.045),'card':(800,.045),'planner':(1700,.05),'sticky':(600,.06),'sticky2':(480,.06),'photo':(760,.06),'frame':(2064,.0)}
-WHITER={'clock':1.13,'calendar':1.13,'timer':1.1,'page':1.13,'card':1.13,'planner':1.13,'photo':1.12,'sticky':1.10,'sticky2':1.10}
+SIZES={'clock':(640,.10),'calendar':(560,.09),'slate':(720,.05),'timer-1':(620,.08),'timer-2':(620,.08),'timer-3':(620,.08),'page':(720,.045),'card':(800,.045),'planner':(1700,.05),'sticky':(600,.06),'sticky2':(480,.06),'photo':(760,.06),'frame':(2064,.0)}
+WHITER={'clock':1.13,'calendar':1.13,'timer-1':1.1,'timer-2':1.1,'timer-3':1.1,'page':1.13,'card':1.13,'planner':1.13,'photo':1.12,'sticky':1.10,'sticky2':1.10}
 NAMES={'sticky2':'sticky-pink'}
 for f in sorted(os.listdir(R)):
     n=f[:-4]

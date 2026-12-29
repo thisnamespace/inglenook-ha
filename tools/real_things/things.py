@@ -69,10 +69,16 @@ def papers():
     one('sticky2',820,820,1.16,1,1,(.80,.27,.36),lambda u,v:.060*(1-v)**2.4*(1.2-.5*u)+.002)
     sc=scene(1000,1000,56,1.16); catcher(); ph=mat('ph',(.86,.86,.85),.16,0,Coat_Weight=.5); sheet(1,1,ph,lambda u,v:.055*(1-v)**2.2+.020*(2*u-1)**2,thick=.004); save(sc,R+'photo.png')
 def timer():
-    sc=scene(1000,560,80,.72); catcher()
-    body=mat('b',(.74,.73,.70),.34,0,Coat_Weight=.25); dark=mat('d',(.05,.055,.06),.4); lcd=mat('l',(.36,.41,.33),.22,0,Coat_Weight=.6)
-    box(1.12,.54,.12,(0,0,.06),body,.055,10); box(.96,.36,.02,(0,.035,.115),dark,.02,6); box(.90,.31,.012,(0,.035,.122),lcd,.008,4)
-    save(sc,R+'timer.png')
+    """One kitchen timer. A taller screen for two, and taller again for three."""
+    for rows,screen in ((1,.27),(2,.42),(3,.58)):
+        high=screen+.27; sc=scene(952,round(700*(high+.24)),80,high+.24); sc.camera.data.ortho_scale=max(1.36,high+.24); catcher()
+        body=mat('b',(.76,.755,.73),.30,0,Coat_Weight=.35); dark=mat('d',(.035,.038,.042),.25,0,Coat_Weight=.5); lcd=mat('l',(.40,.455,.36),.24,0,Coat_Weight=.6)
+        rim=mat('r',(.60,.60,.62),.22,1); go=mat('g',(.62,.12,.03),.4); grey=mat('y',(.20,.21,.22),.45)
+        box(1.12,high,.075,(0,0,.0375),rim,.05,10); box(1.10,high-.02,.11,(0,0,.075),body,.05,12)
+        top=high/2-.045-screen/2
+        box(.98,screen+.05,.014,(0,top,.128),dark,.012,6); box(.92,screen,.010,(0,top,.131),lcd,.004,4)
+        for x,m in ((-.30,grey),(0,grey),(.30,go)): box(.20,.075,.034,(x,-high/2+.095,.135),m,.018,8)
+        save(sc,R+f'timer-{rows}.png')
 def wall():
     sc=scene(1920,1080,24,1); sc.render.film_transparent=False
     m=mat('p',(.40,.43,.375),.86); t=grain(m,95,.30,.0016,8); n=m.node_tree.nodes; bpy.ops.mesh.primitive_plane_add(size=6); bpy.context.object.data.materials.append(m)

@@ -28,7 +28,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* Resting: a real wall. A clock and a tear-off calendar don't get pinned to anything, so
    they hang beside the board. Sizes follow the screen, so it reads the same on a tablet or a TV */
 .cork { position: absolute; inset: 0; overflow: hidden; display: grid; gap: 2.3em; padding: 1.7em 2em 1.8em 1.9em; font-size: min(1.72vw, 3.05vh); line-height: 1.22; color: #1C2A5E;
-  background: #8F9785 center / cover; font-family: "Inglenook Pen", "Inglenook Hand", "Comic Sans MS", cursive; cursor: pointer; grid-template-columns: 11.6em minmax(0, 1fr); }
+  background: #8F9785 center / cover; font-family: "Inglenook Pen", "Inglenook Hand", "Comic Sans MS", cursive; cursor: pointer; grid-template-columns: 11.6em minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .cork h1, .cork h2, .cork h3 { font-weight: 400; margin: 0; }
 .felt { font-family: "Inglenook Felt", "Inglenook Hand", cursive; }
 .print { font-family: "Inglenook Print", system-ui, sans-serif; }
@@ -43,7 +43,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pin { position: absolute !important; top: -2.5em; left: 50%; width: 5.3em; height: 5.3em; margin-left: -2.45em; z-index: 1; background: var(--pin) center / contain no-repeat; pointer-events: none; }
 .pin.left { left: 1.6%; } .pin.right { left: 98.4%; }
 
-.hang { display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; min-height: 0; }
+.hang { display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; min-width: 0; min-height: 0; container-type: size; }
+/* All three with air between them, however short the wall is */
+.hang > .real { font-size: calc(min(100cqw / 11.6, 100cqh / 32)); }
 .dial { --out: -12%; width: 9.2em; aspect-ratio: 1; flex: none; }
 .clock { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .hands { position: absolute !important; inset: 0; filter: drop-shadow(.11em .14em .07em rgba(20, 22, 20, .42)); }
@@ -64,7 +66,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .slate p { font-size: 2em; line-height: 1.02; overflow-wrap: anywhere; }
 .slate p.long { font-size: 1.25em; line-height: 1.08; }
 
-.board { position: relative; min-width: 0; min-height: 0; display: grid; gap: 0 2.1em; padding: 1.9em 2.7em 2em; background: #B98B57 center / cover; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, .82fr); grid-template-rows: auto minmax(0, 1fr) auto; box-shadow: inset .25em .35em 1.2em rgba(40, 20, 5, .35); }
+.board { position: relative; min-width: 0; min-height: 0; display: grid; gap: 0 2.1em; padding: 1.9em 2.7em 2em; background: #B98B57 center / cover; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, .82fr); grid-template-rows: minmax(0, 1fr) auto; box-shadow: inset .25em .35em 1.2em rgba(40, 20, 5, .35); }
 .board::after { content: ""; position: absolute; inset: -1.76em -3.04em; border: solid transparent; border-width: 2.75em 4.04em; border-image: var(--frame) 100 147 / 2.75em 4.04em stretch; pointer-events: none; }
 .sheet { align-self: start; max-height: 100%; display: flex; flex-direction: column; margin-top: 1em; }
 .sheet .clip { flex: 0 1 auto; line-height: 1.2; padding-bottom: .4em; min-height: 0; overflow: hidden; }
@@ -98,13 +100,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .planner .dinner { margin-top: auto; color: #7A2A4E; }
 .planner b { margin-top: auto; padding-top: .2em; font: 600 .56em/1.2 "Inglenook Print", system-ui, sans-serif; letter-spacing: .07em; text-transform: uppercase; color: #7B7E85; }
 .planner b + .dinner { margin-top: 0; }
-.notes { grid-column: 1 / -1; margin-bottom: .4em; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 1.6em; }
-.notes:empty { display: none; }
-.notes .timers { display: contents; }
-.egg { --out: -16.67% -7.4%; width: 11.5em; aspect-ratio: 1.12 / .54; flex: none; }
-.egg .left { position: absolute; left: 10%; right: 9.5%; top: 16%; height: 54%; display: grid; align-content: center; text-align: right; padding-right: .12em; font: 400 2.25em/1 "Inglenook Digits", ui-monospace, monospace; color: #1D2420; text-shadow: .05em .05em .03em rgba(30, 40, 30, .22); }
-.egg p { position: absolute; left: 8%; right: 8%; bottom: 4%; font-size: .8em; line-height: 1.3; font-weight: 600; text-align: center; color: #4A4D52; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lost { min-height: 0; padding: .45em 1.2em .6em; font-size: 1em; }
+/* One kitchen timer, however many are counting. It sits over the corner of the board, on the
+   day that's furthest off, and nothing moves to make room for it */
+.board .timers { display: contents; } /* or it would take a place of its own */
+.egg { --out: -10.71%; position: absolute !important; z-index: 3; right: -1.9em; bottom: -1.5em; width: 11em; font-size: .92em; }
+.egg.of1 { --out: -22.2% -10.71%; aspect-ratio: 1.12 / .54; } .egg.of2 { --out: -17.4% -10.71%; aspect-ratio: 1.12 / .69; } .egg.of3 { --out: -14.1% -10.71%; aspect-ratio: 1.12 / .85; }
+.egg .lcd { position: absolute; left: 9.4%; right: 9.4%; color: #1B221D; display: flex; flex-direction: column; text-shadow: .05em .05em .03em rgba(30, 40, 30, .2); }
+.egg.of1 .lcd { top: 9%; bottom: 42%; } .egg.of2 .lcd { top: 7%; bottom: 33%; } .egg.of3 .lcd { top: 5.8%; bottom: 27%; }
+.egg .row { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: space-between; gap: .5em; padding: 0 .3em; }
+.egg .row + .row { border-top: .06em solid rgba(27, 34, 29, .28); }
+.egg .name { min-width: 0; font-size: .72em; line-height: 1.1; font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.egg .left { flex: none; font: 400 1.35em/1 "Inglenook Digits", ui-monospace, monospace; }
+.egg.of1 .left { font-size: 1.75em; }
+.egg .ending { background: rgba(190, 50, 30, .3); }
+.lost { position: absolute !important; z-index: 2; top: -.5em; right: 1em; min-height: 0; padding: .45em 1.2em .6em; }
 .lost p { font-size: 1.3em; }
 .cork.showing .board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .8fr); }
 .cork.showing .sticky { min-height: 0; padding-bottom: .9em; }
@@ -202,7 +211,7 @@ nav button[aria-current="page"] { background: var(--tile); color: var(--on-tile)
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--tint, #0E5A61); outline-offset: 2px; }
 .done button:focus-visible, .alert button:focus-visible { outline-color: #FFFFFF; }
 /* All over the corkboard, and under nothing, so a touch anywhere wakes it */
-.wake { position: absolute; inset: 0; border: 0; padding: 0; background: transparent; }
+.wake { position: absolute; inset: 0; z-index: 4; border: 0; padding: 0; background: transparent; }
 .wake:focus-visible { outline-offset: -8px; }
 .alert { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; padding: 32px; text-align: center; background: #A31515; color: #FFFFFF; }
 .alert p { font: 700 min(6vw, 54px)/1.2 system-ui, sans-serif; margin: 0; max-width: 22em; }
@@ -211,14 +220,23 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .alert.small p { font-size: 20px; line-height: 26px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 :host([warned]) > .cork, :host([warned]) > .app { top: 56px; }
 .alert .plain { font-family: system-ui, sans-serif; background: #FFFFFF; color: #7A0F0F; min-height: 56px; padding: 0 28px; font-size: 20px; }
+@media (min-aspect-ratio: 2/1) {
+  .cork { grid-template-columns: 19.4em minmax(0, 1fr); }
+  .hang { flex-flow: row wrap; align-content: space-evenly; }
+  .hang > .real { font-size: calc(min(100cqw / 19.4, 100cqh / 21)); }
+}
 @media (max-aspect-ratio: 1/1) {
   .cork { font-size: min(2.6vw, 1.72vh); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); padding: 1.4em 1.5em 1.6em; }
-  .hang { flex-direction: row; justify-content: space-evenly; padding: 0; }
-  .board, .cork.showing .board { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto minmax(0, 1fr) auto; padding: 3.2em 2.6em 2.4em; }
-  .cork.showing .board { grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .hang { flex-direction: row; container-type: normal; }
+  .hang > .real { font-size: 1em; }
+  .board, .cork.showing .board { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr) auto; padding: 2.4em 2.6em 2.2em; }
+  .cork.showing .board { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto; }
   .flyers { grid-column: 1 / -1; order: 1; margin-top: 1.6em; }
-  .planner { order: 2; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 17em; row-gap: .4em; }
-  .sheet, .planner { font-size: 1em; }
+  .planner { order: 2; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 16.4em; row-gap: .4em; }
+  .sheet, .planner { font-size: .92em; }
+  .cork .lines { min-height: 0; }
+  .cork .sticky { min-height: 0; padding-bottom: .9em; }
+  .egg { right: -1.1em; }
   .showing .sheet, .showing .planner { font-size: .86em; }
   .showing .planner { height: 15.5em; }
   .planner section:nth-of-type(4) { border-left: 0; }
@@ -454,7 +472,6 @@ class InglenookBoard extends HTMLElement {
   /** Home Assistant says when one starts, changes or ends. The counting down is done here. */
   _timing({ timers, done }) {
     this._counting = timers.map((timer) => ({ ...timer, due: Date.now() + timer.left * 1000 }));
-    if (this._resting()) this._draw(); // the papers make room
     for (const old of this.shadowRoot.querySelectorAll(".timers")) old.replaceWith(this._running(old.hasAttribute("data-cork")));
     this._count();
     const finished = (done ?? []).filter((timer) => this._isHere(timer));
@@ -476,7 +493,7 @@ class InglenookBoard extends HTMLElement {
       const left = secondsLeft(timer);
       const words = countdown(left);
       if (place.textContent !== words) place.textContent = words;
-      place.closest(".running, .egg")?.classList.toggle("ending", !timer.paused && left <= LAST_SECONDS);
+      place.closest(".running, .row")?.classList.toggle("ending", !timer.paused && left <= LAST_SECONDS);
     }
     this._lastSeconds();
   }
@@ -514,8 +531,12 @@ class InglenookBoard extends HTMLElement {
 
   _running(cork) {
     if (cork) {
-      return el("div", { class: "timers", "data-cork": "" }, this._counting.slice(0, 3).map((timer) => this._real("section", "egg", "timer", {},
-        el("span", { class: "left", "data-id": timer.id }), el("p", { class: "print" }, this._timerName(timer) + (timer.paused ? ", paused" : "")))));
+      // The next to go off comes first
+      const soonest = [...this._counting].sort((one, other) => one.paused - other.paused || secondsLeft(one) - secondsLeft(other));
+      const shown = soonest.slice(0, soonest.length > 3 ? 2 : 3);
+      const row = (timer) => el("div", { class: "row" }, el("span", { class: "name print" }, this._timerName(timer) + (timer.paused ? ", paused" : "")), " ", el("span", { class: "left", "data-id": timer.id }));
+      return el("div", { class: "timers", "data-cork": "" }, shown.length ? this._real("section", `egg of${Math.min(soonest.length, 3)}`, `timer-${Math.min(soonest.length, 3)}`, { "aria-label": "Timers" },
+        el("div", { class: "lcd" }, shown.map(row), soonest.length > 3 ? el("div", { class: "row" }, el("span", { class: "name print" }, `and ${soonest.length - 2} more`)) : null)) : null);
     }
     const press = (timer, what) => () => this._changeTimer(timer, what);
     return el("div", { class: "timers" }, this._counting.map((timer) => {
@@ -1060,7 +1081,7 @@ class InglenookBoard extends HTMLElement {
     board.style.setProperty?.("--frame", `url(${this._files}/real/frame.webp)`);
     const lost = this._lost ? this._real("section", "sticky lost", "sticky-pink", { tilt: 1.4 }, el("p", { role: "status" }, "Can’t reach home, so this may be out of date")) : null;
     if (!this._board) {
-      board.append(el("div", { class: "notes" }, lost ?? this._real("section", "sticky lost", "sticky", { tilt: -1 }, el("p", {}, "One moment"))));
+      board.append(lost ?? this._real("section", "sticky lost", "sticky", { tilt: -1 }, el("p", {}, "One moment")));
       cork.append(el("div", { class: "hang" }, this._dial(), this._tear(new Date())), board, wake);
       return cork;
     }
@@ -1071,11 +1092,11 @@ class InglenookBoard extends HTMLElement {
     const shopping = (most) => this._board.shopping.length ? this._real("section", "sheet sticky", "sticky", { tilt: -1.6 }, el("div", { class: "clip fit ink" }, el("h2", {}, "Shopping"), this._glance(this._board.shopping, most))) : null;
     if (pins.length) cork.classList.add("showing");
     board.append(
-      el("div", { class: "notes" }, this._running(true), lost),
       ...(pins.length
         ? [el("div", { class: "column" }, day(9)), this._flyer(pins), el("div", { class: "column side" }, chores(6), shopping(6))]
         : [day(9), el("div", { class: "column" }, chores(9)), el("div", { class: "column side" }, shopping(9))]),
       this._real("div", "planner", "planner", { tilt: 0.15 }, this._pin(3, "left"), this._pin(4, "right"), later.map((each, number) => this._later(each, number))),
+      this._running(true), lost ?? "",
     );
     cork.append(el("div", { class: "hang" }, this._dial(), this._tear(dayOf(today.date)), this._board.has_meals ? this._slate(today.meals) : null), board, this._chalk(), wake);
     return cork;
