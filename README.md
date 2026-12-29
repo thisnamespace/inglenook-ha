@@ -13,8 +13,9 @@ your own calendars and lists, at home. When something has to be looked up, it as
 - **Alarms and reminders** that ring in the room they were set in.
 - **Your family's day:** "what's on today", "when is Ella's swimming", "what's for dinner".
 - **"Tell everyone dinner's ready"**, on the other speakers.
-- **A family screen** for a tablet: a corkboard at rest, or a scene for the season that
-  changes for birthdays, Easter and Christmas. Touch it for the week, meals, chores,
+- **A family screen** for a tablet: a corkboard at rest, a scene for the season that
+  changes for birthdays, Easter and Christmas, or a framed board with a hook that shows who's
+  home, for anyone who has said yes to it. Touch it for the week, meals, chores,
   shopping, pinned photos, timers and recipes. A record player shows what's on in that room,
   with buttons for it. It can also draw the week as a picture for a TV on the wall.
 - **Stickers for chores.** A grown-up says it's done, the child picks the sticker, and enough
@@ -37,6 +38,7 @@ time it starts.
 | | |
 | --- | --- |
 | Lights, timers, alarms, lists, the calendar, the screen, children's stickers | Nothing from Inglenook. A light or a calendar that lives in somebody's cloud still talks to it |
+| Who's home, if you show it | Nothing. Only the word "home", "out" or a place's name goes to the screen in your home |
 | Speech | Nothing. It refuses to work through a cloud voice |
 | A general question you've said yes to | The words, to Anthropic, with your family's names swapped for aliases, and your country. A nickname, a friend or a street it hasn't been told goes as it is |
 | Trying your key when you type it in | The key, to Anthropic, and nothing about your home |
