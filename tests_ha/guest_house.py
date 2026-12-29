@@ -95,6 +95,7 @@ async def add(hass, domain, room, *made, shown=True):
 
 async def furnish(hass):
     """Three rooms, one of them private, and one of everything a guest must never reach."""
+    hass.config.country = "GB"  # so there's a number to call
     house = SimpleNamespace(
         lamp=Lamp("Kitchen lamp", on=True, brightness=128), hidden=Lamp("Boiler light"), bedroom=Lamp("Bedroom lamp"),
         speaker=Player("Kitchen speaker", media_title="Clair de Lune", media_artist="Debussy", media_content_type="music"),

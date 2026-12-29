@@ -52,6 +52,7 @@ from .const import (
     CONF_SCREEN_ON,
     DEFAULT_GUEST_PORT,
 )
+from .guest_page import emergency_number
 from .place_rule import valid_band
 from .spaces import childrens_rooms
 
@@ -107,6 +108,14 @@ def guests_form(options: Mapping[str, Any]) -> section:
     )
 
 
+def worry(options: Mapping[str, Any]) -> str | None:
+    """Something that could be meant, and is worth saying once."""
+    settings = options.get(CONF_GUESTS, {})
+    if settings.get(CONF_GUESTS_ON) and (settings.get(CONF_GUEST_ALLERGIES) or "").strip() and rules.ALLERGIES not in settings.get(rules.BABYSITTER, ()):
+        return "guests_allergies_not_shown"
+    return None
+
+
 def problem(hass: HomeAssistant, options: Mapping[str, Any]) -> str | None:
     """What's wrong with what was typed, if anything is. Nothing is checked while it's off."""
     settings = options.get(CONF_GUESTS, {})
@@ -115,6 +124,8 @@ def problem(hass: HomeAssistant, options: Mapping[str, Any]) -> str | None:
     host, warm = settings.get(CONF_GUEST_HOST) or "", any(rules.HEATING in settings.get(kind, ()) for kind in rules.KINDS)
     if not options.get(CONF_SCREEN, {}).get(CONF_SCREEN_ON):
         return "guests_need_screen"
+    if any(rules.CALL in settings.get(kind, ()) for kind in rules.KINDS) and not emergency_number(hass, options):
+        return "guests_need_number"
     if warm and valid_band(options.get(CONF_CLIMATE_MIN), options.get(CONF_CLIMATE_MAX)) is None:
         return "guests_need_limits"
     if childrens_rooms(options) & set(settings.get(CONF_GUEST_SHARED_ROOMS, [])):

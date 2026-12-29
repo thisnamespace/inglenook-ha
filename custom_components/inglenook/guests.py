@@ -97,7 +97,7 @@ class Guests:
         self._knocks: dict[str, Knock] = {}
         self._wrong: dict[str, list[datetime]] = {}
         self._refused: dict[tuple[str, str], datetime] = {}
-        self._pages: dict[Callable[[], None], str] = {}  # each open page, by how to close it
+        self._pages: dict[Callable[[bool], None], str] = {}  # each open page, by how to close it. True if it's only moved
         self._stop: Callable[[], None] | None = None
 
     async def async_load(self) -> None:
@@ -159,9 +159,13 @@ class Guests:
             knock = self._knocks.pop(key)
             knock.said = GONE
             knock.answered.set()
+        self._close_pages(guest, False)
+
+    @callback
+    def _close_pages(self, guest: str, moved: bool) -> None:
         for close, whose in list(self._pages.items()):
             if whose == guest:
-                close()
+                close(moved)
 
     # --- for a grown-up -------------------------------------------------------
 
@@ -173,6 +177,12 @@ class Guests:
                 {"id": key, **{each: guest[each] for each in ("label", "kind", "until", "seen")}, "open": key in open_now}
                 for key, guest in sorted(self._kept.items(), key=lambda each: each[1]["until"])
                 if _when(guest["until"]) > now
+            ]
+            # A yes that's waiting for a phone to wake up can be taken back too
+            + [
+                {"id": knock.id, "label": knock.label, "kind": knock.kind, "until": knock.until.isoformat(), "seen": None, "open": False}
+                for knock in self._knocks.values()
+                if knock.said == YES and not knock.guest and knock.lasts > now
             ],
             "waiting": [
                 {"id": knock.id, "label": knock.label, "kind": knock.kind, "number": knock.number, "until": knock.until.isoformat(), "again": bool(knock.guest)}
@@ -206,6 +216,7 @@ class Guests:
         knock.said, knock.by = YES if yes else NO, shown(by)[:LONGEST_LABEL]
         if yes and knock.guest:
             self._kept[knock.guest]["address"] = knock.address
+            self._close_pages(knock.guest, True)  # whatever's still open at the old one
             await self._save()
         if not yes and knock.guest:
             self._refused[(knock.guest, knock.address)] = dt_util.utcnow() + LEFT_ALONE
@@ -217,6 +228,9 @@ class Guests:
         if guest in self._kept:
             self._drop(guest)
             await self._save()
+        elif knock := self._knocks.pop(guest, None):
+            knock.said = GONE
+            knock.answered.set()
         await self._tidy()
 
     # --- for a guest's phone --------------------------------------------------
@@ -224,7 +238,12 @@ class Guests:
     def _has_guessed(self, address: str) -> bool:
         since = dt_util.utcnow() - WRONG_FOR
         self._wrong = {each: kept for each, when in self._wrong.items() if (kept := [at for at in when if at > since])}
-        return len(self._wrong.get(address, ())) >= MOST_WRONG or address not in self._wrong and len(self._wrong) >= _MOST_REMEMBERED
+        return len(self._wrong.get(address, ())) >= MOST_WRONG
+
+    def _guessed(self, address: str) -> None:
+        self._wrong.setdefault(address, []).append(dt_util.utcnow())
+        if len(self._wrong) > _MOST_REMEMBERED:  # the one that has been quiet longest
+            self._wrong.pop(min(self._wrong, key=lambda each: self._wrong[each][-1]))
 
     async def knock(self, typed: Any, address: str) -> tuple[Knock, str] | None:
         """Use a code. It's gone from here on, whatever happens next. None says nothing about
@@ -235,7 +254,7 @@ class Guests:
         found = next((each for each in self._codes if secrets.compare_digest(each, code)), None) if code else None
         made = self._codes.pop(found) if found else None
         if made is None or made.lasts <= dt_util.utcnow():
-            self._wrong.setdefault(address, []).append(dt_util.utcnow())
+            self._guessed(address)
             return None
         return await self._wait(made.label, made.kind, made.until, address, None)
 
@@ -248,7 +267,7 @@ class Guests:
 
     def waiting(self, ticket: Any, address: str) -> Knock | None:
         """A phone that was waiting, and has come back."""
-        if not isinstance(ticket, str):
+        if not _could_be_a_key(ticket):
             return None
         given = fingerprint(ticket)
         return next(
@@ -272,7 +291,7 @@ class Guests:
 
     def find(self, key: Any) -> str | None:
         """Whose key this is, if their time isn't up. Not whether they're where they were."""
-        if not isinstance(key, str):
+        if not _could_be_a_key(key):
             return None
         given, now = fingerprint(key), dt_util.utcnow()
         for guest, each in self._kept.items():
@@ -295,11 +314,11 @@ class Guests:
         each = self._kept[guest]
         return await self._wait(each["label"], each["kind"], _when(each["until"]), address, guest)
 
-    async def opened(self, guest: str, close: Callable[[], None]) -> None:
+    async def opened(self, guest: str, close: Callable[[bool], None]) -> None:
         self._pages[close] = guest
         await self._seen(guest)
 
-    async def closed(self, close: Callable[[], None]) -> None:
+    async def closed(self, close: Callable[[bool], None]) -> None:
         if guest := self._pages.pop(close, None):
             await self._seen(guest)
 
@@ -311,6 +330,10 @@ class Guests:
             self._kept[guest]["seen"] = dt_util.utcnow().isoformat(timespec="minutes")
             await self._save()
         self._tell()
+
+
+def _could_be_a_key(given: Any) -> bool:
+    return isinstance(given, str) and given.isascii() and len(given) < 100
 
 
 def _when(iso: str) -> datetime:

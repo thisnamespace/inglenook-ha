@@ -9,8 +9,8 @@ network reach this port and nothing else, and what's here is only this:
 Any other address gets a plain 404, whatever Home Assistant has there. Nothing leads from here
 to Home Assistant's own pages.
 
-It turns away anybody who isn't on the home's network before a word has been said, and never
-believes a header about where somebody is. It's only on IPv4, because a home's IPv6 addresses
+It turns away anybody who isn't on the home's network before a word has been said, or anything
+is encrypted, and never believes a header about where somebody is. It's only on IPv4, because a home's IPv6 addresses
 can often be reached from the internet.
 """
 from __future__ import annotations
@@ -35,6 +35,7 @@ from .const import (
     CONF_GUEST_CALENDARS,
     CONF_GUEST_CERTIFICATE,
     CONF_GUEST_CERTIFICATE_KEY,
+    CONF_GUEST_HOST,
     CONF_GUEST_MINUTES,
     CONF_GUEST_PORT,
     CONF_GUESTS,
@@ -48,8 +49,10 @@ from .guests import NO, WAITING, YES, Guests, Knock
 _LOGGER = logging.getLogger(__name__)
 
 # Why a page was closed, for it to say
-ENDED, NOT_KNOWN, FULL, REFUSED, BAD_CODE = 4001, 4003, 4008, 4010, 4011
-MOST_CONNECTED, MOST_EACH, MOST_UNSAID, MOST_PAGES = 48, 12, 10, 3
+ENDED, NOT_KNOWN, FULL, REFUSED, BAD_CODE, OFF = 4001, 4003, 4008, 4010, 4011, 4013
+MOST_CONNECTED, MOST_EACH, MOST_PAGES = 48, 12, 3
+MOST_UNSAID, MOST_UNSAID_EACH = 24, 3  # connected, and not yet said who they are
+_MOST_COMING, _EVERY = 60, 10.0  # connections from one address, in so many seconds
 _SAY_WHO_WITHIN, _SAY_SOMETHING_WITHIN = 10, 10
 _MOST_BYTES = 2048
 _MOST_ASKED, _IN = 40, 10.0  # things asked for, in so many seconds
@@ -72,8 +75,26 @@ _HEADERS = {
 }
 
 
+_ANSWERS = {"keepalive_timeout": _SAY_SOMETHING_WITHIN, "lingering_time": 1, "max_line_size": 2048, "max_field_size": 4096, "max_headers": 64, "access_log": None}
+
+
 class CannotOpen(Exception):
     """With which of the two it was: the port, or the certificate."""
+
+
+async def _own_addresses(hass: HomeAssistant) -> set[str]:
+    from homeassistant.components.network import async_get_adapters
+
+    try:
+        return {each["address"] for adapter in await async_get_adapters(hass) for each in adapter["ipv4"]}
+    except Exception:  # noqa: BLE001  not set up. The one a phone comes in on is still known
+        return set()
+
+
+def _here(transport: asyncio.BaseTransport | None) -> str:
+    """Which of this machine's own addresses it came in on."""
+    found = transport.get_extra_info("sockname") if transport else None
+    return str(found[0]) if found else ""
 
 
 def _address(transport: asyncio.BaseTransport | None) -> str:
@@ -82,31 +103,97 @@ def _address(transport: asyncio.BaseTransport | None) -> str:
     return str(found[0]) if found else ""
 
 
-class _Gate(asyncio.Protocol):
-    """Decides about each connection before anything on it is read."""
+class _Handler(web.RequestHandler):
+    """The web server's own, but with nothing to say to nonsense."""
 
-    def __init__(self, server: web.Server) -> None:
-        self._server = server
+    __slots__ = ()
+
+    def handle_error(self, request: web.BaseRequest, status: int = 500, exc: BaseException | None = None, message: str | None = None) -> web.StreamResponse:
+        if status >= 500:
+            _LOGGER.error("Something went wrong with the guests' page", exc_info=exc)
+        reply = web.Response(status=status, headers=_HEADERS)
+        reply.force_close()
+        return reply
+
+
+class _Holding(asyncio.Protocol):
+    """Keeps what a phone says in the moment between being encrypted and being listened to."""
+
+    def __init__(self) -> None:
+        self.said: list[bytes] = []
+        self.gone = False
+
+    def data_received(self, data: bytes) -> None:
+        self.said.append(data)
+
+    def connection_lost(self, _exc: Exception | None) -> None:
+        self.gone = True
+
+
+class _Gate(asyncio.Protocol):
+    """Decides about each connection before anything on it is read, or encrypted."""
+
+    def __init__(self, door: Door, server: web.Server, secure: ssl.SSLContext | None) -> None:
+        self._door, self._server, self._secure = door, server, secure
 
     def connection_made(self, transport: asyncio.BaseTransport) -> None:
-        address, here = _address(transport), self._server.connections
-        crowd = sum(_address(each.transport) == address for each in here)
-        if not rules.is_at_home(address) or len(here) >= MOST_CONNECTED or crowd >= MOST_EACH:
+        if not self._door.admit(_address(transport), _here(transport), self._server):
             transport.abort()  # type: ignore[attr-defined]
+        elif self._secure:
+            transport.pause_reading()  # type: ignore[attr-defined]  # until there's something to read it with
+            self._door.shaking.add(transport)
+            self._door.hass.async_create_background_task(self._shake_hands(transport), "inglenook guest certificate")
+        else:
+            self._begin(transport)
+
+    async def _shake_hands(self, transport: Any) -> None:
+        holding = _Holding()
+        try:
+            secured = await self._door.hass.loop.start_tls(
+                transport, holding, self._secure, server_side=True, ssl_handshake_timeout=_SAY_SOMETHING_WITHIN  # type: ignore[arg-type]
+            )
+        except (OSError, asyncio.CancelledError):  # ssl's own are among these. It has gone, or isn't speaking https
+            transport.abort()
             return
-        handler = self._server()
-        transport.set_protocol(handler)  # type: ignore[attr-defined]
+        finally:
+            self._door.shaking.discard(transport)
+        if secured is None or holding.gone:
+            return
+        handler = self._begin(secured)
+        for each in holding.said:
+            handler.data_received(each)
+
+    def _begin(self, transport: Any) -> web.RequestHandler:
+        handler = _Handler(self._server, loop=self._door.hass.loop, **_ANSWERS)
+        transport.set_protocol(handler)
         handler.connection_made(transport)
+        return handler
 
 
 class Door:
     def __init__(self, hass: HomeAssistant, options: Mapping[str, Any], guests: Guests, heat: Heat) -> None:
-        self._hass, self._options, self._guests, self._heat = hass, options, guests, heat
+        self.hass = self._hass = hass
+        self._options, self._guests, self._heat = options, guests, heat
+        self._own: set[str] = set()  # this machine's addresses
+        self.shaking: set[asyncio.BaseTransport] = set()  # being encrypted
+        self._coming: dict[str, int] = {}
+        self._coming_since = 0.0
         self._files: dict[str, tuple[bytes, str]] = {}
         self._runner: web.AppRunner | None = None
         self._server: asyncio.Server | None = None
         self._lines: set[_Line] = set()
-        self._unsaid = 0
+        self._unsaid: list[str] = []  # an address each
+
+    @callback
+    def admit(self, address: str, here: str, server: web.Server) -> bool:
+        if not rules.is_at_home(address) or rules.is_this_machine(address, here, self._own):
+            return False
+        now = self._hass.loop.time()
+        if now - self._coming_since > _EVERY:
+            self._coming, self._coming_since = {}, now
+        self._coming[address] = self._coming.get(address, 0) + 1
+        there = [_address(each) for each in (*(each.transport for each in server.connections), *self.shaking)]
+        return self._coming[address] <= _MOST_COMING and len(there) < MOST_CONNECTED and there.count(address) < MOST_EACH
 
     async def async_open(self) -> None:
         settings = self._options.get(CONF_GUESTS, {})
@@ -125,22 +212,20 @@ class Door:
         except (OSError, ValueError) as err:  # ssl's own errors are among these
             # Never without it. The owner was told it would be encrypted
             raise CannotOpen("guest_certificate") from err
-        app = web.Application(client_max_size=_MOST_BYTES, middlewares=[_only_this])
+        self._own = await _own_addresses(self._hass)
+        app = web.Application(client_max_size=_MOST_BYTES, middlewares=[self._only_this])
         app.router.add_get("/socket", self._socket)
         for path in _SERVED:
             app.router.add_get(path, self._file)
         app.on_response_prepare.append(_say_little)
         self._runner = web.AppRunner(
-            app, handle_signals=False, access_log=None, keepalive_timeout=_SAY_SOMETHING_WITHIN, lingering_time=1, shutdown_timeout=2,
-            max_line_size=2048, max_field_size=4096, max_headers=64,
-        )
+            app, handle_signals=False, shutdown_timeout=2, **_ANSWERS)
         await self._runner.setup()
         server = self._runner.server
         assert server is not None
-        more = {"ssl": secure, "ssl_handshake_timeout": _SAY_SOMETHING_WITHIN} if secure else {}
         try:
             self._server = await self._hass.loop.create_server(
-                lambda: _Gate(server), "0.0.0.0", settings.get(CONF_GUEST_PORT, DEFAULT_GUEST_PORT), backlog=32, reuse_address=True, **more  # noqa: S104
+                lambda: _Gate(self, server, secure), "0.0.0.0", settings.get(CONF_GUEST_PORT, DEFAULT_GUEST_PORT), backlog=32, reuse_address=True  # noqa: S104
             )
         except (OSError, OverflowError) as err:
             await self.async_close()
@@ -150,13 +235,15 @@ class Door:
     def port(self) -> int | None:
         return self._server.sockets[0].getsockname()[1] if self._server and self._server.sockets else None
 
-    async def async_close(self) -> None:
+    async def async_close(self, for_good: bool = False) -> None:
         if self._server:
             self._server.close()
             self._server = None
         for line in self._lines:
             # Not "ended". They come back by themselves if only a setting was changed
-            line.leave(WSCloseCode.GOING_AWAY)
+            line.leave(OFF if for_good else WSCloseCode.GOING_AWAY)
+        for transport in self.shaking:
+            transport.abort()  # type: ignore[attr-defined]
         try:
             async with asyncio.timeout(3):
                 await asyncio.gather(*(line.over.wait() for line in list(self._lines)))
@@ -166,6 +253,21 @@ class Door:
             await self._runner.cleanup()
             self._runner = None
 
+    @web.middleware
+    async def _only_this(self, request: web.Request, handler: Callable[[web.Request], Awaitable[web.StreamResponse]]) -> web.StreamResponse:
+        """The gate has already looked at the connection. This looks at what's on it."""
+        address, here, typed = _address(request.transport), _here(request.transport), self._options.get(CONF_GUESTS, {}).get(CONF_GUEST_HOST)
+        if not rules.is_at_home(address) or rules.was_passed_on(request.headers) or not rules.is_the_right_name(request.host, here, typed):
+            reply: web.StreamResponse = web.Response(status=404)
+        else:
+            try:
+                reply = await handler(request)
+            except web.HTTPException as err:  # one with no words of the web server's own
+                reply = web.Response(status=err.status)
+        if not isinstance(reply, web.WebSocketResponse):
+            reply.force_close()  # one each, or thousands could be asked for down one connection
+        return reply
+
     async def _file(self, request: web.Request) -> web.Response:
         raw, kind = self._files[request.path]
         return web.Response(body=raw, content_type=kind, charset="utf-8")
@@ -174,25 +276,27 @@ class Door:
         # Another site open in the same browser can start one of these, and says which it is
         if urlsplit(request.headers.get("Origin", "")).netloc.lower() != request.host.lower():
             return web.Response(status=403)
-        if self._unsaid >= MOST_UNSAID:
-            return web.Response(status=503)
         address = _address(request.transport)
-        line = _Line(web.WebSocketResponse(heartbeat=30, max_msg_size=_MOST_BYTES, compress=False), self._hass.loop.create_future())
+        if len(self._unsaid) >= MOST_UNSAID or self._unsaid.count(address) >= MOST_UNSAID_EACH:
+            return web.Response(status=503)
+        line = _Line(web.WebSocketResponse(heartbeat=30, max_msg_size=_MOST_BYTES, compress=False, autoping=False), self._hass.loop.create_future())
         self._lines.add(line)
-        self._unsaid += 1
+        self._unsaid.append(address)
         try:
             try:
                 await line.socket.prepare(request)
                 first = await line.socket.receive(timeout=_SAY_WHO_WITHIN)
             finally:
-                self._unsaid -= 1
+                self._unsaid.remove(address)
             said = (_read(first.data) if first.type is WSMsgType.TEXT else None) or {}
             talk = self._hass.async_create_background_task(self._welcome(line, said, address), "inglenook guest")
             try:
                 await asyncio.wait({talk, line.left}, return_when=asyncio.FIRST_COMPLETED)
             finally:
                 talk.cancel()
-            await asyncio.gather(talk, return_exceptions=True)  # it was reading, and only one may at a time
+            (went,) = await asyncio.gather(talk, return_exceptions=True)  # it was reading, and only one may at a time
+            if isinstance(went, Exception):
+                _LOGGER.error("Something went wrong with a guest's page", exc_info=went)
             if line.left.done():
                 await line.close(line.left.result())
         except TimeoutError:
@@ -228,7 +332,8 @@ class Door:
             await self._stay(line, guest, address)
 
     async def _wait(self, line: _Line, knock: Knock) -> None:
-        """Until a grown-up has said yes or no, or the phone has gone."""
+        """Until a grown-up has said yes or no, or the phone has gone. It has nothing to say
+        meanwhile, so one that does is closed."""
         if knock.said in (WAITING, YES):
             await line.send({"type": "waiting", "number": knock.number, "again": bool(knock.guest)})
         answered = self._hass.async_create_background_task(knock.answered.wait(), "inglenook guest waiting")
@@ -240,6 +345,7 @@ class Door:
             gone.cancel()
         await asyncio.gather(gone, return_exceptions=True)
         if line.socket.closed or knock.said == WAITING:
+            line.leave(WSCloseCode.POLICY_VIOLATION)
             return
         if knock.said == YES and (key := await self._guests.collect(knock)) is not None:
             await line.send({"type": "yes", **({"key": key} if key else {})})
@@ -251,31 +357,44 @@ class Door:
         hass, guests = self._hass, self._guests
         if (known := guests.guest(guest, address)) is None:
             return
-        page = _Page(hass, self._options, self._heat, known, line.send)
 
         @callback
-        def close() -> None:
+        def close(moved: bool = False) -> None:
             page.async_stop()  # so nothing more is said while it closes
-            line.leave(ENDED)
+            line.leave(REFUSED if moved else ENDED)
+
+        @callback
+        def still_theirs() -> bool:
+            """Asked before anything is said or done. A clock that has been put right can be
+            past the end before anything has noticed."""
+            if guests.guest(guest, address) is None:
+                close()
+                return False
+            return True
+
+        page = _Page(hass, self._options, self._heat, known, line.send, still_theirs)
 
         await guests.opened(guest, close)
         asked: list[float] = []
         try:
             await page.async_start()
-            async for message in line.socket:
-                if message.type is not WSMsgType.TEXT:
+            while True:
+                message = await line.socket.receive()
+                if message.type not in (WSMsgType.TEXT, WSMsgType.PING, WSMsgType.PONG) or not still_theirs():
                     break
-                if guests.guest(guest, address) is None:
-                    close()
+                now = hass.loop.time()
+                asked = [*(each for each in asked if each > now - _IN), now]
+                if len(asked) > _MOST_ASKED:  # no person is this quick
+                    line.leave(WSCloseCode.POLICY_VIOLATION)
                     break
-                said = _read(message.data)
+                if message.type is WSMsgType.PING:
+                    await line.socket.pong(message.data)
+                said = _read(message.data) if message.type is WSMsgType.TEXT else None
                 if said is None or type(said.get("n")) is not int:
                     continue
-                now = hass.loop.time()
-                asked = [*(each for each in asked if each > now - _IN), now][-_MOST_ASKED - 1:]
-                done = len(asked) <= _MOST_ASKED and await guest_page.async_do(hass, self._options, known["kind"], self._heat, said)
-                await line.send({"type": "done", "n": said["n"], "done": done})
-                if not done:
+                done = await guest_page.async_do(hass, self._options, known["kind"], self._heat, said)
+                await line.send({"type": "done", "n": said["n"], "done": bool(done)})
+                if done is False:
                     await page.async_again()
         finally:
             page.async_stop()
@@ -309,15 +428,15 @@ class _Line:
             pass
 
     async def until_gone(self) -> None:
-        async for _ in self.socket:
+        while (await self.socket.receive()).type is WSMsgType.PONG:
             pass
 
 
 class _Page:
     """Keeps one open page up to date."""
 
-    def __init__(self, hass: HomeAssistant, options: Mapping[str, Any], heat: Heat, guest: Mapping[str, Any], send: Callable[[dict[str, Any]], Awaitable[None]]) -> None:
-        self._hass, self._options, self._heat, self._guest, self._send = hass, options, heat, guest, send
+    def __init__(self, hass: HomeAssistant, options: Mapping[str, Any], heat: Heat, guest: Mapping[str, Any], send: Callable[[dict[str, Any]], Awaitable[None]], still_theirs: Callable[[], bool]) -> None:
+        self._hass, self._options, self._heat, self._guest, self._send, self._still_theirs = hass, options, heat, guest, send, still_theirs
         self._stops: list[Callable[[], None]] = []
         self._soon: Callable[[], None] | None = None
         self._said: dict[str, Any] = {}
@@ -378,20 +497,9 @@ class _Page:
         await self._tell("day", await guest_page.day(self._hass, self._options, self._guest["kind"]))
 
     async def _tell(self, what: str, found: dict[str, Any]) -> None:
-        if not self._stopped and self._said.get(what) != found:
+        if not self._stopped and self._still_theirs() and self._said.get(what) != found:
             self._said[what] = found
             await self._send({"type": what, **found})
-
-
-@web.middleware
-async def _only_this(request: web.Request, handler: Callable[[web.Request], Awaitable[web.StreamResponse]]) -> web.StreamResponse:
-    """The gate has already looked at the connection. This looks at what's on it."""
-    if not rules.is_at_home(_address(request.transport)) or rules.was_passed_on(request.headers):
-        return web.Response(status=404)
-    try:
-        return await handler(request)
-    except web.HTTPException as err:  # one with no words of the web server's own
-        return web.Response(status=err.status)
 
 
 async def _say_little(_request: web.Request, response: web.StreamResponse) -> None:

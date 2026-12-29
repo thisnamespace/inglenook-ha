@@ -18,8 +18,10 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from ipaddress import ip_address, ip_network
-from math import isfinite
 from typing import Any
+from unicodedata import category, normalize
+
+from .day import says_the_house_is_empty
 
 BABYSITTER, GRANDPARENT, FRIEND = "babysitter", "grandparent", "friend"
 KINDS = (BABYSITTER, GRANDPARENT, FRIEND)
@@ -53,7 +55,7 @@ _AT_HOME = tuple(ip_network(each) for each in ("10.0.0.0/8", "172.16.0.0/12", "1
 # anywhere, and they're for the family
 _FROM_AFAR = tuple(ip_network(each) for each in ("100.64.0.0/10", "fd7a:115c:a1e0::/48"))
 # Something passed it on, so where it came from isn't known
-_PASSED_ON = frozenset({"forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip", "via", "cf-connecting-ip", "true-client-ip"})
+_PASSED_ON = re.compile(r"forwarded|via|x-forwarded.*|x-(?:real|client|cluster-client)-ip|x-original-.*|x-envoy-.*|true-client-ip|cdn-loop|cf-.*|tailscale-.*|fly-.*", re.IGNORECASE)
 
 
 def is_at_home(address: str | None) -> bool:
@@ -69,7 +71,28 @@ def is_at_home(address: str | None) -> bool:
 
 def was_passed_on(headers: Iterable[str]) -> bool:
     """No header is believed. Having one of these at all is enough to be turned away."""
-    return any(each.lower() in _PASSED_ON for each in headers)
+    return any(_PASSED_ON.fullmatch(each) for each in headers)
+
+
+def is_this_machine(peer: str | None, here: str | None, own: Iterable[str] = ()) -> bool:
+    """Whether a connection was made from the address it came in on, or another of this
+    machine's own. A proxy or a tunnel running here looks like that, and a phone can't."""
+    return not peer or not here or _plain(peer) in {_plain(each) for each in (here, *own)}
+
+
+def _plain(address: str) -> str:
+    try:
+        found = ip_address(address.split("%")[0])
+    except ValueError:
+        return address
+    return str(getattr(found, "ipv4_mapped", None) or found)
+
+
+def is_the_right_name(host: str, here: str | None, typed: str | None) -> bool:
+    """Whether the page was opened by an address that was given out: this machine's own number
+    or the name the owner typed. Another site's name could have been pointed here."""
+    name = host.rsplit(":", 1)[0].strip("[]").lower()
+    return bool(name) and name in {_plain(here or ""), (typed or "").strip().lower()}
 
 
 # --- until when ---------------------------------------------------------------
@@ -113,6 +136,7 @@ def tidy_code(typed: Any) -> str:
 
 # --- what the page may ask for --------------------------------------------------
 
+LOUDEST = 70  # as loud as a guest may make it, out of 100
 PRESSES = ("play", "pause", "next", "previous", "volume")
 # Each belongs to a part of the page, so a guest without that part can't ask for it
 _NEEDS = {"light": LIGHTS, "music": MUSIC, "warmer": HEATING, "heat": HEATING, "as_before": HEATING}
@@ -147,12 +171,12 @@ def asked(said: Mapping[str, Any], has: frozenset[str]) -> Asked | None:
         return Asked(do, entity_id, part, on=on, level=level)
     if do == "music":
         press, level = said.get("press"), said.get("level")
-        if press not in PRESSES or (press == "volume") != _whole(level, 0, 100):
+        if press not in PRESSES or (press == "volume") != _whole(level, 0, LOUDEST):
             return None
         return Asked(do, entity_id, part, press=press, level=level if press == "volume" else None)
     if do == "heat":
         to = said.get("to")
-        return Asked(do, entity_id, part, to=float(to)) if type(to) in (int, float) and isfinite(to) else None
+        return Asked(do, entity_id, part, to=float(to)) if type(to) in (int, float) and -100 < to < 100 else None
     return Asked(do, entity_id, part)
 
 
@@ -195,6 +219,7 @@ def on_a_step(to: float, within: tuple[float, float], step: float) -> float:
 
 
 OURS, WAIT, THEIRS = "ours", "wait", "theirs"
+_TO_SETTLE = timedelta(minutes=1)
 
 
 @dataclass(frozen=True)
@@ -204,28 +229,29 @@ class Set:
     to: float
     was: float  # just before
     mode: str
-    settled: bool  # the thermostat has said it has it
+    preset: str | None = None
 
 
-def whose(set_: Set, temperature: float, mode: str, step: float, asked_ago: timedelta) -> str:
+def whose(set_: Set, temperature: float, mode: str, preset: str | None, step: float, settled: timedelta | None) -> str:
     """Whether the heating is still where a guest put it. Once anybody else has touched it,
-    it's theirs, and it isn't put back over them."""
+    it's theirs, and it isn't put back over them.
+
+    `settled` is how long ago the thermostat first said it had it, and None if it hasn't yet.
+    Some take minutes to say so, and one that never does is still waited for. If it were
+    forgotten it could take the change in later on, and stay there."""
     if mode not in HEATS:
         return THEIRS  # somebody has turned it off, or to cooling
-    if mode != set_.mode and asked_ago > _TO_SETTLE:
-        return THEIRS
+    if settled is not None:
+        if not same(temperature, set_.to):
+            return THEIRS
+        # Being set can put it on hold, which it may say a moment later
+        return OURS if (mode, preset) == (set_.mode, set_.preset) or settled <= _TO_SETTLE else THEIRS
     if same(temperature, set_.to):
         return OURS
-    if set_.settled:
-        return THEIRS
-    if same(temperature, set_.was):  # it hasn't heard yet, or it never will
-        return WAIT if asked_ago < _TO_HEAR else THEIRS
+    if same(temperature, set_.was):
+        return WAIT
     # It may round what it was given
     return OURS if abs(temperature - set_.to) < max(step, 0.5) + _NEAR else THEIRS
-
-
-_TO_SETTLE = timedelta(minutes=1)
-_TO_HEAR = timedelta(minutes=3)
 
 
 def same(one: float, other: float) -> bool:
@@ -234,16 +260,29 @@ def same(one: float, other: float) -> bool:
 
 # --- what's on the page ---------------------------------------------------------
 
-_PRIVATE = re.compile(r"\b(?:surprise|secret|private|confidential|shh+|don['\u2019]?t tell)\b", re.IGNORECASE)
+_PRIVATE = re.compile(r"\b(?:surpris\w*|secret\w*|private\w*|confidential\w*|shh+|don['\u2019]?t tell)\b", re.IGNORECASE)
+_DAYS = r"(?:mon|tues|wednes|thurs|fri|satur|sun)day"
+# What says that everybody's out, or for how long. These would hide too much from the family
+# themselves, so they aren't in day.py. It goes by the words, and will always miss some
+_ALL_OUT = re.compile(
+    r"\b(?:every(?:one|body)|all of us|the (?:whole )?family|mum and dad|dad and mum|(?:the |both )?parents|we(?:'re| are)(?: all)?)(?:'re|'s| are| is)? (?:out|at|away|off)\b"
+    rf"|(?:^|\b(?:home|all|we(?:'re| are)|get) )back (?:on |next |late |not until |until )*(?:{_DAYS}|tomorrow|week)\b"
+    r"|\bweekend (?:in|at|with|by)\b|\b(?:a |the )?(?:week|few days|(?:two|three|four|five|\d+) (?:days|nights|weeks)) (?:in|at)\b"
+    r"|\bski(?:ing)?\b(?! (?:lessons?|class(?:es)?|club|practice|school|race|jump|jacket|boots|clothes))|\bhome late\b|\bout (?:till|until|for (?:dinner|lunch|the (?:day|night|evening)))\b",
+    re.IGNORECASE,
+)
+
+
+def fit_for_a_guest(title: str) -> bool:
+    """Whether the title of an event or a meal can be on a guest's page. A party that's a
+    surprise could be for the guest who's reading it."""
+    said = "".join(each for each in normalize("NFKC", title) if category(each) != "Cf").replace("\u2019", "'")
+    return not (_PRIVATE.search(said) or _ALL_OUT.search(said) or says_the_house_is_empty(said))
 
 
 def for_a_guest(day: Mapping[str, Any]) -> dict[str, Any]:
-    """One day from planner.py, which has already left out anything that says when the house
-    will be empty. A party that's a surprise could be for the guest who's reading it."""
-    return {
-        "date": day["date"],
-        "events": [{"time": each["time"], "title": each["title"], "who": each["who"]} for each in day["events"] if not _PRIVATE.search(each["title"])],
-    }
+    """One day from planner.py, with no more on it than a guest needs."""
+    return {"date": day["date"], "events": [{"time": each["time"], "title": each["title"], "who": each["who"]} for each in day["events"]]}
 
 
 def rows(typed: Any, *keys: str) -> list[dict[str, str]]:
@@ -255,7 +294,14 @@ def rows(typed: Any, *keys: str) -> list[dict[str, str]]:
     return out
 
 
+_ONE_NUMBER = re.compile(r"\+\d{1,3}[ .-]?\(0\)[\d .-]+|\+[\d .-]+|\(0\d+\)[\d .-]+|\d[\d .-]*", re.ASCII)
+
+
 def to_dial(number: str) -> str:
-    """For a link that dials it. Empty if it isn't a number."""
-    found = re.sub(r"[^\d+*#]", "", number.replace("(0)", "") if number.strip().startswith("+") else number)
-    return found if len(re.sub(r"\D", "", found)) >= 2 else ""
+    """For a link that dials it. Empty unless the whole of it is one plain number, because
+    "999 or 112" and "020 7946 0000 ext 12" would both dial something else."""
+    number = number.strip()
+    if not _ONE_NUMBER.fullmatch(number):
+        return ""
+    found = re.sub(r"[^\d+]", "", number.replace("(0)", "") if number.startswith("+") else number)
+    return found if 2 <= len(found.lstrip("+")) <= 15 else ""

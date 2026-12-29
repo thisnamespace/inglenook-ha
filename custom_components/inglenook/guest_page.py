@@ -93,7 +93,14 @@ def _usable(hass: HomeAssistant, options: Mapping[str, Any], kind: str, domain: 
 def _all_here(hass: HomeAssistant, domain: str, state: State, rooms: list[str], deep: int = 5) -> bool:
     """A group works everything in it, and in the groups in it, so all of that has to be the
     right kind of thing in the right rooms too."""
-    for each in state.attributes.get(ATTR_ENTITY_ID) or ():
+    members: list[Any] = []
+    for name in (ATTR_ENTITY_ID, "group_entities"):  # an older way of saying what's in it, and Home Assistant's own
+        if (found := state.attributes.get(name)) is None:
+            continue
+        if not isinstance(found, list | tuple | set | frozenset):
+            return False
+        members += found
+    for each in members:
         inside = hass.states.get(str(each))
         if inside is None or inside.domain != domain or _room_of(hass, inside.entity_id) not in rooms or not deep or not _all_here(hass, domain, inside, rooms, deep - 1):
             return False
@@ -127,9 +134,14 @@ def _player(state: State) -> dict[str, Any]:
     words = lambda *names: next((shown(str(found), 90) for name in names if there and (found := state.attributes.get(name))), None)  # noqa: E731
     return {
         "id": state.entity_id, "name": state.name, "playing": playing, "title": words("media_title", "media_channel", "source"), "by": words("media_artist", "media_album_artist"),
-        "level": round(volume * 100) if isinstance(volume, int | float) else None,
+        "level": round(volume * 100) if isinstance(volume, int | float) else None, "most": rules.LOUDEST,
         "does": [press for press, (_, needs) in _PRESS.items() if needs in can],
     }
+
+
+def _warms_here(hass: HomeAssistant, options: Mapping[str, Any], kind: str, entity_id: str) -> bool:
+    """A visiting friend has only the ones in their own rooms, whatever has been picked."""
+    return kind != rules.FRIEND or _room_of(hass, entity_id) in _rooms(options, kind)
 
 
 def live(hass: HomeAssistant, options: Mapping[str, Any], kind: str, heat: Heat) -> dict[str, Any]:
@@ -138,31 +150,40 @@ def live(hass: HomeAssistant, options: Mapping[str, Any], kind: str, heat: Heat)
     return {
         **({"lights": _by_room(hass, options, kind, LIGHT, _light)} if rules.LIGHTS in has else {}),
         **({"music": _by_room(hass, options, kind, MEDIA_PLAYER, _player)} if rules.MUSIC in has else {}),
-        **({"heating": heat.every()} if rules.HEATING in has else {}),
+        **({"heating": [each for each in heat.every() if _warms_here(hass, options, kind, each["id"])]} if rules.HEATING in has else {}),
     }
+
+
+def emergency_number(hass: HomeAssistant, options: Mapping[str, Any]) -> str:
+    """The home's own, picked for its country unless somebody has changed it. Empty if there's
+    none, or if what was typed isn't one plain number to call."""
+    number = str({**safety.defaults(hass.config.country), **options.get(CONF_SAFETY, {})}[safety.NUMBER] or "").strip()
+    return number if rules.to_dial(number) else ""
 
 
 def typed(hass: HomeAssistant, options: Mapping[str, Any], kind: str) -> dict[str, Any]:
     """What the owner has typed for them, just as it was."""
     has, settings = parts(options, kind), options.get(CONF_GUESTS, {})
     out: dict[str, Any] = {}
+    if kind != rules.FRIEND:
+        # Whatever's ticked, for anybody who may be alone with a child. None is said too
+        number = emergency_number(hass, options)
+        out["emergency"] = {"number": number, "dial": rules.to_dial(number)} if number else None
     if rules.CALL in has:
-        # The home's own number, picked for its country unless somebody has changed it
-        number = {**safety.defaults(hass.config.country), **options.get(CONF_SAFETY, {})}[safety.NUMBER]
-        out["emergency"] = {"number": number, "dial": rules.to_dial(number)} if rules.to_dial(number) else None
         out["call"] = [{**each, "dial": rules.to_dial(each["number"])} for each in rules.rows(settings.get(CONF_GUEST_CONTACTS), "name", "number", "note")]
     if rules.BEDTIMES in has:
         out["bedtimes"] = [{**each, "time": each["time"][:5]} for each in rules.rows(settings.get(CONF_GUEST_BEDTIMES), "name", "time", "note")]
-    if rules.ALLERGIES in has and (words := settings.get(CONF_GUEST_ALLERGIES)):
-        out["allergies"] = words
+    if rules.ALLERGIES in has:
+        out["allergies"] = settings.get(CONF_GUEST_ALLERGIES) or ""  # and nothing written isn't the same as none
     if rules.WIFI in has and settings.get(CONF_GUEST_WIFI):
         out["wifi"] = {"name": settings[CONF_GUEST_WIFI], "password": settings.get(CONF_GUEST_WIFI_PASSWORD, "")}
     return out
 
 
 async def day(hass: HomeAssistant, options: Mapping[str, Any], kind: str) -> dict[str, Any]:
-    """Today and tonight's meal, and the week if the owner has ticked it. planner.py leaves
-    out trips, and anything else that says when the house will be empty."""
+    """Today and tonight's meal, and the week if the owner has ticked it. Anything whose words
+    say the house will be empty is left out, and so are surprises. Something could be left out
+    of any of these, so an empty one never says that there's nothing on."""
     has, today = parts(options, kind), dt_util.now().date()
     wants_days = has & {rules.TODAY, rules.WEEK}
     calendars = options.get(CONF_GUESTS, {}).get(CONF_GUEST_CALENDARS, []) if wants_days else []
@@ -171,8 +192,10 @@ async def day(hass: HomeAssistant, options: Mapping[str, Any], kind: str) -> dic
     found, meals = await asyncio.gather(async_events(hass, calendars, today, last), async_events(hass, menus, today, today))
     named: dict[str, list] = {}
     for name, event in found or []:
+        if not rules.fit_for_a_guest(event.title):
+            continue
         named.setdefault(name, []).append(event)
-    days = week(today, named, [event for _, event in meals or []])
+    days = week(today, named, [event for _, event in meals or [] if rules.fit_for_a_guest(event.title)])
     out: dict[str, Any] = {"date": today.isoformat()}
     if calendars and rules.TODAY in has:
         out["today"] = None if found is None else rules.for_a_guest(days[0])["events"]
@@ -183,11 +206,14 @@ async def day(hass: HomeAssistant, options: Mapping[str, Any], kind: str) -> dic
     return out
 
 
-async def async_do(hass: HomeAssistant, options: Mapping[str, Any], kind: str, heat: Heat, said: Mapping[str, Any]) -> bool:
-    """One thing a guest has asked for. False if they may not, or it didn't work."""
+async def async_do(hass: HomeAssistant, options: Mapping[str, Any], kind: str, heat: Heat, said: Mapping[str, Any]) -> bool | None:
+    """One thing a guest has asked for. False if it didn't work, or it isn't there for them to
+    work now. None if it's nothing their page would ever ask."""
     if (what := rules.asked(said, parts(options, kind))) is None:
-        return False
+        return None
     if what.part == rules.HEATING:
+        if not _warms_here(hass, options, kind, what.entity_id):
+            return False
         change = heat.warmer(what.entity_id) if what.do == "warmer" else heat.as_before(what.entity_id) if what.to is None else heat.set(what.entity_id, what.to)
         # Seen through even if the phone goes, or the heating could be left up with nobody to put it back
         return await asyncio.shield(hass.async_create_task(change))

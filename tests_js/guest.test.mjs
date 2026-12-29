@@ -31,7 +31,7 @@ async function phone({ hash = "", kept = {} } = {}) {
   await load("../guest/guest.js", "1");
   const now = () => sockets.at(-1);
   const keyed = (key) => main.querySelectorAll("[data-key]").find((each) => each.getAttribute("data-key") === key);
-  const opens = () => { now().opens(); for (const each of [HELLO, LIVE, DAY]) now().says(each); };
+  const opens = () => { now().opens(); for (const each of [{ ...HELLO, now: new Date(clock.now).toISOString() }, LIVE, DAY]) now().says(each); };
   return { ...page, main, told, kept, now, keyed, opens, listens, words: () => main.textContent, asked: () => now().sent.slice(1) };
 }
 
@@ -122,17 +122,90 @@ test("it ends by the home's clock, even with nothing said", async () => {
   assert.match(words(), /Thanks for coming/);
 });
 
-test("away from the house nothing can be pressed, and soon nothing's left but the emergency number", async () => {
-  const { opens, now, words, wait, keyed, main } = await phone({ kept: { "guest-key": "k" } });
+/** Time goes by with the home gone, and every try fails as a real one would. */
+async function away(it, seconds) {
+  if (it.now().open) it.now().drops();
+  let tried = sockets.length;
+  for (let gone = 0; gone < seconds; gone += 1) {
+    await it.wait(1);
+    if (sockets.length > tried) { tried = sockets.length; it.now().drops(1006); }
+  }
+}
+
+test("with the home gone, what matters stays until the visit ends, and the rest goes", async () => {
+  const it = await phone({ kept: { "guest-key": "k" } });
+  it.opens();
+  await away(it, 5);
+  assert.match(it.words(), /Can’t reach the home, so this may be out of date[^]*Swimming/);
+  assert.ok(it.keyed("light.lamp").hasAttribute("disabled"));
+  await away(it, 20 * 60);
+  assert.match(it.words(), /may be out of date[^]*PEANUTS[^]*999[^]*07700 900123[^]*Pip/);
+  assert.doesNotMatch(it.words(), /Swimming|Fish pie|Lamp|Hall/);
+  const tries = sockets.length;
+  assert.ok(tries > 20); // it did go on trying
+  while (sockets.length === tries) await it.wait(1);
+  it.opens();
+  assert.match(it.words(), /Hello, Nana[^]*Swimming/);
+  assert.doesNotMatch(it.words(), /out of date/);
+  // And gone again, to the end
+  it.now().drops();
+  clock.now = Date.parse(END) - 5000;
+  await away(it, 20);
+  assert.match(it.words(), /Thanks for coming/);
+  assert.doesNotMatch(it.words(), /PEANUTS|07700|Pip/);
+  assert.equal(it.main.querySelector("a").getAttribute("href"), "tel:999");
+  await away(it, 600);
+  assert.equal(it.main.querySelector("a").getAttribute("href"), "tel:999");
+});
+
+test("the emergency number outlasts everything", async () => {
+  for (const code of [4001, 4003, 4010, 4013, 4008]) {
+    const it = await phone({ kept: { "guest-key": "k" } });
+    it.opens();
+    it.now().drops(code);
+    assert.doesNotMatch(it.words(), /PEANUTS|07700/);
+    assert.deepEqual(it.main.querySelectorAll("a").map((each) => each.getAttribute("href")), ["tel:999"], String(code));
+  }
+});
+
+test("no number, and nothing written about allergies, are both said", async () => {
+  const { now, words, main } = await phone({ kept: { "guest-key": "k" } });
+  now().opens();
+  for (const each of [{ ...HELLO, emergency: null, call: undefined, allergies: "" }, LIVE, DAY]) now().says(each);
+  assert.match(words(), /Allergies[^]*Nothing has been written here. Ask Sam/);
+  assert.match(words(), /No emergency number has been set. Ask Sam/);
+  assert.equal(main.querySelectorAll("a").length, 0);
+});
+
+test("a friend isn't told about a number they don't have", async () => {
+  const { now, words } = await phone({ kept: { "guest-key": "k" } });
+  now().opens();
+  for (const each of [{ ...HELLO, emergency: undefined, call: undefined, allergies: undefined, bedtimes: undefined, wifi: { name: "Guests", password: "" } }, LIVE, { type: "day", date: DAY.date }]) now().says(each);
+  assert.doesNotMatch(words(), /Who to call|Allergies/);
+  assert.match(words(), /Guests/);
+});
+
+test("an old code pointed at again by somebody who's in", async () => {
+  const { now, opens, words, kept } = await phone({ hash: "K7QM4XPT", kept: { "guest-key": "k" } });
+  now().opens();
+  now().drops(4011);
   opens();
-  now().drops();
-  assert.match(words(), /Can’t reach the house/);
-  assert.ok(keyed("light.lamp").hasAttribute("disabled"));
-  await wait(11 * 60);
-  assert.doesNotMatch(words(), /PEANUTS|Jo|Swimming/);
-  assert.equal(main.querySelector("a").getAttribute("href"), "tel:999");
-  opens(); // and back again
+  assert.deepEqual(now().sent, [{ key: "k" }]);
   assert.match(words(), /Hello, Nana/);
+  assert.deepEqual(kept, { "guest-key": "k" });
+});
+
+test("an address that's been mangled", async () => {
+  const { now } = await phone({ hash: "%", kept: { "guest-key": "k" } });
+  now().opens();
+  assert.deepEqual(now().sent, [{ key: "k" }]);
+});
+
+test("the volume stops where home says it does", async () => {
+  const { now, main, opens } = await phone({ kept: { "guest-key": "k" } });
+  opens();
+  now().says({ ...LIVE, music: [{ room: "Kitchen", things: [{ id: "media_player.k", name: "Speaker", playing: true, title: "Paper Boats", by: null, level: 90, most: 70, does: ["pause", "volume"] }] }] });
+  assert.equal(main.querySelectorAll("input").at(-1).getAttribute("max"), "70");
 });
 
 test("a no is said, and a phone that has moved can try again", async () => {

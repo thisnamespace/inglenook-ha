@@ -3,13 +3,15 @@
 // event. The only thing kept on the phone is its key. It's written for a phone from 2017.
 (function () {
   "use strict";
-  var ENDED = 4001, NOT_KNOWN = 4003, FULL = 4008, REFUSED = 4010, BAD_CODE = 4011;
-  var CLEAR_AFTER = 10 * 60000; // away from home this long, and what was on it goes
+  var ENDED = 4001, NOT_KNOWN = 4003, FULL = 4008, REFUSED = 4010, BAD_CODE = 4011, OFF = 4013;
+  // Away from home this long, and what's no use there goes. Who to call, allergies and bedtimes
+  // stay until the visit ends, for an evening when the power's off
+  var CLEAR_AFTER = 10 * 60000;
   var LET_GO = 1500; // after sliding something, before the page draws over it
 
   var page = document.getElementById("page"), told = document.getElementById("told");
   var socket = null, open = false, stopped = false, next = 1, pause = 1000, retry = null, lostAt = 0, cleared = false, ahead = 0;
-  var asked = {}, hello = null, day = null, live = null, holding = 0, dial = {}, code = "";
+  var asked = {}, hello = null, day = null, live = null, holding = 0, dial = {}, code = "", inAnEmergency = null; // that number, once it's known, is never taken away
   var memory = {}; // for a browser that won't keep anything
 
   function kept(name, value) {
@@ -49,7 +51,7 @@
   }
 
   function alone(title, words, more) {
-    put([el("div", { "class": "alone" }, [el("h1", {}, title)].concat(words.map(function (each) { return el("p", { "class": "quiet" }, each); }), more || []))]);
+    put([el("div", { "class": "alone" }, [el("h1", {}, title)].concat(words.map(function (each) { return el("p", { "class": "quiet" }, each); }), more || [], inAnEmergency ? urgent() : []))]);
     document.title = title;
   }
 
@@ -96,14 +98,18 @@
   }
   function events(found) {
     if (found === null) return card([el("p", { "class": "words" }, "The calendar can’t be read just now.")]);
-    return card([found.length ? el("ul", {}, found.map(event)) : el("p", { "class": "words" }, "Nothing in the calendar.")]);
+    return card([found.length ? el("ul", {}, found.map(event)) : el("p", { "class": "words" }, "Nothing to show.")]);
+  }
+
+  function urgent() {
+    return el("a", { "class": "urgent", href: "tel:" + inAnEmergency.dial, "aria-label": "In an emergency, call " + inAnEmergency.number.split("").join(" ") }, ["In an emergency", el("b", {}, inAnEmergency.number)]);
   }
 
   function calling() {
-    if (!hello.call) return null;
+    if (!hello.call && hello.emergency === undefined) return null;
     return part("Who to call", [
-      hello.emergency ? el("a", { "class": "urgent", href: "tel:" + hello.emergency.dial, "aria-label": "In an emergency, call " + hello.emergency.number.split("").join(" ") }, ["In an emergency", el("b", {}, hello.emergency.number)]) : null,
-      hello.call.length ? card([el("ul", {}, hello.call.map(function (each) {
+      hello.emergency ? urgent() : hello.emergency === null ? el("p", { "class": "card care words" }, "No emergency number has been set. Ask " + host() + " which one to call.") : null,
+      hello.call && hello.call.length ? card([el("ul", {}, hello.call.map(function (each) {
         return el("li", {}, el(each.dial ? "a" : "div", { "class": "row call", href: each.dial ? "tel:" + each.dial : null }, [el("span", { "class": "grow" }, [each.name, each.note ? el("span", { "class": "small" }, each.note) : null]), el("span", { "class": "number" }, each.number)]));
       }))]) : null,
     ]);
@@ -119,7 +125,7 @@
   function slider(key, label, value, low, send) {
     var shown = el("span", { "aria-hidden": "true" }, label);
     return el("div", { "class": "slide" }, [shown, el("input", {
-      type: "range", min: low, max: 100, value: value, step: 1, disabled: !open, "aria-label": label + " of " + key.name, "data-key": key.id + label,
+      type: "range", min: low, max: key.most || 100, value: value, step: 1, disabled: !open, "aria-label": label + " of " + key.name, "data-key": key.id + label,
       oninput: function () { holding = Date.now(); },
       onchange: function (event_) { holding = Date.now(); send(Number(event_.target.value)); },
     })]);
@@ -188,27 +194,28 @@
   }
 
   function draw() {
-    if (!hello || cleared) return;
+    if (!hello) return;
+    var today = cleared ? null : day, now = cleared ? null : live;
     document.title = "Your visit";
     put([
-      lostAt ? el("p", { "class": "lost", role: "alert" }, "Can’t reach the house just now, so this may be out of date. It only works on the home’s Wi-Fi.") : null,
-      el("header", { "class": "first" }, [el("h1", {}, "Hello, " + hello.label), el("p", { "class": "quiet" }, day ? theDay(day.date) : ""), el("p", { "class": "quiet" }, "This page is yours until " + clock(hello.until) + " on " + at(hello.until, { weekday: "long", day: "numeric", month: "long" }) + ".")]),
-      hello.allergies ? part("Allergies", [el("div", { "class": "card care" }, el("p", { "class": "words" }, hello.allergies))]) : null,
+      lostAt ? el("p", { "class": "lost", role: "alert" }, "Can’t reach the home, so this may be out of date. The rest of it only works on the home’s Wi-Fi.") : null,
+      el("header", { "class": "first" }, [el("h1", {}, "Hello, " + hello.label), el("p", { "class": "quiet" }, today ? theDay(today.date) : ""), el("p", { "class": "quiet" }, "This page is yours until " + clock(hello.until) + " on " + at(hello.until, { weekday: "long", day: "numeric", month: "long" }) + ".")]),
+      hello.allergies !== undefined ? part("Allergies", [el("div", { "class": "card care" }, el("p", { "class": "words" }, hello.allergies || "Nothing has been written here. Ask " + host() + "."))]) : null,
       calling(),
       bedtimes(),
-      day && day.meals !== undefined ? part("Tonight’s meal", [card([el("p", { "class": "words" }, day.meals === null ? "The meal plan can’t be read just now." : day.meals.join(", ") || "Nothing planned.")])]) : null,
-      day && day.today !== undefined ? part("Today", [events(day.today)]) : null,
-      live ? inRooms("Lights", live.lights, light) : null,
-      live ? inRooms("Music", live.music, player) : null,
-      heating(),
-      hello.wifi ? part("Wi-Fi", [card([el("div", { "class": "words" }, [el("span", { "class": "small" }, "Network"), el("span", { "class": "password" }, hello.wifi.name)]), hello.wifi.password ? el("div", { "class": "words" }, [el("span", { "class": "small" }, "Password"), el("span", { "class": "password" }, hello.wifi.password)]) : null])]) : null,
-      day && day.week !== undefined ? part("The rest of the week", day.week === null ? [events(null)] : day.week.filter(function (each) { return each.events.length; }).map(function (each) { return el("div", { "class": "card" }, [el("h3", {}, theDay(each.date)), el("ul", {}, each.events.map(event))]); })) : null,
+      today && today.meals !== undefined ? part("Tonight’s meal", [card([el("p", { "class": "words" }, today.meals === null ? "The meal plan can’t be read just now." : today.meals.join(", ") || "Nothing to show.")])]) : null,
+      today && today.today !== undefined ? part("Today", [events(today.today)]) : null,
+      now ? inRooms("Lights", now.lights, light) : null,
+      now ? inRooms("Music", now.music, player) : null,
+      now ? heating() : null,
+      hello.wifi && !cleared ? part("Wi-Fi", [card([el("div", { "class": "words" }, [el("span", { "class": "small" }, "Network"), el("span", { "class": "password" }, hello.wifi.name)]), hello.wifi.password ? el("div", { "class": "words" }, [el("span", { "class": "small" }, "Password"), el("span", { "class": "password" }, hello.wifi.password)]) : null])]) : null,
+      today && today.week !== undefined ? part("The rest of the week", today.week === null ? [events(null)] : today.week.filter(function (each) { return each.events.length; }).map(function (each) { return el("div", { "class": "card" }, [el("h3", {}, theDay(each.date)), el("ul", {}, each.events.map(event))]); })) : null,
       nothing() ? el("p", { "class": "quiet after" }, "There’s nothing on here for you yet. Ask " + host() + ".") : null,
     ]);
   }
 
   function nothing() {
-    return live && day && page && !hello.allergies && !hello.call && !(hello.bedtimes || []).length && !hello.wifi && day.meals === undefined && day.today === undefined && day.week === undefined
+    return live && day && !cleared && hello.allergies === undefined && !hello.call && !hello.emergency && !(hello.bedtimes || []).length && !hello.wifi && day.meals === undefined && day.today === undefined && day.week === undefined
       && !(live.lights || []).length && !(live.music || []).length && !(live.heating || []).length;
   }
 
@@ -226,6 +233,7 @@
     dial = {};
     asked = {};
     lostAt = 0;
+    cleared = false;
   }
 
   function askForCode(title, words) {
@@ -299,6 +307,7 @@
     } else if (message.type === "hello") {
       kept("ticket", "");
       hello = message;
+      inAnEmergency = message.emergency || null;
       ahead = new Date(message.now).getTime() - Date.now();
       open = true;
       lostAt = 0;
@@ -325,8 +334,13 @@
     dial = {};
     if (why === ENDED || (why === NOT_KNOWN && first.key)) return finished();
     if (why === NOT_KNOWN || why === BAD_CODE) {
+      var hadCode = Boolean(code);
       code = "";
       kept("ticket", "");
+      if (hadCode && kept("key")) { // an old square, pointed at again by somebody who's already in
+        say("That code didn’t work, but you were let in before.");
+        return start();
+      }
       return askForCode("That code didn’t work", "It may have been used already, or have run out. Ask for a new one.");
     }
     if (why === REFUSED) {
@@ -336,6 +350,11 @@
       stopped = true;
       forget();
       return alone("This phone needs a yes", ["It has a new place on the network, and nobody has said yes to it. Ask whoever let you in to open Guests on their screen, then try again."], el("button", { type: "button", "class": "strong", onclick: start }, "Try again"));
+    }
+    if (why === OFF) {
+      stopped = true;
+      forget();
+      return alone("Closed for now", ["Guests’ pages have been switched off, and what was on this one has gone. Ask whoever let you in."], el("button", { type: "button", "class": "strong", onclick: start }, "Try again"));
     }
     if (why === FULL) {
       stopped = true;
@@ -352,7 +371,7 @@
       draw();
     } else if (!page.querySelector(".digits")) away();
     clearTimeout(retry);
-    retry = setTimeout(connect, pause);
+    retry = setTimeout(function () { if (!stopped) connect(); }, pause); // it may have ended meanwhile
     pause = Math.min(pause * 2, 15000);
   }
 
@@ -372,11 +391,8 @@
     if (!hello) return;
     if (Date.now() + ahead >= new Date(hello.until).getTime()) return finished();
     if (lostAt && !cleared && Date.now() - lostAt > CLEAR_AFTER) {
-      var number = hello.emergency;
-      forget();
       cleared = true;
-      away();
-      if (number) page.firstChild.appendChild(el("a", { "class": "button", href: "tel:" + number.dial }, "In an emergency, call " + number.number));
+      draw();
     }
   }
 
@@ -387,7 +403,9 @@
     if (!stopped && !socket) { pause = 1000; connect(); }
   });
 
-  code = decodeURIComponent(location.hash.slice(1));
+  try {
+    code = decodeURIComponent(location.hash.slice(1));
+  } catch (error) { /* it wasn't one of ours */ }
   if (code && window.history.replaceState) history.replaceState(null, "", location.pathname); // so it isn't left in the address bar
   start();
 }());

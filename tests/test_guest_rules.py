@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from custom_components.inglenook import guest_rules as rules
-from custom_components.inglenook.day import Event
+from custom_components.inglenook.day import Event, says_the_house_is_empty
 from custom_components.inglenook.planner import week
 
 EVERY_PART = frozenset(each for kind in rules.KINDS for each in rules.MAY_HAVE[kind])
@@ -32,14 +32,14 @@ def test_nobody_else(address):
 
 
 def test_anything_passed_on_is_turned_away():
-    for name in ("X-Forwarded-For", "forwarded", "Via", "CF-Connecting-IP", "X-Real-IP"):
+    for name in ("X-Forwarded-For", "forwarded", "Via", "CF-Connecting-IP", "X-Real-IP", "X-Forwarded-Port", "x-forwarded", "CF-Ray", "Tailscale-User-Login", "X-Original-Forwarded-For", "X-Client-IP", "CDN-Loop"):
         assert rules.was_passed_on(["Host", name])
-    assert not rules.was_passed_on(["Host", "User-Agent", "Origin", "Upgrade"])
+    assert not rules.was_passed_on(["Host", "User-Agent", "Origin", "Upgrade", "Viability", "Sec-WebSocket-Key"])
 
 
 GOOD = [
     {"do": "light", "id": "light.lamp", "on": True}, {"do": "light", "id": "light.lamp", "on": True, "level": 40}, {"do": "light", "id": "light.lamp", "on": False},
-    {"do": "music", "id": "media_player.kitchen", "press": "pause"}, {"do": "music", "id": "media_player.kitchen", "press": "volume", "level": 0},
+    {"do": "music", "id": "media_player.kitchen", "press": "pause"}, {"do": "music", "id": "media_player.kitchen", "press": "volume", "level": 70},
     {"do": "warmer", "id": "climate.hall"}, {"do": "heat", "id": "climate.hall", "to": 20.5}, {"do": "as_before", "id": "climate.hall"},
 ]
 
@@ -68,9 +68,9 @@ def test_never_another_kind_of_thing(domain):
         {"do": "light", "id": "all", "on": True}, {"do": "light", "id": "light.lamp\nlock.front", "on": True}, {"do": "light", "id": "light.lamp\n", "on": True},
         {"do": "music", "id": "media_player.a", "press": "turn_off"}, {"do": "music", "id": "media_player.a", "press": "volume"},
         {"do": "music", "id": "media_player.a", "press": "volume", "level": 1.5}, {"do": "music", "id": "media_player.a", "press": "play", "level": 5},
-        {"do": "music", "id": "media_player.a", "press": None},
+        {"do": "music", "id": "media_player.a", "press": None}, {"do": "music", "id": "media_player.a", "press": "volume", "level": 71},
         {"do": "heat", "id": "climate.hall"}, {"do": "heat", "id": "climate.hall", "to": "21"}, {"do": "heat", "id": "climate.hall", "to": True},
-        {"do": "heat", "id": "climate.hall", "to": float("nan")}, {"do": "heat", "id": "climate.hall", "to": float("inf")},
+        {"do": "heat", "id": "climate.hall", "to": float("nan")}, {"do": "heat", "id": "climate.hall", "to": float("inf")}, {"do": "heat", "id": "climate.hall", "to": 10**400},
     ],
 )
 def test_the_wrong_shape_is_refused(said):
@@ -128,39 +128,91 @@ def test_the_heating_stays_within_both_limits():
     assert rules.on_a_step(15.1, (15.2, 22), 1) == 16
 
 
-SET = rules.Set(to=21, was=18, mode="heat", settled=True)
-FRESH = rules.Set(to=21, was=18, mode="heat", settled=False)
+SET = rules.Set(to=21, was=18, mode="heat")
 SOON, LATER = timedelta(seconds=5), timedelta(minutes=30)
 
 
 @pytest.mark.parametrize(
-    "set_, temperature, mode, ago, found",
+    "temperature, mode, preset, settled, found",
     [
-        (SET, 21, "heat", LATER, "ours"), (SET, 20, "heat", LATER, "theirs"), (SET, 18, "heat", LATER, "theirs"),
-        (SET, 21, "off", LATER, "theirs"), (SET, 21, "off", SOON, "theirs"), (SET, 21, "cool", SOON, "theirs"),
-        (SET, 21, "auto", SOON, "ours"), (SET, 21, "auto", LATER, "theirs"),
-        (FRESH, 21, "heat", SOON, "ours"), (FRESH, 18, "heat", SOON, "wait"), (FRESH, 18, "heat", LATER, "theirs"),
-        (FRESH, 21.4, "heat", SOON, "ours"), (FRESH, 16, "heat", SOON, "theirs"), (FRESH, 23, "heat", SOON, "theirs"),
+        (21, "heat", None, LATER, "ours"), (20, "heat", None, LATER, "theirs"), (18, "heat", None, LATER, "theirs"),
+        (21, "off", None, LATER, "theirs"), (21, "off", None, SOON, "theirs"), (21, "cool", None, None, "theirs"),
+        (21, "auto", None, SOON, "ours"), (21, "auto", None, LATER, "theirs"), (21, "heat", "hold", SOON, "ours"), (21, "heat", "away", LATER, "theirs"),
+        (21, "heat", None, None, "ours"), (21.4, "heat", None, None, "ours"), (16, "heat", None, None, "theirs"), (23, "heat", None, None, "theirs"),
+        (18, "heat", None, None, "wait"), (18, "auto", "hold", None, "wait"),  # however long it takes to say
     ],
 )
-def test_somebody_else_changing_it_wins(set_, temperature, mode, ago, found):
-    assert rules.whose(set_, temperature, mode, 0.5, ago) == found
+def test_somebody_else_changing_it_wins(temperature, mode, preset, settled, found):
+    assert rules.whose(SET, temperature, mode, preset, 0.5, settled) == found
 
 
-def test_nothing_that_says_the_house_will_be_empty_and_no_surprises():
-    at = lambda hour: datetime(2027, 1, 12, hour, tzinfo=timezone.utc)  # noqa: E731
-    events = [Event(title, at(17), at(18)) for title in ("Swimming", "Flight to Rome", "Holiday", "Surprise party for Jo", "Private: solicitor")]
-    away = Event("Lake house", date(2027, 1, 12), date(2027, 1, 15))
-    day = rules.for_a_guest(week(NOW.date(), {"Ella": [*events, away]}, [])[0])
-    assert [each["title"] for each in day["events"]] == ["Swimming"]
-    assert set(day) == {"date", "events"} and set(day["events"][0]) == {"time", "title", "who"}
+@pytest.mark.parametrize(
+    "title",
+    [
+        "House empty until 9", "Weekend in Paris", "Back Sunday", "Everyone at Nana's", "Everyone\u2019s out", "Skiing", "Secrets", "Birthday surprises", "Surprise party for Jo", "SUR\u200bPRISE party",
+        "Secret surprise cake for Jo", "Private: solicitor", "Mum and Dad out till midnight", "Out for dinner at Nana's 6pm", "Theatre, home late", "Flight to Rome", "Nobody home", "No-one's home",
+        "We're all away", "Week in Cornwall", "3 nights in York", "Back on Tuesday", "Don't tell Jo", "Ski week",
+    ],
+)
+def test_what_a_guest_is_not_shown(title):
+    assert not rules.fit_for_a_guest(title)
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Skiing lesson at the dry slope", "Back to school", "Weekend clean", "Swimming", "Fish pie", "Takeaway", "Bring library book back", "Bank holiday", "Trip to the dentist", "School trip", "Everyone reads", "Home time 3.15",
+        "Week 3 spellings", "Emptying the bins", "Nobody's Perfect rehearsal", "Dad's birthday", "Empty the dishwasher", "Backstroke",
+    ],
+)
+def test_ordinary_things_are_not_hidden(title):
+    """From a guest, or from the family themselves."""
+    assert rules.fit_for_a_guest(title) and not says_the_house_is_empty(title)
+
+
+def test_the_family_keep_what_only_a_guest_is_not_shown():
+    for title in ("Skiing", "Back Sunday", "Everyone at Nana's", "Weekend in the garden", "Out for dinner at 6"):
+        assert not says_the_house_is_empty(title)
+    assert says_the_house_is_empty("House empty until 9") and says_the_house_is_empty("Nobody home till 6")
+
+
+def test_only_the_title_time_and_who():
+    event = Event("Swimming", datetime(2027, 1, 12, 17, tzinfo=timezone.utc), datetime(2027, 1, 12, 18, tzinfo=timezone.utc))
+    day = rules.for_a_guest(week(NOW.date(), {"Ella": [event]}, [])[0])
+    assert day == {"date": "2027-01-12", "events": [{"time": "17:00", "title": "Swimming", "who": ["Ella"]}]}
 
 
 def test_what_the_owner_typed():
     assert rules.rows([{"name": " Jo ", "number": "07700 900123"}, {"name": " "}, "Jo", None], "name", "number") == [{"name": "Jo", "number": "07700 900123"}]
     assert rules.rows("Jo", "name") == rules.rows(None, "name") == []
-    assert rules.to_dial("+44 (0)7700 900-123") == "+447700900123"
-    assert rules.to_dial("(01632) 960 000") == "01632960000" and rules.to_dial("ask Jo") == "" and rules.to_dial('999"><script>') == "999"
+
+
+@pytest.mark.parametrize(
+    "number, dials",
+    [
+        ("999", "999"), (" 112 ", "112"), ("07700 900123", "07700900123"), ("(01632) 960 000", "01632960000"), ("01632-960-000", "01632960000"),
+        ("+44 7700 900123", "+447700900123"), ("+44 (0)7700 900-123", "+447700900123"),
+        # Each of these would dial something else
+        ("999 or 112", ""), ("07700 900123 / 020 7946 0000", ""), ("07700 900123 (after 6)", ""), ("01632 960001 ext 12", ""), ("0044 (0)7700 900123", ""),
+        ("07700 900123 020 7946 0000", ""), ("ask Jo", ""), ("", ""), ("9", ""), ("*#06#", ""), ('999"><script>', ""), ("999,,1", ""), ("+", ""), ("\u0669\u0669\u0669", ""),
+    ],
+)
+def test_only_one_plain_number_can_be_dialled(number, dials):
+    assert rules.to_dial(number) == dials
+
+
+def test_a_proxy_on_this_machine_is_told_by_its_address():
+    assert rules.is_this_machine("192.168.1.10", "192.168.1.10") and rules.is_this_machine("::ffff:192.168.1.10", "192.168.1.10")
+    assert rules.is_this_machine("", "192.168.1.10") and rules.is_this_machine("192.168.1.50", "")  # it can't tell
+    assert not rules.is_this_machine("192.168.1.50", "192.168.1.10")
+    assert rules.is_this_machine("192.168.1.11", "192.168.1.10", {"192.168.1.11"})  # it has two
+
+
+def test_only_by_an_address_that_was_given_out():
+    here = "192.168.1.10"
+    assert rules.is_the_right_name("192.168.1.10:8140", here, None) and rules.is_the_right_name("Guests.example.com:8140", here, "guests.example.com")
+    for host in ("bad.example:8140", "", ":8140", "guests.example.com.bad.example", "192.168.1.11:8140"):
+        assert not rules.is_the_right_name(host, here, "guests.example.com"), host
 
 
 def test_nothing_that_talks_to_a_model_knows_about_guests():

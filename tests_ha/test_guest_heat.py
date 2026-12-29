@@ -1,5 +1,6 @@
 """The heating, turned up for a while by a guest, through a real Home Assistant. What it must
 never do comes first. Everything here is invented."""
+import asyncio
 from datetime import timedelta
 
 import pytest
@@ -7,7 +8,7 @@ from guest_house import Thermostat, add, entry_of, settle
 from homeassistant.components.climate import HVACMode
 from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.core import Context
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
@@ -15,6 +16,8 @@ from test_day import home  # noqa: F401  (a fixture)
 from test_guests import places, visit  # noqa: F401  (fixtures)
 from test_screen import screen  # noqa: F401  (a fixture)
 
+from custom_components.inglenook import guest_heat
+from custom_components.inglenook.const import DOMAIN
 from custom_components.inglenook.guest_heat import HEAT
 
 pytestmark = pytest.mark.usefixtures("no_provider")
@@ -214,23 +217,167 @@ async def test_one_that_does_not_do_as_it_is_told(hass, cold):
     house = await cold()
     house.hall.broken = True
     assert await house.nana.ask("warmer", HALL) is False and hass.data[HEAT]._kept == {}
-    # One that takes it and says nothing is given a few minutes, then forgotten
-    house.hall.broken, house.hall.deaf = False, True
-    assert await house.nana.ask("warmer", HALL) is True and HALL in hass.data[HEAT]._kept
+
+
+async def test_a_thermostat_that_takes_a_while(hass, cold):
+    """Some are only asked how they are every few minutes. It mustn't be forgotten meanwhile."""
+    house = await cold()
+    house.hall.deaf = True
+    assert await house.nana.ask("warmer", HALL) is True
+    for _ in range(25):
+        await house.later(minutes=1)
+    house.hall.deaf = False
+    house.hall.by_hand(20)  # it has heard at last
+    await house.later(minutes=20)
+    assert house.now() == 20
+    await house.later(minutes=20)
+    assert house.now() == 18 and hass.data[HEAT]._kept == {}
+
+
+async def test_one_that_never_hears_is_told_again_at_the_end(hass, cold):
+    """It might take the first one in after everybody has stopped looking."""
+    house = await cold()
+    house.hall.deaf = True
+    await house.nana.ask("warmer", HALL)
+    await house.later(minutes=61)
+    assert house.hall.did == [20, 18] and hass.data[HEAT]._kept == {}
+
+
+async def test_a_second_change_that_never_happened(hass, cold):
+    house = await cold()
+    await house.nana.ask("heat", HALL, to=20)
+    await house.later(minutes=10)
+    house.hall.deaf = True
+    assert await house.nana.ask("heat", HALL, to=21) is True
     for _ in range(5):
         await house.later(minutes=1)
+    house.hall.deaf = False
+    await house.later(minutes=61)
+    assert house.now() == 18 and hass.data[HEAT]._kept == {}
+
+
+async def test_stopping_between_writing_it_down_and_changing_it(hass, cold, freezer, monkeypatch):
+    house = await cold()
+    await house.nana.ask("heat", HALL, to=20)
+    await house.later(minutes=10)
+    heat = hass.data[HEAT]
+
+    async def stops(*_, **__):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(heat, "_call", stops)
+    with pytest.raises(asyncio.CancelledError):
+        await heat.set(HALL, 21)
+    entry = entry_of(hass)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    freezer.tick(timedelta(minutes=5))
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await house.later(minutes=61)
+    assert house.now() == 18
+
+
+async def test_one_that_says_it_went_back_and_did_not(hass, cold):
+    house = await cold()
+    await house.nana.ask("warmer", HALL)
+    house.hall.deaf = True
+    await house.later(minutes=61)
+    assert house.now() == 20 and HALL in hass.data[HEAT]._kept
+    await house.later(minutes=2)
+    house.hall.deaf = False
+    await house.later(minutes=2)
+    assert house.now() == 18 and hass.data[HEAT]._kept == {}
+
+
+async def test_it_gives_up_in_the_end_and_says_so(hass, cold, monkeypatch):
+    house = await cold()
+    monkeypatch.setattr(guest_heat, "_MOST_TRIES", 3)
+    await house.nana.ask("warmer", HALL)
+    house.hall.deaf = True
+    for _ in range(6):
+        await house.later(minutes=61)
+    assert hass.data[HEAT]._kept == {} and house.hall.did == [20, 18, 18, 18]
+    assert ir.async_get(hass).async_get_issue(DOMAIN, guest_heat.STUCK)
+    house.hall.deaf = False
+    await house.nana.visit()
+    await house.nana.ask("warmer", HALL)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, guest_heat.STUCK) is None
+
+
+async def test_what_it_says_first_after_a_restart_can_be_a_guess(hass, cold):
+    house = await cold()
+    await house.nana.ask("warmer", HALL)
+    assert await hass.config_entries.async_reload(entry_of(hass).entry_id)
+    house.hall.by_hand(7)
+    await hass.async_block_till_done()
+    await house.later(seconds=30)
+    house.hall.by_hand(20)
+    await house.later(minutes=61)
+    assert house.now() == 18
+
+
+async def test_and_not_for_ever(hass, cold):
+    house = await cold()
+    await house.nana.ask("warmer", HALL)
+    assert await hass.config_entries.async_reload(entry_of(hass).entry_id)
+    house.hall.by_hand(16.5)
+    await house.later(minutes=3)
     assert hass.data[HEAT]._kept == {}
 
 
-async def test_putting_it_back_is_tried_again(hass, cold):
+async def test_somebody_changing_it_while_it_goes_back(hass, cold):
     house = await cold()
     await house.nana.ask("warmer", HALL)
-    house.hall.broken = True
+    house.hall.by_hand(mode="auto")
+    real = house.hall.async_set_hvac_mode
+
+    async def meanwhile(hvac_mode):
+        await real(hvac_mode)
+        await hass.services.async_call("climate", "set_temperature", {"entity_id": HALL, "temperature": 19.5}, blocking=True)
+
+    house.hall.async_set_hvac_mode = meanwhile
+    await house.nana.ask("as_before", HALL)
+    assert house.now() == 19.5 and hass.data[HEAT]._kept == {}
+
+
+async def test_a_preset_picked_by_somebody_else_is_left(hass, cold):
+    house = await cold()
+    study = Thermostat("Study", presets=["home", "away", "none"])
+    await add(hass, "climate", "Kitchen", study)
+    await settle(hass, guests={"thermostats": [HALL, "climate.study"]})
+    await house.nana.visit()
+    await house.nana.ask("warmer", "climate.study")
+    await house.later(minutes=5)
+    study._attr_preset_mode = "away"
+    study.async_write_ha_state()
     await house.later(minutes=61)
-    assert house.now() == 20 and HALL in hass.data[HEAT]._kept
-    house.hall.broken = False
-    await house.later(minutes=2)
-    assert house.now() == 18
+    assert study._attr_preset_mode == "away" and study.did == [20]
+
+
+async def test_starting_again_in_the_middle_of_a_change(hass, cold):
+    """The one that was running mustn't go on looking after it as well."""
+    house = await cold()
+    begun, gate, real = asyncio.Event(), asyncio.Event(), house.hall.async_set_temperature
+
+    async def slow(temperature=None, **_):
+        begun.set()
+        await gate.wait()
+        await real(temperature)
+
+    house.hall.async_set_temperature = slow
+    old = hass.data[HEAT]
+    change = hass.async_create_background_task(old.set(HALL, 20), "a change")
+    await begun.wait()
+    old.async_stop()
+    new = hass.data[HEAT] = guest_heat.Heat(hass, entry_of(hass).entry_id, entry_of(hass).options)
+    await new.async_load()
+    new.async_start()
+    gate.set()
+    assert await change is True
+    await hass.async_block_till_done()
+    assert old._timers == {} and old._watching is None and new._kept[HALL]["to"] == 20
+    await house.later(minutes=61)
+    assert house.now() == 18 and house.hall.did == [20, 18]
 
 
 async def test_a_thermostat_that_rounds(hass, cold):

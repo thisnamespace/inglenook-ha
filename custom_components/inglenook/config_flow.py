@@ -112,7 +112,7 @@ from .alerts import phones
 from .brain import key_problem
 from .controls import ALARMS, ANNOUNCE, CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .finding import every_app
-from .guest_form import guests_form, problem as guests_problem
+from .guest_form import guests_form, problem as guests_problem, worry as guests_worry
 from .levels import BALANCED, LEVELS
 from .names import guessed
 from .permission import LEARN, MODES, TOPICS
@@ -513,6 +513,8 @@ class ChildFrameFlow(config_entries.ConfigSubentryFlow):
 class InglenookOptionsFlow(config_entries.OptionsFlow):
     """What a room may use, and the limits on it."""
 
+    _worried: str | None = None
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
@@ -536,6 +538,8 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 errors["base"] = "bad_action"
             elif wrong := guests_problem(self.hass, user_input):
                 errors["base"] = wrong
+            elif (wrong := guests_worry(user_input)) and wrong != self._worried:
+                errors["base"] = self._worried = wrong  # said once, and then it's up to them
             elif refused:
                 errors[CONF_SCENES] = "bad_scene"
             elif not all(_SITE.fullmatch(_site(s)) for s in user_input.get(CONF_BLOCKED_SITES, [])):

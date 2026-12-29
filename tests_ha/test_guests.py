@@ -1,6 +1,7 @@
 """Guests on their own phones, through a real Home Assistant with the guests' page running on
 its own port. What somebody might try comes first. Everyone here is invented."""
 import asyncio
+import contextlib
 import socket as sockets
 from datetime import timedelta
 
@@ -11,11 +12,13 @@ from homeassistant.auth.const import GROUP_ID_USER
 from homeassistant.components import conversation
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
 from homeassistant.helpers import area_registry as ar, entity_registry as er, issue_registry as ir
+from homeassistant.helpers.group import GenericGroup
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from test_day import home  # noqa: F401  (a fixture)
 from test_frames import Lamp
 from test_links import _make as make_wall_link, _open as open_wall
+from speakers import Clock
 from test_screen import PICKED, screen  # noqa: F401  (a fixture)
 
 from custom_components.inglenook import guest_desk, guest_door, guests
@@ -254,7 +257,33 @@ async def test_nobody_outside_gets_a_word(visit, place):
         await phone.visit()
 
 
-@pytest.mark.parametrize("header", ["X-Forwarded-For", "Forwarded", "X-Real-IP", "CF-Connecting-IP", "Via"])
+async def test_a_proxy_on_this_machine_is_not_a_phone(hass, visit, monkeypatch):
+    """It comes in from the machine's own address on the network, not only from inside it."""
+    house = await visit()
+    nana = await house.let_in()
+    phone = house.phone("127.0.0.2")  # another of the machine's addresses
+    door(hass)._own = {PLACES["127.0.0.2"]}
+    with pytest.raises(aiohttp.ClientError):
+        await phone.web.get(phone.at)
+    monkeypatch.setattr(guest_door, "_here", lambda _transport: NANAS)
+    with pytest.raises(aiohttp.ClientError):
+        await nana.web.get(nana.at)
+    with pytest.raises(aiohttp.ClientError):
+        await nana.visit()
+
+
+async def test_only_by_an_address_that_was_given_out(hass, visit):
+    """Another site can point a name of its own at this machine."""
+    house = await visit()
+    phone = house.phone()
+    port = door(hass).port
+    for host, status in ((f"127.0.0.1:{port}", 200), (f"guests.example.com:{port}", 200), (f"bad.example:{port}", 404), ("localhost", 404)):
+        async with phone.web.get(phone.at, headers={"Host": host}) as reply:
+            assert reply.status == status, host
+    assert await phone.turned_away(Host="bad.example", Origin="http://bad.example") == 404
+
+
+@pytest.mark.parametrize("header", ["X-Forwarded-For", "Forwarded", "X-Real-IP", "CF-Ray", "Tailscale-User-Login", "X-Forwarded-Port", "Via"])
 async def test_a_header_about_where_it_is_never_helps(visit, header):
     house = await visit()
     outside = house.phone("127.0.0.3")
@@ -287,11 +316,13 @@ async def test_a_key_somebody_overheard_needs_another_yes(visit):
 async def test_a_phone_the_router_has_moved(visit):
     house = await visit()
     nana = await house.let_in()
+    await nana.visit()
     moved = house.phone("127.0.0.2", key=nana.key)
     await moved.connect(key=nana.key)
     await moved.hears("waiting")
     (waiting,) = (await house.ask())["result"]["waiting"]
     await house.ask("/answer", request=waiting["id"], yes=True)
+    assert await nana.hears() == guest_door.REFUSED  # nothing more is said to the old address
     await moved.let_in()
     assert moved.key == nana.key and (await moved.visit())["label"] == "Jo"
     assert len((await house.ask())["result"]["guests"]) == 1
@@ -300,15 +331,16 @@ async def test_a_phone_the_router_has_moved(visit):
 async def test_another_site_in_the_same_browser_is_turned_away(visit):
     house = await visit()
     phone = await house.let_in()
-    for origin in ("http://bad.example", "null", "", phone.at.replace("127.0.0.1", "localhost")):
+    for origin in ("http://bad.example", "null", "", phone.at.replace("127.0.0.1", "guests.example.com")):
         assert await phone.turned_away(Origin=origin) == 403, origin
 
 
 # --- what's on the port -----------------------------------------------------------
 
 
-async def test_nothing_of_home_assistants_is_on_the_port(hass, visit, hass_access_token):
+async def test_nothing_of_home_assistants_is_on_the_port(hass, visit, hass_access_token, monkeypatch):
     house = await visit()
+    monkeypatch.setattr(guest_door, "_MOST_COMING", 1000)
     phone = await house.let_in()
     paths = [
         "/auth/authorize", "/auth/providers", "/auth/token", "/api/", "/api/states", "/api/websocket", "/api/config", "/lovelace", "/family-screen", "/manifest.json",
@@ -365,13 +397,97 @@ async def test_it_can_not_be_swamped(hass, visit, monkeypatch):
     assert await nana.ask("light", "light.kitchen_lamp", on=False) is True
 
 
-async def test_a_page_that_never_stops_asking_is_slowed(visit, monkeypatch):
+@pytest.mark.parametrize("raw", ['{"n": 1, "do": "x"}', "rubbish", '{"do": "light"}', None])
+async def test_a_page_that_never_stops_asking_is_closed(visit, monkeypatch, raw):
+    """Whatever it says, or if it's only pinging."""
     house = await visit()
-    monkeypatch.setattr(guest_door, "_MOST_ASKED", 5)
     phone = await house.let_in()
     await phone.visit()
-    done = [await phone.ask("light", "light.kitchen_lamp", on=bool(n % 2)) for n in range(7)]
-    assert done == [True] * 5 + [False] * 2
+    drawn = []
+    live = guest_door.guest_page.live
+    monkeypatch.setattr(guest_door.guest_page, "live", lambda *args: drawn.append(1) or live(*args))
+    for _ in range(guest_door._MOST_ASKED + 5):
+        await (phone.socket.send_str(raw) if raw else phone.socket.ping())
+    assert await phone.hears("never") == 1008
+    assert drawn == []  # and nothing was worked out again for any of it
+
+
+async def test_a_phone_that_is_waiting_has_nothing_to_say(visit):
+    house = await visit()
+    phone = house.phone()
+    await phone.knock((await house.code())["code"])
+    await phone.socket.send_str("x")
+    assert await phone.hears() == 1008
+    (waiting,) = (await house.ask())["result"]["waiting"]
+    await house.ask("/answer", request=waiting["id"], yes=True)
+    await phone.connect(ticket=phone.ticket)  # the grown-up can still say yes to it
+    await phone.let_in()
+
+
+async def test_one_answer_to_a_connection(hass, visit):
+    """Thousands could be asked for down one otherwise, without a code."""
+    await visit()
+    for path in ("/x", "/", "/guest.js"):
+        reader, writer = await asyncio.open_connection("127.0.0.1", door(hass).port)
+        writer.write(f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".encode() * 20)
+        said = await asyncio.wait_for(reader.read(), 5)
+        writer.close()
+        assert said.count(b"HTTP/1.1 ") == 1, path
+
+
+async def test_connecting_over_and_over(hass, visit, monkeypatch):
+    house = await visit()
+    monkeypatch.setattr(guest_door, "_MOST_COMING", 5)
+    phone, other = house.phone("127.0.0.2"), house.phone("127.0.0.1")
+    for n in range(5):
+        async with phone.web.get(phone.at) as reply:
+            assert reply.status == 200
+    with pytest.raises(aiohttp.ClientError):
+        await phone.web.get(phone.at)
+    async with other.web.get(other.at) as reply:
+        assert reply.status == 200
+
+
+async def test_a_phone_with_no_code_can_not_keep_the_rest_out(visit):
+    house = await visit()
+    nana = await house.let_in()
+    bad = house.phone("127.0.0.2")
+    headers = {"Origin": bad.at}
+    kept = [await bad.web.ws_connect(f"{bad.at}/socket", headers=headers) for _ in range(guest_door.MOST_UNSAID_EACH)]
+    assert await bad.turned_away() == 503
+    assert (await nana.visit())["label"] == "Jo"
+    for each in kept:
+        await each.close()
+
+
+async def test_a_lot_of_addresses_guessing_do_not_shut_out_a_new_one(hass, visit):
+    house = await visit()
+    kept = hass.data[guests.GUESTS]
+    for n in range(guests._MOST_REMEMBERED + 20):
+        assert await kept.knock("AAAAAAAA", f"10.0.{n // 250}.{n % 250}") is None
+    assert len(kept._wrong) == guests._MOST_REMEMBERED and "10.0.0.0" not in kept._wrong
+    assert len(await house.phone().knock((await house.code())["code"])) == 4
+
+
+@pytest.mark.parametrize("raw", [b"GARBAGE\r\n\r\n", b"GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n", b"\x16\x03\x01\x02\x00\x01"])
+async def test_nonsense_is_told_nothing(hass, visit, raw):
+    await visit()
+    reader, writer = await asyncio.open_connection("127.0.0.1", door(hass).port)
+    writer.write(raw)
+    writer.write_eof()
+    said = await asyncio.wait_for(reader.read(), 5)
+    writer.close()
+    assert said.startswith(b"HTTP/1.0 400") and said.endswith(b"\r\n\r\n")
+    assert b"aiohttp" not in said and b"Python" not in said and b"nosniff" in said
+
+
+@pytest.mark.parametrize("raw", ['{"key": "\\ud800"}', '{"ticket": "\\ud800"}', '{"key": "é"}'])
+async def test_a_key_that_can_not_be_one(visit, monkeypatch, raw):
+    house = await visit()
+    monkeypatch.setattr(guest_door.asyncio, "sleep", _at_once)
+    phone = await house.phone().connect()
+    await phone.socket.send_str(raw)
+    assert await phone.hears() == guest_door.NOT_KNOWN
 
 
 async def test_a_port_in_use_is_said_and_everything_else_carries_on(hass, visit):
@@ -410,8 +526,24 @@ async def test_with_a_certificate_it_is_encrypted(hass, visit, tmp_path):
     phone = house.phone()
     async with phone.web.get(phone.at.replace("http:", "https:"), ssl=False) as page:
         assert page.status == 200 and "Your visit" in await page.text()
-    with pytest.raises(aiohttp.ClientError):
-        await house.phone("127.0.0.3").web.get(phone.at.replace("http:", "https:"), ssl=False)
+    secure = phone.at.replace("http:", "https:")
+    async with phone.web.ws_connect(f"{secure}/socket", headers={"Origin": secure}, ssl=False) as socket:
+        await socket.send_json({"code": (await house.code())["code"]})
+        assert (await socket.receive_json())["type"] == "ticket"
+    # Somebody outside doesn't get as far as the certificate, and saying nothing costs little
+    reader, writer = await asyncio.open_connection("127.0.0.1", door(hass).port, local_addr=("127.0.0.3", 0))
+    with contextlib.suppress(ConnectionError):
+        assert await asyncio.wait_for(reader.read(), 1) == b""
+    writer.close()
+    many = [await asyncio.open_connection("127.0.0.1", door(hass).port, local_addr=("127.0.0.2", 0)) for _ in range(30)]
+    await asyncio.sleep(0.1)
+    assert len(door(hass).shaking) <= guest_door.MOST_EACH
+    for _, each in many:
+        each.close()
+    await asyncio.sleep(0.1)
+    assert not door(hass).shaking
+    async with phone.web.get(secure, ssl=False) as page:
+        assert page.status == 200
 
 
 async def test_off_until_it_is_switched_on(hass, screen, hass_ws_client):  # noqa: F811
@@ -428,7 +560,7 @@ async def test_off_until_it_is_switched_on(hass, screen, hass_ws_client):  # noq
 async def test_a_babysitters_page(hass, visit):
     house = await visit()
     page = await (await house.let_in()).visit()
-    assert page["emergency"] is None  # nobody has said which country this is
+    assert page["emergency"] == {"number": "999", "dial": "999"}
     assert page["call"] == [{"name": "Jo", "number": "07700 900123", "note": "Next door", "dial": "07700900123"}]
     assert page["bedtimes"] == [{"name": "Pip", "time": "19:00", "note": "One story"}, {"name": "Ella", "time": "20:15", "note": ""}]
     assert page["allergies"] == ALLERGIES  # to the letter
@@ -443,12 +575,19 @@ async def test_a_babysitters_page(hass, visit):
 
 
 async def test_the_number_for_an_emergency_is_the_countrys_or_the_owners(hass, visit):
-    house = await visit()
-    hass.config.country = "GB"
-    phone = await house.let_in()
-    assert (await phone.visit())["emergency"] == {"number": "999", "dial": "999"}
+    house = await visit(babysitter=["today"], grandparent=[])
+    sitter = await house.let_in()
+    assert (await sitter.visit())["emergency"]["number"] == "999"  # with "who to call" not ticked
+    assert (await (await house.let_in("grandparent", "127.0.0.2", label="Nana")).visit())["emergency"]["number"] == "999"
     await settle(hass, safety={"emergency_number": "112"})
-    assert (await phone.visit())["emergency"]["number"] == "112"
+    assert (await sitter.visit())["emergency"]["number"] == "112"
+    # One that would dial something else isn't guessed at, and the page is told there's none
+    for wrong in ("999 or 112", "", "ask Sam"):
+        await settle(hass, safety={"emergency_number": wrong})
+        assert (await sitter.visit())["emergency"] is None
+    await settle(hass, safety={})
+    hass.config.country = "FR"
+    assert (await sitter.visit())["emergency"] is None
 
 
 async def test_nothing_a_guest_should_not_know_is_on_it(hass, visit):
@@ -469,6 +608,18 @@ async def test_trips_are_never_on_it(hass, visit):
     assert [each["title"] for each in page["today"]] == ["Swimming lesson"] and len(page["week"]) == 6
     for private in ("Rome", "Hotel", "Surprise"):
         assert private not in str(page)
+
+
+async def test_nor_on_the_menu(hass, visit):
+    house = await visit()
+    dinners = next(each for each in hass.data["calendar"].entities if each.entity_id == "calendar.dinners")
+    dinners._titles = ("Secret surprise cake for Jo", "Everyone at Nana's", "House empty until 9", "Weekend in Paris", "Fish pie")
+    assert (await (await house.let_in()).visit())["meals"] == ["Fish pie"]
+
+
+async def test_allergies_ticked_and_left_blank_are_not_said_to_be_none(hass, visit):
+    house = await visit(allergies=None)
+    assert (await (await house.let_in()).visit())["allergies"] == ""
 
 
 async def test_a_grandparent_and_a_friend_have_what_was_ticked(visit):
@@ -528,8 +679,9 @@ async def test_nothing_outside_the_rooms_that_were_picked(hass, visit):
     assert house.bedroom._attr_is_on is False and house.bedroom_speaker.did == house.tv.did == []
 
 
-async def test_no_lock_door_camera_or_switch_by_name(hass, visit):
+async def test_no_lock_door_camera_or_switch_by_name(hass, visit, monkeypatch):
     house = await visit()
+    monkeypatch.setattr(guest_door, "_MOST_ASKED", 1000)
     phone = await house.let_in()
     await phone.visit()
     calls = []
@@ -561,6 +713,46 @@ async def test_a_group_with_something_from_another_room_in_it(hass, visit):
     for entity_id in ("light.everywhere", "light.odd", "light.nested"):
         assert await phone.ask("light", entity_id, on=True) is False
     assert await phone.ask("light", "light.all_here", on=True) is True
+
+
+async def test_groups_that_say_what_is_in_them_the_other_way(hass, visit):
+    """Home Assistant's own helper for an integration's groups says it as `group_entities`."""
+    house = await visit()
+
+    class Zone(Lamp):
+        def __init__(self, name, *members):
+            super().__init__(name)
+            self.group = GenericGroup(self, list(members))
+
+    class Odd(Lamp):
+        _attr_extra_state_attributes = {"group_entities": "light.kitchen_lamp"}
+
+    await add(hass, "light", "Kitchen", Zone("Fine", "light.kitchen_lamp"), Zone("Zone", "light.kitchen_lamp", "light.bedroom_lamp"), Odd("Odd one"))
+    await add(hass, "light", "Kitchen", Zone("Nested zone", "light.zone"))
+    phone = await house.let_in()
+    assert [each["name"] for each in (await phone.visit())["lights"][0]["things"]] == ["Fine", "Kitchen lamp"]
+    for entity_id in ("light.zone", "light.nested_zone", "light.odd_one"):
+        assert await phone.ask("light", entity_id, on=True) is False
+    assert house.bedroom._attr_is_on is False
+
+
+async def test_a_guest_can_not_make_it_very_loud(visit):
+    house = await visit()
+    phone = await house.let_in()
+    assert (await phone.visit())["music"][0]["things"][0]["most"] == 70
+    assert await phone.ask("music", "media_player.kitchen_speaker", press="volume", level=71) is False and house.speaker.did == []
+    assert await phone.ask("music", "media_player.kitchen_speaker", press="volume", level=70) is True
+
+
+async def test_a_friend_has_only_the_heating_in_their_rooms(hass, visit):
+    house = await visit(friend=["heating"], babysitter=["heating"])
+    friend, sitter = await house.let_in("friend"), await house.let_in("babysitter", "127.0.0.2")
+    assert (await friend.visit())["heating"] == [] and len((await sitter.visit())["heating"]) == 1
+    for do, more in (("warmer", {}), ("heat", {"to": 20}), ("as_before", {})):
+        assert await friend.ask(do, "climate.hall", **more) is False
+    assert house.hall.did == []
+    er.async_get(hass).async_update_entity("climate.hall", area_id=ar.async_get(hass).async_get_area_by_name("Kitchen").id)
+    assert await friend.ask("warmer", "climate.hall") is True
 
 
 async def test_what_was_not_ticked_can_not_be_asked_for(visit):
@@ -634,6 +826,43 @@ async def test_an_open_page_closes_itself_at_the_end(hass, visit, freezer):
     assert await phone.hears() == guest_door.ENDED
 
 
+async def test_nothing_more_is_said_once_it_has_ended(visit, monkeypatch):
+    """A machine's clock that has been put right jumps past the end, and no timer goes with it."""
+    house = await visit()
+    phone = await house.let_in()
+    await phone.visit()
+    Clock(monkeypatch).tick(timedelta(days=2))
+    await house.lamp.async_turn_off()
+    assert await phone.hears() == guest_door.ENDED
+
+
+async def test_a_page_checks_before_it_says_anything(hass, visit, freezer):
+    said = []
+
+    async def send(what):
+        said.append(what)
+
+    house = await visit()
+    page = guest_door._Page(hass, entry_of(hass).options, door(hass)._heat, {"kind": "babysitter"}, send, lambda: False)
+    await page._live()
+    await page._day()
+    assert house and said == []
+
+
+async def test_a_yes_nobody_has_collected_can_be_taken_back(visit, monkeypatch):
+    house = await visit()
+    monkeypatch.setattr(guest_door.asyncio, "sleep", _at_once)
+    phone = house.phone()
+    await phone.knock((await house.code())["code"])
+    await phone.leave()
+    (waiting,) = (await house.ask())["result"]["waiting"]
+    (listed,) = (await house.ask("/answer", request=waiting["id"], yes=True))["result"]["guests"]
+    assert listed["label"] == "Jo" and listed["seen"] is None
+    assert (await house.ask("/remove", guest=listed["id"]))["result"]["guests"] == []
+    await phone.connect(ticket=phone.ticket)
+    assert await phone.hears() == guest_door.NOT_KNOWN
+
+
 async def test_taking_it_back_closes_the_page_at_once(hass, visit, monkeypatch):
     house = await visit()
     monkeypatch.setattr(guest_door.asyncio, "sleep", _at_once)
@@ -683,12 +912,22 @@ async def test_switching_guests_off_or_removing_it_all(hass, visit, hass_storage
     at = phone.at
     await phone.visit()
     await settle(hass, guests={"on": False})
-    assert await phone.hears() == 1001 and door(hass) is None
+    assert await phone.hears() == guest_door.OFF and door(hass) is None
     with pytest.raises(aiohttp.ClientError):
         await phone.web.get(at)
     await hass.config_entries.async_remove(entry_of(hass).entry_id)
     await hass.async_block_till_done()
     assert not [name for name in hass_storage if name.endswith((".guests", ".guest_heat"))]
+
+
+async def test_what_is_kept_goes_at_the_end_even_with_guests_off(hass, visit, hass_storage, freezer):
+    house = await visit()
+    page = await (await house.let_in()).visit()
+    await settle(hass, guests={"on": False})
+    freezer.move_to(dt_util.parse_datetime(page["until"]) + timedelta(minutes=1))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    assert [value["data"] for name, value in hass_storage.items() if name.endswith(".guests")] == [{}]
 
 
 async def test_the_code_and_its_square(hass, visit):
@@ -717,8 +956,17 @@ async def test_the_settings(hass, visit):
 
     assert await save(rest={"screen": {**PICKED, "on": False}}) == {"base": "guests_need_screen"}
     form = await hass.config_entries.options.async_init(entry.entry_id)
-    no_limits = await hass.config_entries.options.async_configure(form["flow_id"], {"screen": PICKED, "guests": {"on": True, "port": 8140, "babysitter": ["heating"]}})
+    no_limits = await hass.config_entries.options.async_configure(form["flow_id"], {"screen": PICKED, "guests": {"on": True, "port": 8140, **{kind: ["heating"] for kind in ("babysitter", "grandparent", "friend")}}})
     assert no_limits["errors"] == {"base": "guests_need_limits"}
+    hass.config.country = "FR"  # no number is known there, and it isn't guessed
+    assert await save() == {"base": "guests_need_number"}
+    assert await save(rest={"safety": {"emergency_number": "15 or 112"}}) == {"base": "guests_need_number"}
+    hass.config.country = "GB"
+    # Typed, and nobody would see them. It's said once, and then it's up to the owner
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    typed = {"screen": PICKED, "guests": {"on": True, "port": 8140, "babysitter": ["today"], "grandparent": [], "friend": [], "allergies": "Peanuts", "bedtimes": []}}
+    warned = await hass.config_entries.options.async_configure(form["flow_id"], typed)
+    assert warned["errors"] == {"base": "guests_allergies_not_shown"}
     kitchen = ar.async_get(hass).async_get_area_by_name("Kitchen").id
     assert await save(shared_rooms=[kitchen], rest={"children": {"older_rooms": [kitchen]}}) == {"base": "guests_childs_room"}
     assert await save(address="http://guests.example.com") == {"base": "guests_address"}

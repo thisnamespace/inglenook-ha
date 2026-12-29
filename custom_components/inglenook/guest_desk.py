@@ -28,6 +28,7 @@ from .guests import CHANGED, CODE_LASTS, GUESTS, LONGEST_LABEL, Guests, may_let_
 _LOGGER = logging.getLogger(__name__)
 _READY = f"{DOMAIN}_guests_ready"
 _DOOR = f"{DOMAIN}_guest_door"
+_KEPT = f"{DOMAIN}_guests_kept"
 _ISSUES = ("guest_port", "guest_certificate")
 
 
@@ -43,9 +44,11 @@ async def async_open_guests(hass: HomeAssistant, entry: ConfigEntry) -> None:
             websocket_api.async_register_command(hass, command)
     settings = entry.options.get(CONF_GUESTS, {})
     trouble = None
+    # Read even while guests are off, so what's kept about them still goes when their time is up
+    guests = hass.data[_KEPT] = Guests(hass, entry.entry_id)
+    await guests.async_load()
     if settings.get(CONF_GUESTS_ON):
-        guests = hass.data[GUESTS] = Guests(hass, entry.entry_id)
-        await guests.async_load()
+        hass.data[GUESTS] = guests
         door = Door(hass, entry.options, guests, heat)
         try:
             await door.async_open()
@@ -69,10 +72,12 @@ async def async_open_guests(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 
 async def async_close_guests(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    if guests := hass.data.pop(GUESTS, None):
+    hass.data.pop(GUESTS, None)
+    if guests := hass.data.pop(_KEPT, None):
         guests.async_stop()
     if door := hass.data.pop(_DOOR, None):
-        await door.async_close()
+        # Switched off, or only starting again with a changed setting
+        await door.async_close(for_good=bool(entry.disabled_by) or not entry.options.get(CONF_GUESTS, {}).get(CONF_GUESTS_ON))
     if heat := hass.data.pop(HEAT, None):
         if entry.disabled_by:  # there'd be nobody to put it back later
             await heat.async_finish()
