@@ -256,7 +256,9 @@ def false_alarm_words(room: str | None) -> tuple[str, str]:
     return "Said to be a false alarm", f"Someone {f'in the {room}' if room else 'at home'} says it was a false alarm. It's still worth checking."
 
 
-def told_it_was_false(child: bool) -> str:
+def told_it_was_false(child: bool, phones: bool = True) -> str:
+    if not phones:  # nobody was told, so it can't say they've been told again
+        return "Okay! I'm glad it was a mistake. You're not in trouble." if child else "All right, I'm glad it's nothing."
     return "Okay, I've told the grown-ups it was a mistake. You're not in trouble." if child else "All right, I've told them it was a false alarm."
 
 

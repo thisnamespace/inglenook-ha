@@ -165,6 +165,13 @@ async def test_a_false_alarm_is_passed_on_quietly(home):
     assert len(told) == 6
 
 
+async def test_a_false_alarm_with_no_phone_to_tell(home):
+    say, told = await home({"phones": []})
+    assert "0800 111 999" in await say("I can smell gas")
+    assert await say("false alarm") == "All right, I'm glad it's nothing."
+    assert told == []
+
+
 async def test_nobody_is_told_of_a_false_alarm_when_there_was_none(home):
     say, told = await home()
     await say("he hits me")
