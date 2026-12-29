@@ -376,6 +376,10 @@ screen, at `/family-screen`, that any browser at home can open. It's a corkboard
 nobody is using it. A touch opens plain pages for today, the week, meals, chores and
 shopping, and it goes back to the corkboard after 2 minutes, unless that's changed.
 
+Each note shows as much as there's room for, then says how many more there are. Touch a note
+to open its whole list, and tick things off there. Anywhere else opens today. A TV that
+can't be touched can be asked aloud, such as "show me the shopping list".
+
 - `board.py` reads the calendars and lists that were picked, live, and stores none of them.
   `planner.py` lays out the week and `screen/board.js` draws it.
 - Anyone in the room can see it. Trips are left out by the same rule as what's read
@@ -418,6 +422,31 @@ corkboard shows one at a time, large, soonest first, and they take turns.
 - Only someone signed in can fetch one, and none is ever sent to a model. The date is
   typed in, because nothing here reads the flyer.
 - A pin isn't checked for trips, because someone chose to put it there.
+
+### What's playing
+
+Off until its box is switched on, and it needs music and TVs ticked as something a room may
+do. Then a record player shows on the corkboard while music is on, with the album's cover on
+the record. A film gets a cinema ticket. Touch it, or say "show me what's playing", for the
+buttons: pause, skip, volume, back and forward in a film, and other rooms to play it in.
+
+- The sound comes from the home's own speakers and TVs. The screen is only the remote, and
+  it doesn't start anything new. Ask for that aloud.
+- `playing.py` shows only players that are shown to Assist, in the screen's own room or one
+  that shares its space. So give each one a room in Home Assistant. A phone or browser
+  signed in to Home Assistant, with no room picked, shows them all.
+- A child's screen keeps to its own room. Nothing can be added to a child's room from
+  another screen.
+- Each player gets only the buttons Home Assistant says it can do. Another room is offered
+  only if both speakers can be grouped and come from the same integration. If you take out
+  the speaker that started it, some makes stop the rest too.
+- Home Assistant fetches the covers, often from the music service, as it does for its own
+  pages. Titles and covers are never sent to an AI, and none are kept.
+- To try it with no speaker, copy `tools/pretend_players` into `custom_components`, add
+  `pretend_players:` to `configuration.yaml` and restart. That's two speakers and a TV that
+  make no sound, with invented songs and a film.
+- Something paused for half an hour is taken down. So is anything with no title, and
+  Inglenook's own announcements never show.
 
 ### Timers
 

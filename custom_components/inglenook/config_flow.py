@@ -73,6 +73,7 @@ from .const import (
     CONF_SCREEN_ON,
     CONF_SCREEN_PICTURE,
     CONF_SCREEN_PINS,
+    CONF_SCREEN_PLAYING,
     CONF_SCREEN_REST,
     CONF_SCREEN_SEND,
     CONF_SCREEN_SEND_TV,
@@ -238,6 +239,9 @@ def _screen_form(kept: dict[str, Any]) -> section:
                 },
                 vol.Required(
                     CONF_SCREEN_PINS, default=kept.get(CONF_SCREEN_PINS, False)
+                ): BooleanSelector(),
+                vol.Required(
+                    CONF_SCREEN_PLAYING, default=kept.get(CONF_SCREEN_PLAYING, False)
                 ): BooleanSelector(),
                 vol.Required(
                     CONF_SCREEN_PICTURE, default=kept.get(CONF_SCREEN_PICTURE, False)

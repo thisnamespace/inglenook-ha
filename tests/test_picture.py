@@ -23,7 +23,7 @@ def test_the_screen_has_every_picture_and_font_it_asks_for():
     code = (FOLDER / "screen/board.js").read_text() + (FOLDER / "picture.py").read_text()
     pins = re.search(r"const PINS = \[(.*?)\]", code)[1]
     things = {f"pin-{each}" for each in re.findall(r'"(\w+)"', pins)}
-    things |= set(re.findall(r'_real\("\w+", "[\w -]+", "([\w-]+)"', code)) | {"page", "card", "photo", "sticky", "menu-open", "timer-1", "timer-2", "timer-3"}
+    things |= set(re.findall(r'_real\("\w+", "[\w -]+", "([\w-]+)"', code)) | {"page", "card", "photo", "sticky", "menu-open", "timer-1", "timer-2", "timer-3", "player", "player-off"}
     assert {"clock", "menu", "planner", "sticky-pink"} <= things
     assert {each.stem for each in (FOLDER / "screen/real").glob("*.webp")} == things
     for name in re.findall(r'"?[\w ]+"?: "([\w-]+)"', re.search(r"const FONTS = \{(.*?)\}", code)[1]):

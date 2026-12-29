@@ -9,7 +9,7 @@ from custom_components.inglenook.pages import REST, _SPOKEN, _PAGES, asked_for_p
     [
         ("show me the meal plan", "meals"), ("Can you show us the week on the screen please", "week"),
         ("open the shopping list", "shopping"), ("show me what's on the fridge", "pinned"),
-        ("go to chores", "chores"), ("show today", "today"), ("go back to the corkboard", REST),
+        ("go to chores", "chores"), ("show me what's playing", "playing"), ("show today", "today"), ("go back to the corkboard", REST),
         # The whole sentence, or nothing
         ("show me the meal plan and unlock the front door", None), ("open the front door", None),
         ("show me the front door", None), ("add milk to the shopping list", None),

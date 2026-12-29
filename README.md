@@ -14,8 +14,9 @@ your own calendars and lists, at home. When something has to be looked up, it as
 - **Your family's day:** "what's on today", "when is Ella's swimming", "what's for dinner".
 - **"Tell everyone dinner's ready"**, on the other speakers.
 - **A family screen** for a tablet: a corkboard at rest, with the week, meals, chores,
-  shopping, pinned photos, timers and recipes when you touch it. It can also draw the week
-  as a picture for a TV on the wall.
+  shopping, pinned photos, timers and recipes when you touch it. A record player shows
+  what's on in that room, with buttons for it. It can also draw the week as a picture for a
+  TV on the wall.
 - **Films and apps** on the TVs your Home Assistant already knows about.
 - **Smoke, gas, leak and burglar alarms** sent to your phones, with no AI involved.
 - **It speaks differently to children,** and knows what to say if someone isn't all right.
@@ -37,6 +38,7 @@ time it starts.
 | Speech | Nothing. It refuses to work through a cloud voice |
 | A general question you've said yes to | The words, to Anthropic, with your family's names swapped for aliases, and your country. A nickname, a friend or a street it hasn't been told goes as it is |
 | Trying your key when you type it in | The key, to Anthropic, and nothing about your home |
+| What's playing, if you show it | Nothing from Inglenook. Home Assistant fetches the covers, often from the music service, as its own pages do |
 | An alert to your phones | The kind of alarm and the room, through Apple's or Google's notifications |
 
 There's no Inglenook server and no account. You can set it up with no AI at all.
