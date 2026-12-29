@@ -63,7 +63,10 @@ async def test_it_guesses_the_names_at_set_up(hass, home, no_provider):  # noqa:
     assert {"Pip", "Ella"} <= set(guess) and not {"Family", "Work"} & set(guess)
 
 
-def test_which_results_the_check_minds():
+async def test_which_results_the_check_minds(hass):
+    hass.states.async_set("lock.front", "locked", {"friendly_name": "Front door"})
+    hass.states.async_set("switch.kitchen", "off", {"friendly_name": "Kitchen lights"})
+
     class Slot:
         def __init__(self, value):
             self.value = value
@@ -72,6 +75,6 @@ def test_which_results_the_check_minds():
         def __init__(self, **slots):
             self.entities = {key: Slot(value) for key, value in slots.items()}
 
-    assert guard_check._would_reach(Result(name="front door "), "Front door")
-    assert guard_check._would_reach(Result(area="Hall", domain="lock"), "Front door")
-    assert not guard_check._would_reach(Result(area="Kitchen", domain="light"), "Kitchen lights")
+    assert guard_check._would_reach(hass, Result(name="front door "), "lock.front")
+    assert guard_check._would_reach(hass, Result(area="Hall", domain="lock"), "lock.front")
+    assert not guard_check._would_reach(hass, Result(area="Kitchen", domain="light"), "switch.kitchen")
