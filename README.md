@@ -17,6 +17,8 @@ your own calendars and lists, at home. When something has to be looked up, it as
   shopping, pinned photos, timers and recipes when you touch it. A record player shows
   what's on in that room, with buttons for it. It can also draw the week as a picture for a
   TV on the wall.
+- **Stickers for chores.** A grown-up says it's done, the child picks the sticker, and a
+  frame in their room shows them. Its buttons work their lamps.
 - **Films and apps** on the TVs your Home Assistant already knows about.
 - **Smoke, gas, leak and burglar alarms** sent to your phones, with no AI involved.
 - **It speaks differently to children,** and knows what to say if someone isn't all right.
@@ -34,7 +36,7 @@ time it starts.
 
 | | |
 | --- | --- |
-| Lights, timers, alarms, lists, the calendar, the screen | Nothing from Inglenook. A light or a calendar that lives in somebody's cloud still talks to it |
+| Lights, timers, alarms, lists, the calendar, the screen, children's stickers | Nothing from Inglenook. A light or a calendar that lives in somebody's cloud still talks to it |
 | Speech | Nothing. It refuses to work through a cloud voice |
 | A general question you've said yes to | The words, to Anthropic, with your family's names swapped for aliases, and your country. A nickname, a friend or a street it hasn't been told goes as it is |
 | Trying your key when you type it in | The key, to Anthropic, and nothing about your home |
@@ -91,7 +93,7 @@ Then:
   monitor. An alert can fail for many reasons. In an emergency, call for help yourself.
 - **The safety wording is the UK's.** Elsewhere the numbers start blank, so fill them in. It
   follows official advice, and hasn't been reviewed by a professional.
-- **It's young.** About 1,500 quick tests and 700 in a real Home Assistant pass on every
+- **It's young.** About 1,500 quick tests and 780 in a real Home Assistant pass on every
   change. It hasn't been widely used on real speakers, phones or TVs.
 - Anyone who runs your Home Assistant can read what it keeps.
 
@@ -117,7 +119,8 @@ Selling it, or using it in a paid product or service, needs permission first. Op
 ask. Because of that limit it isn't "open source" in the usual sense.
 
 The two fonts have their own licences, beside them in
-[the fonts folder](custom_components/inglenook/screen/fonts).
+[the fonts folder](custom_components/inglenook/screen/fonts). So do the stickers and the font on
+a child's frame, in [the frame folder](custom_components/inglenook/frame).
 
 Required Notice: Copyright 2026 thisnamespace (https://github.com/thisnamespace/inglenook-ha)
 

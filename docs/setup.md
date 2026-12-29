@@ -537,6 +537,47 @@ round it, put that border's name in place of `none`.
 Try the first action by hand in Home Assistant's developer tools before relying on it. A
 picture sent to a TV is a copy, and stays there until it's deleted from the TV.
 
+### Stickers for chores
+
+A grown-up says a chore is done, on their phone or tablet, and the child picks a sticker for
+it. The stickers lead to something they're saving for.
+
+In Settings, Devices and services, Inglenook, choose "Add a child's chores". Give a first
+name, up to four chores and what they're saving for. The family screen then has a Stickers
+page for anyone signed in to Home Assistant.
+
+- **A wall screen never has the page**, so nobody can tick their own chores there.
+- There are 170 stickers and three themes. Both are kept against the child, and what they
+  pick most comes first.
+- "Take it back" undoes one. At midnight the chores are ready again and the stickers stay.
+- Nothing marks a chore that wasn't done, and children are never shown side by side.
+- It's all kept on this machine. Nothing here is sent to an AI.
+
+**A frame in their room.** Any screen that can fetch a picture will do. On the Stickers page
+an administrator chooses "Make its address", shown once. It gives an 800 x 480 picture in the
+six colours a colour e-paper screen can print.
+
+- The address gives that picture, turns the lamps you picked on or off, and makes them
+  brighter or dimmer. It can do nothing else, and only works on the home network.
+- The lamps have to be in that child's room. One that's moved out stops working from there.
+- Only a fingerprint of the address is stored. Making a new one stops the old one, and so
+  does taking the child away.
+- It isn't encrypted unless Home Assistant uses https. The picture has a first name and
+  chores on it, so keep guests on their own network.
+
+`docs/childs-frame/childs-frame.yaml` sets up a Seeed reTerminal E1002 with ESPHome. It asks
+every 15 seconds whether anything has changed, and fetches the picture only when it has. The
+paper then takes about half a minute to change. **It passes ESPHome's own check, and hasn't
+been tried on a real one.**
+
+- The three buttons along the top are dimmer, brighter, and on or off. The picture shows
+  which is which, and leaves that out if no lamps are picked.
+- Leave it plugged in. On battery it would have to sleep, and a lamp would be slow to answer.
+- The first time, it has to be set up over a USB cable.
+
+The stickers are from Microsoft's Fluent Emoji (MIT) and the font is Fredoka (SIL Open Font
+License). Their licences are in the `frame` folder. `tools/childs_frame` makes the pictures.
+
 ### On a wall
 
 **Don't leave a tablet signed in to Home Assistant where a visitor can reach it.** Any Home
