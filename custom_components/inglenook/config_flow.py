@@ -39,11 +39,10 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CHILD,
-    CONF_CHILD_CHORES,
-    CONF_CHILD_GOAL,
+    CONF_CHILD_DARK_FROM,
+    CONF_CHILD_DARK_UNTIL,
     CONF_CHILD_LAMPS,
     CONF_CHILD_NAME,
-    CONF_CHILD_REWARD,
     CONF_CHILD_ROOM,
     CONF_ALOUD,
     CONF_ALWAYS,
@@ -107,7 +106,6 @@ from .alerts import phones
 from .brain import key_problem
 from .controls import ALARMS, ANNOUNCE, CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .finding import every_app
-from .frame_picture import FEWEST_STICKERS, MOST_CHORES, MOST_STICKERS
 from .levels import BALANCED, LEVELS
 from .names import guessed
 from .permission import LEARN, MODES, TOPICS
@@ -453,7 +451,8 @@ class InglenookConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class ChildFrameFlow(config_entries.ConfigSubentryFlow):
-    """A child, their chores, and what they're saving stickers for."""
+    """A child, their room and the lamps in it. A grown-up picks chores and presents on the
+    Stickers page, where they're quick to change."""
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> config_entries.SubentryFlowResult:
         return await self._ask("user", user_input, {})
@@ -464,16 +463,9 @@ class ChildFrameFlow(config_entries.ConfigSubentryFlow):
     async def _ask(self, step: str, typed: dict[str, Any] | None, kept: dict[str, Any]) -> config_entries.SubentryFlowResult:
         errors: dict[str, str] = {}
         if typed is not None:
-            typed = {
-                **typed,
-                CONF_CHILD_NAME: " ".join(typed[CONF_CHILD_NAME].split()),
-                CONF_CHILD_CHORES: list(dict.fromkeys(tidy for each in typed.get(CONF_CHILD_CHORES, []) if (tidy := " ".join(each.split())))),
-                CONF_CHILD_GOAL: int(typed[CONF_CHILD_GOAL]),
-            }
+            typed = {**typed, CONF_CHILD_NAME: " ".join(typed[CONF_CHILD_NAME].split())}
             if not typed[CONF_CHILD_NAME]:
                 errors[CONF_CHILD_NAME] = "no_name"
-            if not 1 <= len(typed[CONF_CHILD_CHORES]) <= MOST_CHORES:
-                errors[CONF_CHILD_CHORES] = "how_many_chores"
             if not errors and step == "user":
                 return self.async_create_entry(title=typed[CONF_CHILD_NAME], data=typed)
             if not errors:
@@ -487,15 +479,12 @@ class ChildFrameFlow(config_entries.ConfigSubentryFlow):
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_CHILD_NAME, default=kept.get(CONF_CHILD_NAME, "")): TextSelector(),
-                    vol.Required(CONF_CHILD_CHORES, default=kept.get(CONF_CHILD_CHORES, [])): TextSelector(TextSelectorConfig(multiple=True)),
-                    vol.Required(CONF_CHILD_REWARD, default=kept.get(CONF_CHILD_REWARD, "")): TextSelector(),
-                    vol.Required(CONF_CHILD_GOAL, default=kept.get(CONF_CHILD_GOAL, MOST_STICKERS)): NumberSelector(
-                        NumberSelectorConfig(min=FEWEST_STICKERS, max=MOST_STICKERS, step=1, mode=NumberSelectorMode.SLIDER)
-                    ),
                     vol.Optional(CONF_CHILD_ROOM, description={"suggested_value": kept.get(CONF_CHILD_ROOM)}): AreaSelector(),
                     vol.Optional(CONF_CHILD_LAMPS, default=kept.get(CONF_CHILD_LAMPS, [])): EntitySelector(
                         EntitySelectorConfig(domain="light", multiple=True)
                     ),
+                    vol.Optional(CONF_CHILD_DARK_FROM, description={"suggested_value": kept.get(CONF_CHILD_DARK_FROM, "19:00:00" if step == "user" else None)}): TimeSelector(),
+                    vol.Optional(CONF_CHILD_DARK_UNTIL, description={"suggested_value": kept.get(CONF_CHILD_DARK_UNTIL, "07:00:00" if step == "user" else None)}): TimeSelector(),
                 }
             ),
         )

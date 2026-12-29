@@ -466,7 +466,11 @@ class InglenookBoard extends HTMLElement {
     if (this._hass.onTheWall || this._sheet) return;
     try {
       const { StickerSheet } = await import(`./stickers.js${NEW}`);
-      const sheet = new StickerSheet({ el, files: this._files, stamp: NEW, ask: (what, more) => this._hass.callWS({ type: `inglenook/stickers${what}`, ...more }), changed: () => this._draw(), using: () => this._inUse(), owner: Boolean(this._hass.user?.is_admin) });
+      const sheet = new StickerSheet({ el, files: this._files, stamp: NEW, smaller,
+        ask: (what, more) => this._hass.callWS({ type: `inglenook/stickers${what}`, ...more }),
+        look: async (which) => { const reply = await this._hass.fetchWithAuth(`/api/inglenook/stickers/${which}`); if (!reply.ok) throw new Error(); return reply.blob(); },
+        send: async (which, body) => { const reply = await this._hass.fetchWithAuth(`/api/inglenook/stickers/${which}`, { method: "POST", body }); const said = await reply.json().catch(() => ({})); if (!reply.ok) throw new Error(said.message); return said; },
+        changed: () => this._draw(), using: () => this._inUse(), owner: Boolean(this._hass.user?.is_admin) });
       await sheet.read();
       if (!sheet.children.length) return;
       this._sheet = sheet;
@@ -476,7 +480,7 @@ class InglenookBoard extends HTMLElement {
 
   /** Nobody loses what they were typing, or the sticker they were choosing. */
   get _busy() {
-    return Boolean(this._form || this._sheet?.picking);
+    return Boolean(this._form || this._sheet?.busy);
   }
 
   _resting() {
