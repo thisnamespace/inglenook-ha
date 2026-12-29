@@ -9,6 +9,9 @@ from .watch import plain
 _OFF_A_LIST = re.compile(
     r"^(?:(?:please|can you) )?(?:take|tick|cross|check|knock|remove|delete) (?:the )?(?P<item>[\w' ]+?) (?:off|from)(?: of| from)? (?:the |my |our )?(?P<list>[\w' ]+?)(?: list)?(?: please)?$"
 )
+_OFF_FIRST = re.compile(
+    r"^(?:(?:please|can you) )?(?:tick|cross|check|mark|knock) off (?:the )?(?P<item>[\w' ]+?) (?:on|from|off) (?:the |my |our )?(?P<list>[\w' ]+?) list(?: please)?$"
+)
 _START = re.compile(r"^(?:(?:please|can you) )?(?:turn on|switch on|put on|start|set|run|do|activate|time for)(?: the| up)? (?P<name>.+?)(?: scene| mode)?(?: please)?$")
 _TWO = re.compile(
     r"^(?P<do>(?:(?:please|can you) )?(?:turn|switch) (?:on|off)) (?:the )?(?P<one>[\w' ]+?) and (?:the )?(?P<two>[\w' ]+?)(?: please)?$"
@@ -20,7 +23,8 @@ _A_VERB = re.compile(
 
 def off_a_list(text: str) -> str | None:
     """Ticked off, never deleted, so a mistake can be put back."""
-    match = _OFF_A_LIST.match(plain(text))
+    said = plain(text)
+    match = _OFF_FIRST.match(said) or _OFF_A_LIST.match(said)
     return f"check off {match['item']} from the {match['list']} list" if match else None
 
 

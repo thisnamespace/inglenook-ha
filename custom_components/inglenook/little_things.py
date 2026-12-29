@@ -7,11 +7,12 @@ from random import choice, randint
 
 from .convert import _number, _NUMBER
 from .day import _ordinal
-from .family import plain
+from .family import days_in, plain
 
 _DATE = re.compile(
     r"what(?:'s| is)? (?:the )?(?:day|date)(?: is it| is today| today)*|what(?:'s| is) today(?:'s date)?|what day of the week is it(?: today)?"
 )
+_DATE_THEN = re.compile(r"what(?:'s| is)? (?:the )?(?:day of the week|day|date)(?: is it| is| was it)? (?P<day>.+)")
 _OF = re.compile(rf"(?:what's|what is|work out|calculate)? ?(?P<a>{_NUMBER}) ?(?:percent|per cent|%) of (?P<b>{_NUMBER})")
 _SUM = re.compile(
     rf"(?:(?:what's|what is|work out|calculate|how much is) )?(?P<a>{_NUMBER}) (?P<do>plus|add|and|minus|take away|times|multiplied by|x|divided by|\+|-|\*|/) (?P<b>{_NUMBER})"
@@ -24,6 +25,8 @@ def little_thing(text: str, today: date) -> str | None:
     said = plain(text)
     if _DATE.fullmatch(said):
         return f"It's {today:%A} the {_ordinal(today.day)} of {today:%B}."
+    if (match := _DATE_THEN.fullmatch(said)) and (then := days_in(match["day"], today)) and then.one:
+        return f"It's {then.first:%A} the {_ordinal(then.first.day)} of {then.first:%B}."
     if re.fullmatch(r"(?:flip|toss)(?: me)? a coin|heads or tails", said):
         return f"It's {choice(('heads', 'tails'))}."
     if re.fullmatch(r"(?:roll|throw)(?: me)? (?:a|the) (?:dice|die)", said):

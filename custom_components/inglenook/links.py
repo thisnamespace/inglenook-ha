@@ -174,8 +174,8 @@ class ScreenPage(HomeAssistantView):
     name = "inglenook:screen"
     requires_auth = False
 
-    def __init__(self, files: str, age: int) -> None:
-        self._page = _PAGE.replace("FILES", files).replace("AGE", str(age))
+    def __init__(self, files: str, age: str) -> None:
+        self._page = _PAGE.replace("FILES", files).replace("AGE", age)
 
     async def get(self, request: web.Request) -> web.Response:
         return web.Response(
@@ -198,7 +198,7 @@ _PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Family screen">
-<link rel="icon" href="FILES/real/pin-red.webp"><link rel="stylesheet" href="FILES/wall.css?AGE"></head>
+<link rel="icon" href="FILES/real/pin-red.webp?AGE"><link rel="stylesheet" href="FILES/wall.css?AGE"></head>
 <body><div class="told"><h1>Family screen</h1><p>One moment. If this doesn&rsquo;t change, this browser is too old to show it.
 It needs Safari 16, Chrome 105 or Firefox 110, or anything newer.</p></div>
 <script type="module" src="FILES/wall.js?AGE"></script></body></html>
@@ -212,7 +212,7 @@ class ScreenSocket(HomeAssistantView):
     name = "api:inglenook:screen"
     requires_auth = False
 
-    def __init__(self, links: Callable[[], Links | None], commands: Mapping[str, tuple], photo: Callable, frame: Callable, age: int) -> None:
+    def __init__(self, links: Callable[[], Links | None], commands: Mapping[str, tuple], photo: Callable, frame: Callable, age: str) -> None:
         self._links, self._photo, self._frame, self._age = links, photo, frame, age
         self._commands = {name: found for name, found in commands.items() if name in MAY}
 

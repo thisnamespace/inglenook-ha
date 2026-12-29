@@ -8,6 +8,10 @@ from custom_components.inglenook.everyday_words import a_scene, off_a_list, each
     ("take milk off the shopping list", "check off milk from the shopping list"),
     ("tick lay the table off the chores", "check off lay the table from the chores list"),
     ("remove eggs from the shopping list please", "check off eggs from the shopping list"),
+    ("tick off oat milk on the shopping list", "check off oat milk from the shopping list"),
+    ("Please cross off the eggs from our shopping list.", "check off eggs from the shopping list"),
+    ("check off lay the table on the chores list", "check off lay the table from the chores list"),
+    ("tick off the days on the calendar", None),
     ("take the bins out", None), ("turn the lamp off", None), ("add milk to the shopping list", None),
 ])
 def test_ticking_off(said, put):

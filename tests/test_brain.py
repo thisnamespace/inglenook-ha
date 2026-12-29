@@ -245,3 +245,14 @@ def test_a_number_that_starts_an_answer_is_kept(given, said):
 def test_it_knows_what_day_it_is():
     system = request_for("what's the weather in Brighton", Search("GB"), today=date(2026, 12, 29))["system"]
     assert "Today is Tuesday 29 December 2026." in system
+
+
+def test_a_search_knows_which_country_a_town_is_in():
+    said = request_for("What's the weather in Brighton?", search=Search(country="GB"))["system"]
+    assert "code GB" in said
+    assert "code" not in request_for("q", search=Search())["system"]
+    assert "code GB" not in request_for("q", search=None)["system"]
+
+
+def test_what_a_page_says_is_put_in_its_own_words():
+    assert "own words" in request_for("What's the weather?", search=Search())["system"].split("Search the web")[1]
