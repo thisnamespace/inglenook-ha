@@ -68,6 +68,9 @@ CONF_SCREEN_PICTURE = "picture"
 CONF_SCREEN_SEND = "picture_send"
 CONF_SCREEN_SEND_TV = "picture_tv"
 CONF_SCREEN_REST = "rest_after"
+CONF_SCREEN_LOOK = "look"
+CONF_SCREEN_DAYS = "special_days"
+LOOKS = ("cork", "season")
 DEFAULT_SCREEN_REST = 2
 
 # A child with a frame on their wall (frames.py). Each is a part of the settings of its own

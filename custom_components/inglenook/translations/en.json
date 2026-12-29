@@ -101,9 +101,11 @@
         "sections": {
           "screen": {
             "name": "The family's screen",
-            "description": "Adds a page called Family screen to Home Assistant, for a tablet or any browser at home. It's a corkboard until someone touches it. Anyone in the room can see it, so trips are left out, because they say when the house is empty. Nothing on it is sent to an AI.",
+            "description": "Adds a page called Family screen to Home Assistant, for a tablet or any browser at home. Until someone touches it, it's a corkboard or a picture for the season. Anyone in the room can see it, so trips are left out, because they say when the house is empty. Nothing on it is sent to an AI.",
             "data": {
               "on": "Show the family screen",
+              "look": "What it looks like when nobody's using it",
+              "special_days": "Days to mark on the picture for the season",
               "calendars": "Calendars to show",
               "meals": "Calendars that hold the meal plan",
               "chores": "Lists of chores",
@@ -111,17 +113,18 @@
               "pins": "Let people pin photos to it",
               "playing": "Show what's playing in the room, with buttons for it",
               "picture": "Make a picture of the week, for a TV on the wall",
-              "rest_after": "Go back to the corkboard after (minutes)",
+              "rest_after": "Go back to resting after (minutes)",
               "picture_tv": "The TV on the wall",
               "picture_send": "What to do to send it there"
             },
             "data_description": {
+              "special_days": "Easter, Christmas and the rest are worked out from the date. A birthday is an all-day event in one of the calendars below, such as \"Pip's birthday\". Only the name is used, never an age, and one that says surprise gives nothing away.",
               "calendars": "Each event shows the name of its calendar, so name them after people. Don't pick one kept for travel.",
               "meals": "With \"the day ahead\" ticked above, these answer \"what's for dinner?\" aloud too, and so do the calendars and lists here, even with the screen off.",
               "chores": "Things can be ticked off on the screen. Nothing else can be changed there.",
               "pins": "A flyer or a school letter, say. Anyone who can sign in to Home Assistant can add one or take one down. They're kept on this machine and in its backups, never sent to an AI, and deleted when they come down.",
               "playing": "Music and films on the speakers and TVs shown to Assist, in the same room as the screen or the space it shares. It needs music and TVs ticked above. Home Assistant fetches the covers, often from the music service.",
-              "picture": "One still picture of the corkboard, redrawn when something changes. Anything in Home Assistant that can show a picture can use it. A copy sent to a TV stays there until it's deleted from the TV.",
+              "picture": "One still picture of the board at rest, redrawn when something changes. Anything in Home Assistant that can show a picture can use it. A copy sent to a TV stays there until it's deleted from the TV.",
               "picture_tv": "A new picture then waits until this TV is showing art. It isn't sent while someone is watching, or while the TV is asleep.",
               "picture_send": "The action that gives your TV a picture, from the integration for your TV. Use {{ picture }} for the file. The set-up guide has an example that also deletes the old one."
             }
@@ -280,6 +283,22 @@
         "water": "Water leaks",
         "burglar": "The burglar alarm",
         "not_working": "A detector isn't working"
+      }
+    },
+    "look": {
+      "options": {
+        "cork": "A corkboard",
+        "season": "A picture for the season, that changes for birthdays and other special days"
+      }
+    },
+    "special_days": {
+      "options": {
+        "birthday": "The family's birthdays",
+        "christmas": "Christmas",
+        "easter": "Easter",
+        "new_year": "New Year",
+        "halloween": "Halloween",
+        "bonfire": "Bonfire Night, in the UK"
       }
     }
   },

@@ -484,10 +484,32 @@ the ingredients to tick and the steps to turn. "Next step", "say that again", "s
   the screen goes back to the recipe and not to the corkboard.
 - With no screen open in that room, a recipe is read out as before.
 
+### A picture for the season
+
+When nobody's using it, the family's screen rests as a corkboard. In the settings, under The
+family's screen, it can rest under a picture instead: winter, spring, summer or autumn, with
+the next seven days beneath it, then chores, shopping and a pinned photo.
+
+- **The week's big day changes it.** Christmas and Easter have a scene of their own. A
+  birthday puts bunting, balloons and a cake on whatever season it is, and comes first if
+  there's more than one thing on.
+- Special days are coloured and named: birthdays, Christmas, Easter, New Year, Halloween, and
+  Bonfire Night in the UK. Pick which ones your home marks.
+- **A birthday is an all-day event** called something like "Pip's birthday", in a calendar
+  that's already on the screen. Only the name goes in the title, never an age. A party or an
+  appointment doesn't count, and one that says "surprise", "secret" or "present" gives
+  nothing away.
+- Easter and the rest are worked out here from the date, so nothing is looked up. Easter is
+  the Western date. The seasons turn round if your home is south of the equator.
+- Other festivals show as ordinary events. They have no colour or scene of their own.
+- A picture of the week for a TV, below, follows the same choice.
+
+The scenes were made for Inglenook, in Blender, by `tools/seasons`.
+
 ### A picture of the week, for a TV on the wall
 
 Off until its box is switched on. Then Home Assistant has a picture called
-`image.inglenook_week`: the corkboard as a still, 3840 x 2160, with the next seven days,
+`image.inglenook_week`: the board at rest as a still, 3840 x 2160, with the next seven days,
 dinners, chores, shopping and the soonest pinned photos.
 
 - `picture.py` draws it here, by the same rules as the family's screen. Nothing is sent to

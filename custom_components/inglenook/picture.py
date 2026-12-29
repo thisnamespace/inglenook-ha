@@ -34,6 +34,10 @@ def draw(board: Mapping[str, Any], photos: Sequence[bytes] = ()) -> bytes:
     """A JPEG that fills a 4K screen. `photos` are pinned ones, the soonest first."""
     from PIL import Image
 
+    if board.get("look"):  # it rests under a picture for the season
+        from . import season_picture
+
+        return season_picture.draw(board, photos)
     wall = Image.open(_FILES / "cork.webp").convert("RGB").resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
     days = board["days"]
     who = {name: _PEOPLE[n % len(_PEOPLE)] for n, name in enumerate(_names(days))}

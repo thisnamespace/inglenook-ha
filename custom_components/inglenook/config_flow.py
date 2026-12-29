@@ -78,6 +78,8 @@ from .const import (
     CONF_SCREEN,
     CONF_SCREEN_CALENDARS,
     CONF_SCREEN_CHORES,
+    CONF_SCREEN_DAYS,
+    CONF_SCREEN_LOOK,
     CONF_SCREEN_MEALS,
     CONF_SCREEN_ON,
     CONF_SCREEN_PICTURE,
@@ -99,6 +101,7 @@ from .const import (
     DEFAULT_QUIET_TO,
     DEFAULT_SCREEN_REST,
     DOMAIN,
+    LOOKS,
     MODELS,
 )
 from . import safety
@@ -111,6 +114,7 @@ from .names import guessed
 from .permission import LEARN, MODES, TOPICS
 from .persona import DEFAULT_NAME, valid_name
 from .place_rule import valid_band
+from .season import KINDS
 from .scenes import unsafe_scenes
 from .sending import async_valid
 from .spaces import childrens_rooms
@@ -235,6 +239,12 @@ def _screen_form(kept: dict[str, Any]) -> section:
         vol.Schema(
             {
                 vol.Required(CONF_SCREEN_ON, default=kept.get(CONF_SCREEN_ON, False)): BooleanSelector(),
+                vol.Required(CONF_SCREEN_LOOK, default=kept.get(CONF_SCREEN_LOOK, LOOKS[0])): SelectSelector(
+                    SelectSelectorConfig(options=list(LOOKS), mode=SelectSelectorMode.LIST, translation_key="look")
+                ),
+                vol.Optional(CONF_SCREEN_DAYS, default=kept.get(CONF_SCREEN_DAYS, list(KINDS))): SelectSelector(
+                    SelectSelectorConfig(options=list(KINDS), multiple=True, mode=SelectSelectorMode.LIST, translation_key="special_days")
+                ),
                 **{
                     vol.Optional(key, default=kept.get(key, [])): EntitySelector(
                         EntitySelectorConfig(domain=domain, multiple=True)

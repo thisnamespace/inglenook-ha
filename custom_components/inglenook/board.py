@@ -37,6 +37,10 @@ from .const import (
     CONF_SCREEN,
     CONF_SCREEN_CALENDARS,
     CONF_SCREEN_CHORES,
+    CONF_SCREEN_DAYS,
+    CONF_SCREEN_LOOK,
+    CONF_SCREEN_DAYS,
+    CONF_SCREEN_LOOK,
     CONF_SCREEN_MEALS,
     CONF_SCREEN_ON,
     CONF_SCREEN_PINS,
@@ -56,6 +60,7 @@ from .planner import DAYS, items, week
 from .recipes import KEEP_SECONDS, Cooking, Recipe
 from .reminder_words import SNOOZE_MINUTES, on_a_screen
 from .reminders import REMINDERS, RINGING
+from .season import KINDS, theme
 from .showing import CAMERA_CHANGED, SCREENS
 from .spaces import within_reach
 
@@ -266,6 +271,8 @@ async def async_board(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]
         "chores": await asyncio.gather(*(_list(hass, each) for each in kept.get(CONF_SCREEN_CHORES, []))),
         "shopping": await asyncio.gather(*(_list(hass, each) for each in kept.get(CONF_SCREEN_SHOPPING, []))),
         "pins": await hass.data[_PINS].showing(today) if kept.get(CONF_SCREEN_PINS) else None,
+        # A picture along the top that goes with the week, in place of the corkboard
+        "look": theme(today, calendars, kept.get(CONF_SCREEN_DAYS, KINDS), country=hass.config.country, south=hass.config.latitude < 0) if kept.get(CONF_SCREEN_LOOK) == "season" else None,
         "rest_after": int(kept.get(CONF_SCREEN_REST, DEFAULT_SCREEN_REST)) * 60,
     }
 
