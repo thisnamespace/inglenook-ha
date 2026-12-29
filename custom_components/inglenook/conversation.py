@@ -90,7 +90,7 @@ from .const import (
     MODELS,
     count_store_key,
 )
-from . import announce_words, board, cameras, covers, family, guard_check, manner, pages, permission as ask_first, recipes, reminder_words, reminders, safety, watch
+from . import announce_words, board, cameras, covers, family, guard_check, manner, music_words, pages, permission as ask_first, recipes, reminder_words, reminders, safety, watch
 from .alerts import PLAIN, async_alert, async_keep_telling
 from .aloud import ALARM_SOUND, LIFE_AND_LIMB, async_say, is_there, quiet_times, speakers
 from .aloud_words import NOT_ALOUD, fit_to_say, wakes_nobody
@@ -432,14 +432,16 @@ class InglenookConversationEntity(MoreByVoice, ConversationEntity):
             return camera
         if turned := self._turn_the_page(user_input):
             return turned
+        if skipped := await self._next_episode(user_input):
+            return skipped
         scene = a_scene(user_input.text, self._scene_names())
         if not scene and self._ticked(WATCH) and (tv := await self._answer_about_tv(user_input)):
             return tv
 
         guard = self._guard(self._config(child=bool(self._listener(user_input))))
 
-        if moved := await self._blinds_or_fan(user_input):
-            return moved
+        if done := await self._blinds_or_fan(user_input) or await self._play_music(user_input):
+            return done
         if both := await self._two_at_once(user_input, chat_log, guard):
             return both
         if shopped := await self._on_the_familys_list(user_input, guard):
@@ -498,7 +500,7 @@ class InglenookConversationEntity(MoreByVoice, ConversationEntity):
     def _as_home_assistant_needs_it(self, user_input: ConversationInput) -> ConversationInput:
         """In words it knows, and from beside the TV if that's what it's about."""
         text = user_input.text
-        text = a_scene(text, self._scene_names()) or reworded(text) or covers.reworded(text) or off_a_list(text) or text
+        text = a_scene(text, self._scene_names()) or reworded(text) or covers.reworded(text) or self._about_whats_on(text) or off_a_list(text) or text
         user_input = replace(user_input, text=text)
         beside = self._tvs.across_the_room(user_input.text, self._reach(user_input))
         return replace(user_input, satellite_id=beside, device_id=None) if beside else user_input
@@ -1226,10 +1228,7 @@ class InglenookConversationEntity(MoreByVoice, ConversationEntity):
         if wanted is None:
             return None
         what, where = wanted
-        for player in self._tvs.around(where, self._reach(user_input), screens=False):
-            if (music := await self._tvs.find_music(player, what)) and await self._tvs.play(player, music):
-                return self._speak(user_input, watch.playing_music(music.title))
-        return self._speak(user_input, manner.COULD_NOT)
+        return await self._find_and_play(user_input, music_words.Wanted(music_words.MUSIC, what, where=where), True)
 
     def _is_another_device(self, name: str) -> bool:
         name = name.removeprefix("the ")
