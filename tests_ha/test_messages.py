@@ -180,12 +180,13 @@ async def test_only_for_a_few_minutes(hass, home, monkeypatch):
 
 
 async def test_a_room_that_did_not_hear_it_has_nothing_to_answer(hass, home):
-    ask, there, clock = await home(_children(hass))
+    ask, there, clock = await home({**ON, CONF_CHILDREN: {CONF_YOUNGER: [area(hass, "Ella's room")]}})
     clock.move_to(datetime(2027, 1, 12, 21, 0, tzinfo=dt_util.get_default_time_zone()))
     there["Study"].broken = True
-    await ask("ask everyone who wants tea")
+    assert await ask("ask everyone who wants tea") == "I've told everyone, except in Ella's room, where it's quiet time."
     for room in ("Study", "Ella's room"):
         assert await ask("reply me", room) in (message_words.NOTHING_TO_ANSWER, manner.for_a_child(message_words.NOTHING_TO_ANSWER))
+    assert await ask("reply me", "Pip's room") == "I've told the kitchen."
 
 
 async def test_only_the_last_one(home):
