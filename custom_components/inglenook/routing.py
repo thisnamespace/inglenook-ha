@@ -18,6 +18,10 @@ A control can also carry a limit. The filter sees a request before Home Assistan
 acts on it, so for heating it holds the spoken temperature to the band, then lets
 Home Assistant carry the command out like any other. With no band set, heating is
 refused.
+
+A blind and a garage door are the same type of device to Home Assistant. So for those the
+guard finds every one that a request could reach, as they are at that moment, and drops it
+unless each is a blind (covers.py). If it hasn't been told how to look, it drops it.
 """
 from __future__ import annotations
 
@@ -27,6 +31,7 @@ from dataclasses import dataclass
 from math import isfinite
 
 from .controls import allowed_domains
+from .covers import MAY_MOVE
 from .place_rule import Config, Place, clamp_temperature
 
 _SET_TEMPERATURE = "HassClimateSetTemperature"
@@ -43,6 +48,7 @@ def _targets_allowed(
     domains: frozenset[str],
     scenes: frozenset[str],
     resolve_targets: Callable[[str], Collection[str]] | None,
+    may_move: Callable[[str], bool],
 ) -> bool:
     """Is everything this intent could act on allowed?
 
@@ -60,7 +66,9 @@ def _targets_allowed(
     if domain:
         targets = {target for target in targets if target.split(".")[0] == domain}
     return bool(targets) and all(
-        target in scenes or target.split(".")[0] in domains for target in targets
+        target in scenes
+        or target.split(".")[0] in domains and (not target.startswith("cover.") or may_move(target))
+        for target in targets
     )
 
 
@@ -101,7 +109,10 @@ class RoomGuard:
     config: Config | None = None
     resolve_targets: Callable[[str], Collection[str]] | None = None
     is_place: Callable[[str], bool] = lambda name: True
+    covers_meant: Callable[[object], Collection[str]] | None = None
+    may_move: Callable[[str], bool] = lambda entity_id: False
     denied_recognised_intent: bool = False
+    nothing_there: bool = False  # it was about blinds, and there are none
 
     def __call__(self, result: object) -> bool:
         place = self.place or Place.ROOM
@@ -123,8 +134,18 @@ class RoomGuard:
         domains = allowed_domains(name, config.controls)
         if domains is None:
             return True
+        if "cover" in domains and not _value(result, "name") and _value(result, "domain") == "cover":
+            return self._blinds_only(result)
         scenes = config.scenes if name == _TURN_ON else frozenset()
-        return _targets_allowed(result, domains, scenes, self.resolve_targets)
+        return _targets_allowed(result, domains, scenes, self.resolve_targets, self.may_move)
+
+    def _blinds_only(self, result: object) -> bool:
+        """"Close the curtains", with none of them named."""
+        if _value(result, "device_class") not in MAY_MOVE or self.covers_meant is None:
+            return False
+        found = self.covers_meant(result)
+        self.nothing_there = not found
+        return bool(found) and all(map(self.may_move, found))
 
 
 # Intents that only ask something. Everything else is a command.
@@ -197,6 +218,7 @@ _COMMANDS = re.compile(
     # "Order of the planets" and "Call of Duty" aren't
     rf"|{_POLITE}(?:order|buy|purchase|text|message(?! in a bottle)|email|phone|ring|call|send)\b(?! (?:of|a ring|numbers? in))"
     rf"|\b{_ACT}\b.*\b{_THING}\b"
+    rf"|{_POLITE}(?:(?:the|my|our) )?(?:\w+ ){{0,2}}?{_THING} (?:up|down|open|closed?|shut|half ?way|unlocked|off|on)(?: please)?$"
 )
 _ALWAYS = re.compile(
     # When the house will be empty, or where anyone is

@@ -90,7 +90,7 @@ from .const import (
     MODELS,
     count_store_key,
 )
-from . import announce_words, board, cameras, family, guard_check, manner, pages, permission as ask_first, recipes, reminder_words, reminders, safety, watch
+from . import announce_words, board, cameras, covers, family, guard_check, manner, pages, permission as ask_first, recipes, reminder_words, reminders, safety, watch
 from .alerts import PLAIN, async_alert, async_keep_telling
 from .aloud import ALARM_SOUND, LIFE_AND_LIMB, async_say, is_there, quiet_times, speakers
 from .aloud_words import NOT_ALOUD, fit_to_say, wakes_nobody
@@ -104,6 +104,8 @@ from .follow_ups import KEEP_SECONDS, FollowUps, Turn
 from .hearing import Hearing, heard_at
 from .household import ask as read_from, async_events, async_lists, async_read
 from .little_things import little_thing, say_again
+from .more_by_voice import MoreByVoice
+from .moving import async_may_move, async_meant
 from .names import everyone
 from .persona import DEFAULT_NAME, asks_for_the_day, courtesy, without_name
 from .place_rule import Config, Place, ROOM_REFUSAL, valid_band
@@ -209,7 +211,7 @@ async def _async_brain(hass: HomeAssistant, entry: ConfigEntry) -> Brain:
     return await hass.async_add_executor_job(create)
 
 
-class InglenookConversationEntity(ConversationEntity):
+class InglenookConversationEntity(MoreByVoice, ConversationEntity):
     """A conversation agent that enforces the place rule in code."""
 
     _attr_supported_features = ConversationEntityFeature.CONTROL
@@ -297,6 +299,8 @@ class InglenookConversationEntity(ConversationEntity):
             config=config,
             resolve_targets=self._resolve_targets,
             is_place=self._is_place,
+            covers_meant=lambda result: async_meant(self.hass, result),
+            may_move=lambda entity_id: async_may_move(self.hass, entity_id),
         )
 
     async def async_will_remove_from_hass(self) -> None:
@@ -434,6 +438,8 @@ class InglenookConversationEntity(ConversationEntity):
 
         guard = self._guard(self._config(child=bool(self._listener(user_input))))
 
+        if moved := await self._blinds_or_fan(user_input):
+            return moved
         if both := await self._two_at_once(user_input, chat_log, guard):
             return both
         if shopped := await self._on_the_familys_list(user_input, guard):
@@ -466,13 +472,16 @@ class InglenookConversationEntity(ConversationEntity):
                 return music
             if reminder_words.while_ringing(user_input.text):
                 return self._speak(user_input, reminder_words.NOTHING_RINGING)
-            return self._speak(user_input, ROOM_REFUSAL)
+            none_here = guard.nothing_there and not asks_for_forbidden(user_input.text) and two_things(user_input.text) is None
+            return self._speak(user_input, covers.NO_BLINDS if none_here else ROOM_REFUSAL)
 
         if sum_done := convert(user_input.text, uk=self.hass.config.country != "US"):
             return self._speak(user_input, sum_done)
 
         if asks_for_forbidden(user_input.text):
             return self._speak(user_input, ROOM_REFUSAL)
+        if self._ticked("blinds") and self._area_id(user_input) is None and covers.names_no_room(user_input.text):
+            return self._speak(user_input, covers.WHICH_ROOM)
         if await self._is_about_the_home(user_input):
             # Not there, or not shown to a room. It doesn't say which
             ringing = reminder_words.while_ringing(user_input.text)  # "stop", with nothing to stop
@@ -489,7 +498,7 @@ class InglenookConversationEntity(ConversationEntity):
     def _as_home_assistant_needs_it(self, user_input: ConversationInput) -> ConversationInput:
         """In words it knows, and from beside the TV if that's what it's about."""
         text = user_input.text
-        text = a_scene(text, self._scene_names()) or reworded(text) or off_a_list(text) or text
+        text = a_scene(text, self._scene_names()) or reworded(text) or covers.reworded(text) or off_a_list(text) or text
         user_input = replace(user_input, text=text)
         beside = self._tvs.across_the_room(user_input.text, self._reach(user_input))
         return replace(user_input, satellite_id=beside, device_id=None) if beside else user_input

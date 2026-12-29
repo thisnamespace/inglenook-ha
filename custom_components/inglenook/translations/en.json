@@ -227,7 +227,9 @@
       "options": {
         "lights": "Lights",
         "music": "Speakers and TVs: on, off, pause, skip, volume",
-        "play_by_name": "Play music by name",
+        "blinds": "Blinds, curtains and awnings. Never a door, a garage or a gate",
+        "fans": "Fans",
+        "play_by_name": "Play music, playlists and the radio by name",
         "timers": "Timers",
         "weather": "Weather",
         "lists": "Lists: add and read",

@@ -14,7 +14,7 @@ _OFF_FIRST = re.compile(
 )
 _START = re.compile(r"^(?:(?:please|can you) )?(?:turn on|switch on|put on|start|set|run|do|activate|time for)(?: the| up)? (?P<name>.+?)(?: scene| mode)?(?: please)?$")
 _TWO = re.compile(
-    r"^(?P<do>(?:(?:please|can you) )?(?:turn|switch) (?:on|off)) (?:the )?(?P<one>[\w' ]+?) and (?:the )?(?P<two>[\w' ]+?)(?: please)?$"
+    r"^(?P<do>(?:(?:please|can you) )?(?:(?:turn|switch) (?:on|off)|open|close|shut)) (?:the )?(?P<one>[\w' ]+?) and (?:the )?(?P<two>[\w' ]+?)(?: please)?$"
 )
 _A_VERB = re.compile(
     r"^(?:turn|switch|unlock|lock|open|close|set|play|pause|stop|start|make|add|tell|show|dim|shut|disarm|arm|call|send|buy|put|activate)\b"

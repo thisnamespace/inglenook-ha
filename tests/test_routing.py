@@ -106,7 +106,8 @@ def _guard(*ticked, scenes=(), **kwargs):
     return RoomGuard(place=Place.ROOM, config=config, **kwargs)
 
 
-@pytest.mark.parametrize("control", CONTROLS)
+# Blinds need more than their device type, and have tests of their own (test_covers.py)
+@pytest.mark.parametrize("control", [name for name in CONTROLS if name != "blinds"])
 def test_a_control_works_only_when_ticked(control):
     for intent, domains in CONTROLS[control].items():
         result = lambda: FakeResult(  # noqa: E731
@@ -341,6 +342,8 @@ def test_what_sounds_like_a_command(text, command):
         "turn off the kitchen lamp and unlock the front door",
         "could you pop the front door open",
         "UNLOCK THE FRONT DOOR",
+        "garage door up",
+        "the back gate open please",
         "read me my email",
         "what's on Ella's private list",
     ],
