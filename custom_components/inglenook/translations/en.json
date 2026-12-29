@@ -335,5 +335,58 @@
       "title": "What's said would leave your home",
       "description": "These voice assistants hear or speak through a cloud service: {names}. Inglenook will only answer in an emergency until both run at home. Change them under Settings, Voice assistants."
     }
+  },
+  "config_subentries": {
+    "child_frame": {
+      "initiate_flow": {
+        "user": "Add a child's chores",
+        "reconfigure": "Change these chores"
+      },
+      "entry_type": "A child's chores and frame",
+      "step": {
+        "user": {
+          "title": "A child's chores and stickers",
+          "description": "A grown-up says a chore is done on the Stickers page of the family screen, and the child picks a sticker for it. A frame in their room can show it. It's kept on this machine and never sent to an AI.",
+          "data": {
+            "name": "First name",
+            "chores": "Today's chores, up to four",
+            "reward": "What they're saving stickers for",
+            "goal": "How many stickers it takes",
+            "room": "Their room",
+            "lamps": "Lamps its buttons work"
+          },
+          "data_description": {
+            "name": "Anyone in the room can see it, so a first name is enough.",
+            "chores": "The same ones each day, in a few words: \"Teeth\", \"Feed the cat\". A picture is picked to go with the words.",
+            "reward": "A few words, such as \"Swimming\".",
+            "lamps": "Only lamps in the room above. The frame can do nothing else in your home."
+          }
+        },
+        "reconfigure": {
+          "title": "A child's chores and stickers",
+          "data": {
+            "name": "First name",
+            "chores": "Today's chores, up to four",
+            "reward": "What they're saving stickers for",
+            "goal": "How many stickers it takes",
+            "room": "Their room",
+            "lamps": "Lamps its buttons work"
+          },
+          "data_description": {
+            "name": "Anyone in the room can see it, so a first name is enough.",
+            "chores": "The same ones each day, in a few words: \"Teeth\", \"Feed the cat\". A picture is picked to go with the words.",
+            "reward": "A few words, such as \"Swimming\".",
+            "lamps": "Only lamps in the room above. The frame can do nothing else in your home."
+          }
+        }
+      },
+      "error": {
+        "no_name": "Give a first name.",
+        "how_many_chores": "Between one and four."
+      },
+      "abort": {
+        "reconfigure_successful": "Saved."
+      }
+    }
   }
 }

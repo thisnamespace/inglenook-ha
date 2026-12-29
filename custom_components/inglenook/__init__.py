@@ -25,6 +25,7 @@ async def async_setup_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool
     from .reminders import REMINDERS, Reminders
     from .showing import SCREENS, Screens
     from .spaces import within_reach
+    from .frames import async_open_frames
     from .welcome import WELCOME, Welcome
 
     # The detectors first, so nothing that goes wrong below can leave them unwatched
@@ -38,6 +39,7 @@ async def async_setup_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool
 
     hass.data.setdefault(SCREENS, {})[entry.entry_id] = Screens(hass, entry)
     await async_open_screen(hass, entry)
+    await async_open_frames(hass, entry)
     await async_ready(hass)
     welcome = hass.data[WELCOME] = Welcome(hass, entry.options)
     # Last, so there's no assistant left half working if any of that fails
@@ -67,6 +69,7 @@ def _platforms(entry: "ConfigEntry") -> list[str]:
 async def async_unload_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool:
     from .board import async_close_screen
     from .detectors import DETECTORS
+    from .frames import async_close_frames
     from .reminders import REMINDERS
     from .showing import SCREENS
     from .welcome import WELCOME
@@ -75,6 +78,7 @@ async def async_unload_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> boo
     done = await hass.config_entries.async_unload_platforms(entry, _platforms(entry))
     if done:
         async_close_screen(hass)
+        async_close_frames(hass)
         await hass.data.pop(REMINDERS).async_stop()
         await hass.data.pop(DETECTORS).async_stop()
         hass.data.pop(WELCOME).async_stop()
@@ -87,6 +91,7 @@ async def async_remove_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> Non
     from homeassistant.helpers.storage import Store
 
     from .detectors import DETECTORS
+    from .frames import async_forget_stickers
     from .links import async_forget_links
     from .pins import async_forget
     from .reminders import async_forget_reminders
@@ -100,6 +105,7 @@ async def async_remove_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> Non
     await async_forget(hass, entry.entry_id)
     await async_forget_links(hass, entry.entry_id)
     await async_forget_reminders(hass, entry.entry_id)
+    await async_forget_stickers(hass, entry.entry_id)
     await async_forget_sent(hass, entry.entry_id)
 
 
@@ -111,6 +117,10 @@ def _settings(entry: "ConfigEntry") -> tuple[dict, dict]:
 async def _async_reload(hass: "HomeAssistant", entry: "ConfigEntry") -> None:
     """Start again with the new settings. Not when it has only learned something,
     which would end the talk it learned it in."""
+    from .frames import FRAMES
+
+    if frames := hass.data.get(FRAMES):  # a child may have been taken out
+        await frames.async_tidy()
     if entry.runtime_data == _settings(entry):
         return
     await hass.config_entries.async_reload(entry.entry_id)

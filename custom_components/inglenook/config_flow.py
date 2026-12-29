@@ -24,6 +24,9 @@ from homeassistant.helpers.selector import (
     BooleanSelector,
     EntitySelector,
     EntitySelectorConfig,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -35,6 +38,13 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CHILD,
+    CONF_CHILD_CHORES,
+    CONF_CHILD_GOAL,
+    CONF_CHILD_LAMPS,
+    CONF_CHILD_NAME,
+    CONF_CHILD_REWARD,
+    CONF_CHILD_ROOM,
     CONF_ALOUD,
     CONF_ALWAYS,
     CONF_API_KEY,
@@ -97,6 +107,7 @@ from .alerts import phones
 from .brain import key_problem
 from .controls import ALARMS, ANNOUNCE, CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .finding import every_app
+from .frame_picture import FEWEST_STICKERS, MOST_CHORES, MOST_STICKERS
 from .levels import BALANCED, LEVELS
 from .names import guessed
 from .permission import LEARN, MODES, TOPICS
@@ -432,6 +443,62 @@ class InglenookConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entry: config_entries.ConfigEntry,
     ) -> config_entries.OptionsFlow:
         return InglenookOptionsFlow()
+
+    @classmethod
+    @callback
+    def async_get_supported_subentry_types(
+        cls, config_entry: config_entries.ConfigEntry
+    ) -> dict[str, type[config_entries.ConfigSubentryFlow]]:
+        return {CHILD: ChildFrameFlow}
+
+
+class ChildFrameFlow(config_entries.ConfigSubentryFlow):
+    """A child, their chores, and what they're saving stickers for."""
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> config_entries.SubentryFlowResult:
+        return await self._ask("user", user_input, {})
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> config_entries.SubentryFlowResult:
+        return await self._ask("reconfigure", user_input, dict(self._get_reconfigure_subentry().data))
+
+    async def _ask(self, step: str, typed: dict[str, Any] | None, kept: dict[str, Any]) -> config_entries.SubentryFlowResult:
+        errors: dict[str, str] = {}
+        if typed is not None:
+            typed = {
+                **typed,
+                CONF_CHILD_NAME: " ".join(typed[CONF_CHILD_NAME].split()),
+                CONF_CHILD_CHORES: list(dict.fromkeys(tidy for each in typed.get(CONF_CHILD_CHORES, []) if (tidy := " ".join(each.split())))),
+                CONF_CHILD_GOAL: int(typed[CONF_CHILD_GOAL]),
+            }
+            if not typed[CONF_CHILD_NAME]:
+                errors[CONF_CHILD_NAME] = "no_name"
+            if not 1 <= len(typed[CONF_CHILD_CHORES]) <= MOST_CHORES:
+                errors[CONF_CHILD_CHORES] = "how_many_chores"
+            if not errors and step == "user":
+                return self.async_create_entry(title=typed[CONF_CHILD_NAME], data=typed)
+            if not errors:
+                return self.async_update_and_abort(
+                    self._get_entry(), self._get_reconfigure_subentry(), title=typed[CONF_CHILD_NAME], data=typed
+                )
+            kept = typed
+        return self.async_show_form(
+            step_id=step,
+            errors=errors,
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_CHILD_NAME, default=kept.get(CONF_CHILD_NAME, "")): TextSelector(),
+                    vol.Required(CONF_CHILD_CHORES, default=kept.get(CONF_CHILD_CHORES, [])): TextSelector(TextSelectorConfig(multiple=True)),
+                    vol.Required(CONF_CHILD_REWARD, default=kept.get(CONF_CHILD_REWARD, "")): TextSelector(),
+                    vol.Required(CONF_CHILD_GOAL, default=kept.get(CONF_CHILD_GOAL, MOST_STICKERS)): NumberSelector(
+                        NumberSelectorConfig(min=FEWEST_STICKERS, max=MOST_STICKERS, step=1, mode=NumberSelectorMode.SLIDER)
+                    ),
+                    vol.Optional(CONF_CHILD_ROOM, description={"suggested_value": kept.get(CONF_CHILD_ROOM)}): AreaSelector(),
+                    vol.Optional(CONF_CHILD_LAMPS, default=kept.get(CONF_CHILD_LAMPS, [])): EntitySelector(
+                        EntitySelectorConfig(domain="light", multiple=True)
+                    ),
+                }
+            ),
+        )
 
 
 class InglenookOptionsFlow(config_entries.OptionsFlow):
