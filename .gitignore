@@ -12,4 +12,7 @@ __pycache__/
 # Unpacked to make the frame's pictures
 tools/childs_frame/fluent
 tools/childs_frame/fredoka
+tools/childs_frame/names
+tools/childs_frame/lines
+tools/childs_frame/scenes
 *.tgz

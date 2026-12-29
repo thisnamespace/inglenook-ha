@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Stickers</title>
+<style nonce="NONCE">
+html, body { height: 100%; margin: 0; overflow: hidden; background: #000; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#picture { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000 center / contain no-repeat; transition: opacity .6s; }
+.dark #picture { opacity: 0; }
+#lamps { position: absolute; top: 1.6vh; right: 1.6vh; display: none; }
+.lamps #lamps { display: block; }
+button { width: 10.5vh; height: 10.5vh; min-width: 48px; min-height: 48px; margin: 0 0 0 1.4vh; padding: 0; border: .7vh solid #26223c; border-radius: 50%; background: #fffdf7; vertical-align: top; }
+button:active { background: #ffd75e; }
+.dark button { opacity: .4; }
+svg { display: block; width: 100%; height: 100%; }
+#away { position: absolute; left: 0; right: 0; bottom: 0; display: none; padding: 1.2vh; background: #26223c; color: #fffdf7; font: 2.6vh sans-serif; text-align: center; }
+.away #away { display: block; }
+.dark #away { opacity: .4; }
+</style>
+</head>
+<body>
+<div id="picture"></div>
+<div id="lamps">
+<button type="button" id="dimmer" aria-label="Lamps dimmer"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="6" fill="#fabe14" stroke="#26223c" stroke-width="2.5"/></svg></button>
+<button type="button" id="brighter" aria-label="Lamps brighter"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="6.5" fill="#fabe14" stroke="#26223c" stroke-width="2.5"/><path d="M20 6v4M20 30v4M6 20h4M30 20h4M10.1 10.100l2.8 2.800M27.1 27.100l2.8 2.800M10.1 29.900l2.8-2.800M27.1 12.900l2.8-2.8" stroke="#26223c" stroke-width="2.8" stroke-linecap="round"/></svg></button>
+<button type="button" id="toggle" aria-label="Lamps on or off"><svg viewBox="0 0 40 40"><path d="M10.5 21.500l4.5-12h10l4.5 12z" fill="#fabe14" stroke="#26223c" stroke-width="2.5" stroke-linejoin="round"/><path d="M20 21.500v9M14 30.500h12" stroke="#26223c" stroke-width="2.8" stroke-linecap="round"/></svg></button>
+</div>
+<div id="away">Can’t reach home at the moment</div>
+<script nonce="NONCE">
+// Written so that a browser from 2015 can run it
+(function () {
+  "use strict";
+  var at = location.pathname.replace(/\/$/, "") + "/";
+  var page = document.body, picture = document.getElementById("picture");
+  var shown = "", loading = false, dark = false, awake = 0, lamps = false, missed = 0;
+
+  function ask(how, what, then) {
+    var request = new XMLHttpRequest();
+    request.open(how, at + what);
+    request.timeout = 12000;
+    request.onload = function () { then(request.status, request.responseText); };
+    request.onerror = request.ontimeout = function () { then(0, ""); };
+    request.send();
+  }
+
+  function look() {
+    var name = (dark && Date.now() > awake ? "dark " : "") + (lamps ? "lamps " : "") + (missed > 2 ? "away" : "");
+    if (page.className !== name) page.className = name;
+  }
+
+  function fetchPicture(mark) {
+    var next = new Image();
+    loading = true;
+    next.onload = function () { picture.style.backgroundImage = "url(" + next.src + ")"; shown = mark; loading = false; };
+    next.onerror = function () { loading = false; };
+    next.src = at + "picture.jpg?" + mark;
+  }
+
+  function check() {
+    ask("GET", "state", function (status, text) {
+      var state;
+      try { state = status === 200 && JSON.parse(text); } catch (error) { state = null; }
+      missed = state ? 0 : missed + 1;
+      if (state) {
+        dark = state.dark;
+        lamps = state.lamps;
+        if (state.mark !== shown && !loading) fetchPicture(state.mark);
+      }
+      look();
+    });
+  }
+
+  ["dimmer", "brighter", "toggle"].forEach(function (what) {
+    document.getElementById(what).addEventListener("click", function (event) {
+      event.stopPropagation(); // a lamp at night doesn't light the picture too
+      ask("POST", "lamps/" + what, function () {});
+    });
+  });
+  document.addEventListener("click", function () { awake = Date.now() + 60000; look(); });
+  setInterval(check, 10000);
+  setInterval(look, 1000);
+  check();
+}());
+</script>
+</body>
+</html>

@@ -1,19 +1,18 @@
-"""The pictures for the child's frame: three themes and the stickers, in six inks."""
-import io, json, math, random, re, shutil
+"""The stickers for a child's frame, and the pictures for chores and presents.
+
+Each is one of Microsoft's 3D Fluent Emoji. The stickers get a white edge cut round them and
+a little shadow, as if they were vinyl. scenes.py makes what they're stuck to.
+"""
+import io, json, math, shutil
 from pathlib import Path
 
 from fontTools.ttLib import TTFont
-from PIL import Image, ImageEnhance
+from PIL import Image, ImageChops, ImageFilter
 from playwright.sync_api import sync_playwright
 
 HERE = Path(__file__).parent
 OUT = HERE / "../../custom_components/inglenook/frame"
 SCREEN = HERE / "../../custom_components/inglenook/screen"
-K, W, R, Y, B, G = "#000000", "#ffffff", "#ff0000", "#ffff00", "#0000ff", "#00ff00"
-PURE = [(0, 0, 0), (255, 255, 255), (255, 0, 0), (255, 255, 0), (0, 0, 255), (0, 255, 0)]
-# Roughly how those inks really look, which is what a photo has to be matched to
-REAL = [(33, 33, 36), (222, 222, 214), (170, 38, 30), (222, 182, 20), (38, 78, 150), (58, 116, 74)]
-CLEAR = 6
 
 STICKERS = {
     "Animals": "unicorn t-rex sauropod dragon-face fox hedgehog rabbit-face panda koala lion tiger-face cat-face dog-face monkey-face bear hamster mouse-face frog owl penguin baby-chick hatching-chick duck flamingo parrot peacock swan turtle crocodile lizard elephant giraffe zebra hippopotamus kangaroo sloth otter raccoon horse-face cow-face pig-face front-facing-baby-chick polar-bear chipmunk badger beaver llama camel deer poodle paw-prints",
@@ -23,135 +22,142 @@ STICKERS = {
     "Food": "cupcake ice-cream soft-ice-cream birthday-cake doughnut cookie lollipop candy chocolate-bar popcorn pizza strawberry watermelon pineapple banana cherries red-apple grapes pancakes waffle bubble-tea",
     "Things": "crown gem-stone magic-wand balloon party-popper wrapped-gift teddy-bear trophy sports-medal guitar drum trumpet maracas musical-notes artist-palette crayon kite yo-yo puzzle-piece soccer-ball basketball tennis skateboard roller-skate bicycle racing-car fire-engine tractor steam-locomotive airplane helicopter hot-air-balloon castle ferris-wheel carousel-horse circus-tent tent snowman snowflake umbrella-with-rain-drops red-heart sparkling-heart ballet-shoes top-hat sunglasses",
 }
-# What a chore or a reward shows, by a word in it. The first that fits wins
-CHORES = {
-    "toothbrush": "teeth tooth", "bed": "bed", "cat-face": "cat kitten", "dog-face": "dog puppy", "rabbit-face": "rabbit bunny", "fish": "fish", "open-book": "read reading book",
-    "pencil": "homework spellings maths write writing", "teddy-bear": "tidy toys room", "t-shirt": "dressed clothes pyjamas uniform", "bathtub": "bath wash", "shower": "shower", "hair-pick": "hair", "soap": "hands",
-    "running-shoe": "shoes trainers", "backpack": "bag school", "coat": "coat", "fork-and-knife-with-plate": "table dinner tea eat supper", "bowl-with-spoon": "breakfast", "sandwich": "lunch packed", "potted-plant": "plant plants water",
-    "musical-keyboard": "piano keyboard practice", "guitar": "guitar", "violin": "violin", "wastebasket": "bin rubbish recycling", "sponge": "dishes dishwasher washing", "crescent-moon": "sleep bedtime", "red-heart": "kind sharing share nice", "glowing-star": "",
+# Chores to pick from, and the picture for each. A child of three can't read yet, so no two
+# little ones share a picture
+IDEAS = {
+    "For little ones": {
+        "Brush teeth": "toothbrush", "Bath time": "bathtub", "Get dressed": "t-shirt", "Big toilet": "toilet", "Wash hands": "soap", "Brush hair": "hair-pick",
+        "Pyjamas on": "last-quarter-moon-face", "Socks on": "socks", "Shoes on": "running-shoe", "Coat on": "coat", "Tidy toys": "teddy-bear", "Story time": "open-book",
+        "Into bed": "bed", "Stay in bed": "sleeping-face", "Sit at the table": "chair", "Drink water": "cup-with-straw", "Blow nose": "nose", "Good listening": "ear",
+        "Share toys": "handshake", "Gentle hands": "waving-hand", "Be kind": "red-heart", "Say please": "speech-balloon", "Hold hands outside": "children-crossing", "Into the car seat": "automobile",
+        "Clothes in the basket": "basket", "Help with shopping": "shopping-bags", "Water plants": "potted-plant", "Feed the cat": "cat-face", "Feed the dog": "dog-face",
+    },
+    "For bigger ones": {
+        "Make bed": "bed", "Reading": "open-book", "Homework": "pencil", "Shower": "shower", "Pack school bag": "backpack", "Hang up coat": "coat", "Lay the table": "fork-and-knife-with-plate",
+        "Eat breakfast": "bowl-with-spoon", "Lunch box": "sandwich", "Wash up": "sponge", "Empty the bin": "wastebasket", "Sweep up": "broom", "Feed the rabbit": "rabbit-face", "Feed the fish": "fish",
+        "Piano": "musical-keyboard", "Guitar": "guitar", "Violin": "violin", "Bed on time": "crescent-moon",
+    },
 }
+# The words that bring a picture up when somebody types a chore of their own. The first that
+# fits wins
+CHORES = {
+    "toothbrush": "teeth tooth", "toilet": "toilet potty wee poo loo", "bathtub": "bath wash", "shower": "shower", "soap": "hands", "hair-pick": "hair", "last-quarter-moon-face": "pyjamas pjs",
+    "socks": "socks", "running-shoe": "shoes trainers wellies", "coat": "coat", "scarf": "scarf hat", "gloves": "gloves mittens", "t-shirt": "dressed clothes uniform", "sleeping-face": "sleep nap", "crescent-moon": "bedtime night", "bed": "bed",
+    "cat-face": "cat kitten", "dog-face": "dog puppy", "rabbit-face": "rabbit bunny", "fish": "fish", "open-book": "read reading book story", "pencil": "homework spellings maths write writing", "teddy-bear": "tidy toys room",
+    "backpack": "bag school nursery", "fork-and-knife-with-plate": "dinner tea eat supper", "chair": "table sit", "bowl-with-spoon": "breakfast", "sandwich": "lunch packed", "cup-with-straw": "drink", "potted-plant": "plant plants water garden",
+    "musical-keyboard": "piano keyboard practice", "guitar": "guitar", "violin": "violin", "wastebasket": "bin rubbish recycling", "sponge": "dishes dishwasher washing", "broom": "sweep clean", "basket": "basket laundry",
+    "nose": "nose tissue", "ear": "listen listening", "speech-balloon": "please thank thanks sorry", "handshake": "share sharing turns", "waving-hand": "gentle hello", "children-crossing": "road outside walk", "automobile": "car", "shopping-bags": "shopping",
+    "red-heart": "kind nice", "glowing-star": "",
+}
+# What a present shows when it has no photo of its own
 REWARDS = {
     "ring-buoy": "swim swimming pool", "clapper-board": "cinema film movie", "playground-slide": "park playground", "ice-cream": "ice", "beach-with-umbrella": "beach seaside", "lion": "zoo safari", "pizza": "pizza", "birthday-cake": "cake baking bake",
     "bicycle": "bike", "books": "book books", "teddy-bear": "toy toys", "tent": "camping sleepover", "soccer-ball": "football", "artist-palette": "painting craft art", "puzzle-piece": "game lego puzzle", "popcorn": "popcorn", "horse-face": "riding pony horse", "train": "train",
     "ballet-shoes": "dance dancing ballet", "wrapped-gift": "",
 }
-SIZES = {"large": 118, "small": 74, "chore": 92, "reward": 98}
 ACROSS = 16
+ON_FRAME, ON_PHONE = 236, 128  # dots each way
 
-fluent = json.loads((HERE / "fluent/package/icons.json").read_text())["icons"]
-WORDS = {name: words for name, words in fluent.items()}
-CUT = (
-    '<defs><filter id="cut" x="-20%" y="-20%" width="140%" height="140%"><feMorphology in="SourceAlpha" operator="dilate" radius="{white}" result="a"/><feFlood flood-color="#fff"/>'
-    '<feComposite in2="a" operator="in" result="w"/><feMorphology in="SourceAlpha" operator="dilate" radius="{black}" result="b"/><feFlood flood-color="#000"/>'
-    '<feComposite in2="b" operator="in" result="k"/><feMerge><feMergeNode in="k"/><feMergeNode in="w"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>'
-)
+CODES: dict[str, list[str]] = {}
+for code, name in json.loads((HERE / "names/package/chars.json").read_text()).items():
+    CODES.setdefault(name, []).append(code)
 
 
-def one(name, number, size, cut, tilt):
-    body = re.sub(r'(id="|url\(#|href="#)', lambda m: f"{m[1]}i{number}_", fluent[name]["body"])
-    x, y = (number % ACROSS + .5) * size, (number // ACROSS + .5) * size
-    view = "-5 -5 42 42" if cut else "-1.5 -1.5 35 35"
-    inner = size if cut else size * .86
-    look = ' filter="url(#cut)"'
-    return f'<g transform="translate({x},{y}) rotate({tilt})"><svg x="{-inner / 2}" y="{-inner / 2}" width="{inner}" height="{inner}" viewBox="{view}" overflow="visible"><g{look}>{body}</g></svg></g>'
+def emoji(name):
+    for code in CODES[name]:
+        for each in (code, f"{code}-fe0f", code.replace("-", "-fe0f-", 1)):
+            if (path := HERE / f"fluent/package/assets/{each}.webp").exists():
+                with Image.open(path) as picture:
+                    return picture.convert("RGBA").crop((0, 0, 256, 256))
+    raise KeyError(name)
 
 
-def atlas(names, size, cut=False):
-    tilts = (-9, 7, -4, 10, -7, 5) if cut else (0,)
-    high = math.ceil(len(names) / ACROSS) * size
-    return size * ACROSS, high, CUT.format(white=1.9 if cut else 0.01, black=3.3 if cut else 1.1) + "".join(one(n, i, size, cut, tilts[i % len(tilts)]) for i, n in enumerate(names))
+def between(low, high):
+    return lambda value: max(0, min(255, round((value - low) * 255 / (high - low))))
 
 
-def flat(theme):
-    random.seed(5)
-    out = f'<rect width="800" height="480" fill="{W if theme == "meadow" else B}"/>'
-    if theme == "space":
-        out += "".join(f'<circle cx="{random.randint(10, 790)}" cy="{random.randint(74, 330)}" r="{random.choice((1.6, 2.2, 2.8))}" fill="{W}"/>' for _ in range(46))
-        out += f'<path d="M-9 380q190 -66 409 -30t409 -14v154H-9z" fill="{W}" stroke="{K}" stroke-width="5"/>'
-        out += "".join(f'<ellipse cx="{x}" cy="{y}" rx="{r}" ry="{r * .42}" fill="none" stroke="{K}" stroke-width="4"/>' for x, y, r in ((210, 372, 16), (402, 372, 12), (592, 366, 18), (26, 418, 14), (782, 404, 10)))
-    if theme == "sea":
-        out += "".join(f'<circle cx="{x}" cy="{y}" r="{r}" fill="none" stroke="{W}" stroke-width="3"/>' for x, y, r in ((150, 334, 7), (166, 312, 5), (560, 110, 6), (574, 90, 4), (470, 334, 6), (480, 314, 4), (330, 92, 5), (60, 118, 6), (72, 98, 4)))
-        for x, high in ((18, 150), (44, 110), (214, 84), (406, 92), (586, 84), (764, 120), (788, 170)):
-            weed = f'd="M{x} 400c-16 {-high * .25} 16 {-high * .5} 0 {-high * .75}s8 {-high * .2} 2 {-high * .3}" fill="none" stroke-linecap="round"'
-            out += f'<path {weed} stroke="{K}" stroke-width="15"/><path {weed} stroke="{G}" stroke-width="8"/>'
-        out += f'<path d="M-9 384q129 -40 269 -18t270 -8 279 6v126H-9z" fill="{Y}" stroke="{K}" stroke-width="5"/>'
-    if theme == "meadow":
-        out += "".join(f'<circle cx="686" cy="330" r="{232 - i * 22}" fill="{c}" stroke="{K}" stroke-width="4"/>' for i, c in enumerate((R, Y, G, B)))
-        out += f'<circle cx="686" cy="330" r="144" fill="{W}" stroke="{K}" stroke-width="4"/><path d="M-9 376q179 -72 389 -30t429 -20v164H-9z" fill="{G}" stroke="{K}" stroke-width="5"/>'
-        for x, y in ((26, 430), (212, 384), (402, 378), (588, 374), (776, 372), (210, 452), (590, 450)):
-            out += "".join(f'<circle cx="{x + 7 * math.cos(a * 1.257):.0f}" cy="{y + 7 * math.sin(a * 1.257):.0f}" r="5" fill="{W}" stroke="{K}" stroke-width="2.5"/>' for a in range(5)) + f'<circle cx="{x}" cy="{y}" r="4" fill="{Y}"/>'
-    ink = K if theme == "meadow" else W
-    # Under the three buttons on the frame's top edge, with a dab of each one's own colour:
-    # dimmer, brighter, and the lamps on or off
-    ray = "".join(f'<path d="M{690 + 16 * math.cos(k * math.pi / 4):.1f} {42 + 16 * math.sin(k * math.pi / 4):.1f}L{690 + 21 * math.cos(k * math.pi / 4):.1f} {42 + 21 * math.sin(k * math.pi / 4):.1f}" stroke="{ink}" stroke-width="4" stroke-linecap="round"/>' for k in range(8))
-    out += "".join(f'<rect x="{x - 15}" y="5" width="30" height="9" rx="4" fill="{dab}" stroke="{ink}" stroke-width="3"/>' for x, dab in ((628, W), (690, W), (752, G)))
-    out += f'<circle cx="628" cy="42" r="6" fill="{Y}" stroke="{ink}" stroke-width="4"/><circle cx="690" cy="42" r="10" fill="{Y}" stroke="{ink}" stroke-width="4"/>{ray}'
-    return out + f'<g transform="translate(752,44)"><path d="M-14 4l7 -20h14l7 20z" fill="{Y}" stroke="{ink}" stroke-width="4" stroke-linejoin="round"/><path d="M0 4v14M-10 19h20" stroke="{ink}" stroke-width="4" stroke-linecap="round"/></g>'
+def vinyl(name, size, tilt):
+    big, face = 512, emoji(name)
+    face = face.crop(face.getbbox())
+    grow = min(384 / face.width, 384 / face.height)
+    face = face.resize((round(face.width * grow), round(face.height * grow)), Image.Resampling.LANCZOS)
+    print_ = Image.new("RGBA", (big, big))
+    print_.paste(face, ((big - face.width) // 2, (big - face.height) // 2))
+    print_ = print_.rotate(tilt, Image.Resampling.BICUBIC)
+    cut = print_.getchannel("A").point(lambda v: 255 if v > 60 else 0).filter(ImageFilter.GaussianBlur(15)).point(lambda v: 255 if v > 14 else 0)
+    cut = cut.filter(ImageFilter.GaussianBlur(5)).point(between(108, 145))
+    edge = ImageChops.subtract(cut, cut.filter(ImageFilter.GaussianBlur(5)).point(between(215, 252)))
+    out = Image.new("RGBA", (big, big), (20, 24, 40, 255))
+    out.putalpha(ImageChops.offset(cut, 5, 9).filter(ImageFilter.GaussianBlur(8)).point(lambda v: v * 95 // 255))
+    body = Image.new("RGBA", (big, big), (253, 253, 251, 255))
+    body.paste((214, 216, 220, 255), mask=edge.point(lambda v: v * 130 // 255))
+    body.alpha_composite(print_)
+    body.putalpha(cut)
+    out.alpha_composite(body)
+    return out.resize((size, size), Image.Resampling.LANCZOS)
 
 
-def palette(colours):
-    return [part for colour in colours for part in colour] + [0] * (768 - 3 * len(colours))
+def spaces(names):
+    """Where a sticker will go: the chore's picture faded, inside a soft outline. On e-paper a
+    faded picture vanishes without one."""
+    icons = json.loads((HERE / "lines/package/icons.json").read_text())["icons"]
+    with sync_playwright() as p:
+        page = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"]).new_page(viewport={"width": 256, "height": 256})
+        for name in names:
+            page.set_content(f'<style>body{{margin:0}}</style><svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 32 32" color="#000">{icons[name]["body"]}</svg>')
+            line = Image.open(io.BytesIO(page.screenshot(omit_background=True))).getchannel("A")
+            if sum(line.histogram()[128:]) > 14000:  # it's filled in, so only its edge is wanted
+                line = ImageChops.subtract(line, line.filter(ImageFilter.MinFilter(13))).filter(ImageFilter.GaussianBlur(1))
+            space = emoji(name)
+            space.putalpha(space.getchannel("A").point(lambda v: v * 32 // 100))
+            outline = Image.new("RGBA", space.size, (118, 126, 150, 255))
+            outline.putalpha(line.point(lambda v: v * 56 // 100))
+            space.alpha_composite(outline)
+            yield name, space
 
 
-def nearest(raw):
-    """Flat drawings: every dot becomes the ink it's nearest to."""
-    guide = Image.new("P", (1, 1))
-    guide.putpalette(palette(PURE))
-    return Image.open(io.BytesIO(raw)).convert("RGB").quantize(palette=guide, dither=Image.Dither.NONE)
-
-
-def in_dots(raw):
-    """Stickers have colours the screen hasn't, so they're mixed from dots of the six."""
-    picture = Image.open(io.BytesIO(raw)).convert("RGBA")
-    edge = picture.getchannel("A").point(lambda v: 255 if v > 127 else 0)
-    guide = Image.new("P", (1, 1))
-    guide.putpalette(palette(REAL))
-    paper = Image.new("RGB", picture.size, REAL[1])
-    paper.paste(ImageEnhance.Contrast(ImageEnhance.Color(picture.convert("RGB")).enhance(1.35)).enhance(1.15), mask=edge)
-    dots = paper.quantize(palette=guide, dither=Image.Dither.FLOYDSTEINBERG)
-    # The outline is one ink, never a mixture, or it breaks up
-    seen, dot = picture.load(), dots.load()
-    for y in range(picture.height):
-        for x in range(picture.width):
-            red, green, blue, there = seen[x, y]
-            if there > 127 and max(red, green, blue) < 40:
-                dot[x, y] = 0
-            elif there > 127 and min(red, green, blue) > 247:
-                dot[x, y] = 1
-    out = Image.new("P", picture.size, CLEAR)
-    out.paste(dots, mask=edge)
-    out.putpalette(palette([*PURE, (255, 0, 255)]))
-    return out
+def sheet(pictures, path):
+    """All of them in one file, for a page."""
+    whole = Image.new("RGBA", (ACROSS * ON_PHONE, math.ceil(len(pictures) / ACROSS) * ON_PHONE))
+    for number, picture in enumerate(pictures):
+        whole.paste(picture.resize((ON_PHONE, ON_PHONE), Image.Resampling.LANCZOS), (number % ACROSS * ON_PHONE, number // ACROSS * ON_PHONE))
+    whole.save(path, quality=84, method=6)
 
 
 def main():
-    every = [name for names in STICKERS.values() for name in names.split() if name in fluent]
-    print("not in the set:", [n for names in STICKERS.values() for n in names.split() if n not in fluent], [n for n in (*CHORES, *REWARDS) if n not in fluent])
+    groups = {group: [name for name in names.split() if name in CODES] for group, names in STICKERS.items()}
+    every = [name for names in groups.values() for name in names]
     assert len(set(every)) == len(every)
-    with sync_playwright() as p:
-        browser = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-
-        def shoot(wide, high, svg, scale=1):
-            page = browser.new_context(viewport={"width": wide, "height": high}, device_scale_factor=scale).new_page()
-            page.set_content(f'<style>body{{margin:0}}</style><svg xmlns="http://www.w3.org/2000/svg" width="{wide}" height="{high}">{svg}</svg>')
-            page.wait_for_timeout(600)
-            return page.screenshot(omit_background=True)
-
-        for theme in ("space", "meadow", "sea"):
-            nearest(shoot(800, 480, flat(theme))).save(OUT / f"{theme}.png", optimize=True)
-        for kind, names in (("large", every), ("small", every), ("chore", list(CHORES)), ("reward", list(REWARDS))):
-            in_dots(shoot(*atlas(names, SIZES[kind], kind in ("large", "small")))).save(OUT / f"{kind}.png", optimize=True, transparency=CLEAR)
-        # In full colour, for the sheet on a phone
-        wide, high, svg = atlas(every, 104, True)
-        Image.open(io.BytesIO(shoot(wide, high, svg))).save(SCREEN / "stickers.webp", quality=82, method=6)
-        browser.close()
-    groups = {group: [n for n in names.split() if n in fluent] for group, names in STICKERS.items()}
-    (OUT / "stickers.json").write_text(json.dumps({"across": ACROSS, "sizes": SIZES, "groups": groups, "chores": CHORES, "rewards": REWARDS}, indent=1) + "\n")
+    things = list(dict.fromkeys([*CHORES, *REWARDS]))
+    assert all(picture in CHORES for ideas in IDEAS.values() for picture in ideas.values())
+    little = list(IDEAS["For little ones"].values())
+    assert len(set(little)) == len(little)
+    for kind, names in (("stickers", every), ("things", things)):
+        shutil.rmtree(OUT / kind, ignore_errors=True)
+        (OUT / kind).mkdir(parents=True)
+        tilts = (-9, 7, -4, 10, -7, 5)
+        made = [vinyl(name, ON_FRAME, tilts[number % 6]) if kind == "stickers" else emoji(name) for number, name in enumerate(names)]
+        for name, picture in zip(names, made):
+            picture.save(OUT / kind / f"{name}.webp", quality=88, method=6)
+        sheet(made, SCREEN / f"{kind}.webp")
+    shutil.rmtree(OUT / "spaces", ignore_errors=True)
+    (OUT / "spaces").mkdir()
+    for name, space in spaces(CHORES):
+        space.save(OUT / "spaces" / f"{name}.webp", quality=88, method=6)
+    pack = {
+        "across": ACROSS, "groups": groups, "things": things,
+        "ideas": IDEAS, "chores": CHORES, "presents": REWARDS,
+    }
+    (OUT / "stickers.json").write_text(json.dumps(pack, indent=1) + "\n")
+    for name in ("meadow", "space", "sea", "medal", "pad"):  # from scenes.py
+        with Image.open(HERE / f"scenes/{name}.png") as picture:
+            picture.convert("RGBA" if name in ("medal", "pad", "stop") else "RGB").save(OUT / f"{name}.webp", quality=90, method=6)
     font = TTFont(HERE / "fredoka/package/files/fredoka-latin-600-normal.woff2")
     font.flavor = None
     font.save(OUT / "fredoka.ttf")
     shutil.copy(HERE / "fredoka/package/LICENSE", OUT / "fredoka-LICENSE.txt")
-    print(len(every), {f.name: f.stat().st_size // 1024 for f in sorted(OUT.iterdir())}, (SCREEN / "stickers.webp").stat().st_size // 1024)
+    size = lambda folder: sum(each.stat().st_size for each in folder.rglob("*") if each.is_file()) // 1024  # noqa: E731
+    print(len(every), len(things), "KB:", size(OUT), {each: (SCREEN / f"{each}.webp").stat().st_size // 1024 for each in ("stickers", "things")})
 
 
 main()

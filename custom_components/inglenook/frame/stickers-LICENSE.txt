@@ -1,6 +1,6 @@
-The stickers, and the pictures for chores and rewards, are Fluent Emoji (flat) by Microsoft.
+The stickers, and the pictures for chores and presents, are Fluent Emoji (3D) by Microsoft.
 https://github.com/microsoft/fluentui-emoji
-They're shown here with an outline, and in the six inks of an e-paper screen.
+They have a white edge and a shadow added here, as if they were cut from vinyl.
 
 MIT License
 
