@@ -256,3 +256,25 @@ def test_a_search_knows_which_country_a_town_is_in():
 
 def test_what_a_page_says_is_put_in_its_own_words():
     assert "own words" in request_for("What's the weather?", search=Search())["system"].split("Search the web")[1]
+
+
+YR = "https://www.yr.example/london"
+
+
+def test_a_row_copied_off_a_page_is_not_read_out():
+    assert _reply(FOUND, _text("London looks wet, with a high of 9\u00b0C. "), _text("Wednesday 30 Dec. Night: heavy rain \u00b7 Morning: rain \u00b7 Evening: fair", YR)) == (
+        "London looks wet, with a high of 9\u00b0C. That's from yr.example."
+    )
+    assert _reply(FOUND, _text("Lows near 4\u00b0C. "), _text("Maximum minimum temperature:11\u00b0/4\u00b0 Precipitation 12 mm Wind:7 m/s", YR), _text(", so a coat would be sensible.")) == (
+        "Lows near 4\u00b0C. So a coat would be sensible. That's from yr.example."
+    )
+    assert _reply(FOUND, _text("It rains later. Night: rain \u00b7 Morning: rain \u00b7 Evening: fair")) == "It rains later."
+
+
+def test_a_row_is_kept_when_there_is_nothing_else():
+    assert _reply(FOUND, _text("Night: rain \u00b7 Morning: rain \u00b7 Evening: fair", YR)) == "Night: rain, Morning: rain, Evening: fair That's from yr.example."
+    assert _reply(FOUND, _text("The result was "), _text("Home: 2 Away: 1", YR), _text(".")) == "The result was Home: 2 Away: 1. That's from yr.example."
+
+
+def test_an_ordinary_answer_is_left_alone():
+    assert _reply(FOUND, _text("Arsenal won. "), _text("The score was 2-1, and it finished at 21:45", YR), _text(".")) == "Arsenal won. The score was 2-1, and it finished at 21:45. That's from yr.example."

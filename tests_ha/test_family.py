@@ -203,6 +203,13 @@ async def test_shopping_goes_on_the_list_the_family_can_see(shop, provider):
     assert provider.requests == []
 
 
+async def test_the_one_still_to_buy_is_ticked_not_last_weeks(shop, provider):
+    say, groceries, _ = await shop(controls=[*DEFAULT_CONTROLS, DAY, "tick_off"])
+    groceries.list = [TodoItem(summary="Milk", uid="last week", status=TodoItemStatus.COMPLETED), *groceries.list]
+    assert await say("take milk off the shopping list") == "Ticked off Milk."
+    assert _waiting(groceries) == []
+
+
 async def test_with_no_list_picked_it_is_left_to_home_assistant(shop, provider):
     say, groceries, _ = await shop(picked="todo.gone")
     assert "Added" not in await say("add jam to the shopping list")  # two lists of that name here
