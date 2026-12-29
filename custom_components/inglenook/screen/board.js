@@ -14,7 +14,7 @@ const DONE_MS = 5 * 60_000;
 const GONE_MS = 5_000; // past nought, with no word from home
 const PINS = ["red", "blue", "yellow", "green", "white"];
 const DAYS = ["#A8443B", "#2F6D8C", "#4E7D46", "#B07A1E", "#75508A", "#3D6B66"];
-const FONTS = { Hand: "patrick-hand", Pen: "reenie-beanie", Felt: "covered-by-your-grace", Chalk: "caveat-brush", Print: "libre-franklin", Digits: "dseg7" };
+const FONTS = { Hand: "patrick-hand", Pen: "reenie-beanie", Felt: "covered-by-your-grace", Menu: "playfair-display-italic", "Menu Heading": "playfair-display", Print: "libre-franklin", Digits: "dseg7" };
 const TILTS = [-0.9, 0.7, -0.6, 1, -0.8, 0.6];
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -25,9 +25,9 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
 button { font: inherit; color: inherit; cursor: pointer; }
 
-/* Resting: a real wall. A clock and a tear-off calendar don't get pinned to anything, so
-   they hang beside the board. Sizes follow the screen, so it reads the same on a tablet or a TV */
-.cork { position: absolute; inset: 0; overflow: hidden; display: grid; gap: 2.3em; padding: 1.7em 2em 1.8em 1.9em; font-size: min(1.72vw, 3.05vh); line-height: 1.22; color: #1C2A5E;
+/* Resting: a real wall. A clock and a menu don't get pinned to anything, so they hang
+   beside the board, which says at the top what it's showing. Sizes follow the screen, so it reads the same on a tablet or a TV */
+.cork { position: absolute; inset: 0; overflow: hidden; display: grid; gap: 2.3em; padding: calc(1.7em + env(safe-area-inset-top, 0px)) 2em 1.8em 1.9em; font-size: min(1.72vw, 3.05vh); line-height: 1.22; color: #1C2A5E;
   background: #8F9785 center / cover; font-family: "Inglenook Pen", "Inglenook Hand", "Comic Sans MS", cursive; cursor: pointer; grid-template-columns: 11.6em minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .cork h1, .cork h2, .cork h3 { font-weight: 400; margin: 0; }
 .felt { font-family: "Inglenook Felt", "Inglenook Hand", cursive; }
@@ -44,9 +44,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pin.left { left: 1.6%; } .pin.right { left: 98.4%; }
 
 .hang { display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; min-width: 0; min-height: 0; container-type: size; }
-/* All three with air between them, however short the wall is */
-.hang > .real { font-size: calc(min(100cqw / 11.6, 100cqh / 32)); }
-.dial { --out: -12%; width: 9.2em; aspect-ratio: 1; flex: none; }
+.cork.bare { grid-template-columns: 9.4em minmax(0, 1fr); }
+/* Both with air between them, however short the wall is */
+.hang > .real { font-size: calc(min(100cqw / 11.6, 100cqh / 28.5)); }
+.dial { --out: -12%; width: 8.8em; aspect-ratio: 1; flex: none; }
 .clock { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .hands { position: absolute !important; inset: 0; filter: drop-shadow(.11em .14em .07em rgba(20, 22, 20, .42)); }
 .hand { position: absolute; left: 50%; bottom: 50%; transform-origin: 50% 100%; border-radius: .1em .1em 0 0; background: linear-gradient(90deg, #35373A, #101113 45%, #232427); }
@@ -55,25 +56,37 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hub { position: absolute; left: 50%; top: 50%; width: .74em; height: .74em; margin: -.37em; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #6A6C70, #17181A 62%); }
 @media (prefers-reduced-motion: no-preference) { .hand.second { animation: round 60s steps(60) infinite; } @keyframes round { from { transform: rotate(0); } to { transform: rotate(360deg); } } }
 @media (prefers-reduced-motion: reduce) { .hand.second { display: none; } }
-.tear { --out: -12.04% -12.87%; width: 7.7em; aspect-ratio: .9 / 1.08; flex: none; color: #1B1C1E; text-align: center; }
-.tear > * { position: absolute; left: 0; right: 0; }
-.tear .month { top: 14.2%; height: 20%; display: grid; place-content: center; color: #FFF6EE; font-size: .98em; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; }
-.tear .number { top: 35%; font-size: 4em; line-height: 1.08; font-weight: 600; letter-spacing: -.03em; }
-.tear .weekday { top: 78%; font-size: 1.1em; font-weight: 400; }
-.slate { --out: -8.14% -4.82%; width: 11.4em; aspect-ratio: 1.2 / .92; flex: none; display: flex; }
-.slate > div { flex: 1; margin: 7% 7.5%; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; overflow: hidden; color: #F1EEE4; font-family: "Inglenook Chalk", "Inglenook Hand", cursive; filter: url(#chalk); }
-.slate h2 { font-size: 1.15em; opacity: .82; border-bottom: .09em solid currentColor; padding: 0 .5em .05em; margin-bottom: .22em; }
-.slate p { font-size: 2em; line-height: 1.02; overflow-wrap: anywhere; }
-.slate p.long { font-size: 1.25em; line-height: 1.08; }
+/* The week's meals, as a restaurant would print them: the day goes where the price would be */
+.menu { --out: -8% -12%; width: 11em; aspect-ratio: 1 / 1.5; flex: none; color: #2A211B; font-family: "Inglenook Menu", Georgia, serif; }
+.menu .pages { position: absolute; inset: 10.4% 15.5% 10%; display: flex; flex-direction: column; text-align: center; }
+.menu h2 { font: 600 1.28em/1.05 "Inglenook Menu Heading", Georgia, serif; letter-spacing: .13em; text-indent: .13em; text-transform: uppercase; }
+.menu .rule { flex: none; width: 3em; height: .5em; margin: .22em auto .3em; background: radial-gradient(circle at 50% 50%, #A97C3A .13em, transparent .15em), linear-gradient(#A97C3A, #A97C3A) 0 50% / 1.15em .05em no-repeat, linear-gradient(#A97C3A, #A97C3A) 100% 50% / 1.15em .05em no-repeat; }
+.menu .label { font: 600 .5em/1.3 "Inglenook Print", system-ui, sans-serif; letter-spacing: .16em; text-indent: .16em; text-transform: uppercase; color: #8A6430; }
+.menu .tonight { font-size: 1.18em; line-height: 1.08; overflow-wrap: anywhere; }
+.menu .tonight.long { font-size: .92em; }
+.menu .rest { flex: 1; min-height: 0; overflow: hidden; margin-top: .75em; display: flex; flex-direction: column; justify-content: space-evenly; font-size: .78em; line-height: 1.12; }
+.menu .course { display: flex; align-items: baseline; gap: .3em; text-align: left; }
+.menu .dish { min-width: 0; max-width: 78%; overflow-wrap: anywhere; }
+.menu .dish.none { opacity: .6; }
+.menu .dots { flex: 1; min-width: .5em; border-bottom: .08em dotted rgba(42, 33, 27, .6); }
+.menu .course .day { flex: none; font: 600 .72em/1 "Inglenook Print", system-ui, sans-serif; color: #8A6430; }
 
-.board { position: relative; min-width: 0; min-height: 0; display: grid; gap: 0 2.1em; padding: 1.9em 2.7em 2em; background: #B98B57 center / cover; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, .82fr); grid-template-rows: minmax(0, 1fr) auto; box-shadow: inset .25em .35em 1.2em rgba(40, 20, 5, .35); }
+.board { position: relative; min-width: 0; min-height: 0; display: grid; gap: 0 2.1em; padding: 1.35em 2.7em 1.8em; background: #B98B57 center / cover; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, .82fr); grid-template-rows: auto minmax(0, 1fr) auto; box-shadow: inset .25em .35em 1.2em rgba(40, 20, 5, .35); }
 .board::after { content: ""; position: absolute; inset: -1.76em -3.04em; border: solid transparent; border-width: 2.75em 4.04em; border-image: var(--frame) 100 147 / 2.75em 4.04em stretch; pointer-events: none; }
+.title { --out: -7.5% -5.02%; grid-column: 1 / -1; justify-self: start; display: flex; align-items: baseline; gap: .7em; padding: .28em 1.6em .34em .9em; margin-bottom: .9em; white-space: nowrap; }
+.title h1 { font: 400 2em/1.1 "Inglenook Felt", "Inglenook Hand", cursive; color: #22252B; }
+.title p { font-size: 1.9em; line-height: 1; -webkit-text-stroke: .02em currentColor; white-space: nowrap; }
+.title .pin { font-size: .8em; left: 98%; top: -2.2em; }
+/* Pinned where nothing's written */
+.page .pin { left: 13%; } .index .pin { left: 82%; }
+.page h2 { white-space: nowrap; }
+.page .when { font-size: .66em; margin-left: .1em; opacity: .8; }
 .sheet { align-self: start; max-height: 100%; display: flex; flex-direction: column; margin-top: 1em; }
 .sheet .clip { flex: 0 1 auto; line-height: 1.2; padding-bottom: .4em; min-height: 0; overflow: hidden; }
 .column { max-height: 100%; } .column .sheet { align-self: stretch; flex: 0 1 auto; min-height: 0; }
 .page { --out: -5.56%; --line: 1.72em; padding: .75em .9em 1em .9em; }
 .page .lines { background: linear-gradient(90deg, transparent 0 3.3em, rgba(200, 60, 60, .34) 3.3em 3.36em, transparent 3.36em), repeating-linear-gradient(transparent 0 calc(var(--line) - .12em), rgba(70, 115, 175, .34) calc(var(--line) - .12em) calc(var(--line) - .05em), transparent calc(var(--line) - .05em) var(--line)); min-height: calc(var(--line) * 5); }
-.page h2 { font-size: 2.15em; line-height: 1; padding-left: 1.72em; }
+.page h2 { font-size: 2em; line-height: 1.075; padding-left: 1.6em; }
 .page li, .page p { display: flex; line-height: var(--line); }
 .page li > span:last-child { font-size: 1.62em; line-height: calc(var(--line) / 1.62); min-width: 0; }
 .page .time { width: 2.3em; margin-right: .5em; text-align: right; flex: none; font-size: 1.25em; line-height: calc(var(--line) / 1.25); white-space: nowrap; }
@@ -92,14 +105,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sticky li { display: flex; gap: .3em; }
 .sticky li::before { content: "–"; }
 .column { display: flex; flex-direction: column; gap: 1em; min-width: 0; min-height: 0; }
-.planner { --out: -9.68% -2.58%; grid-column: 1 / -1; padding: .8em .7em .6em; height: 12.4em; margin-top: 1.5em; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.planner { --out: -9.68% -2.58%; grid-column: 1 / -1; padding: .8em .7em .6em; height: 10em; margin-top: 1.5em; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .planner section { min-width: 0; padding: 0 .6em; border-left: .06em solid rgba(60, 64, 72, .3); display: flex; flex-direction: column; overflow: hidden; }
 .planner section:first-of-type { border-left: 0; }
 .planner h3 { flex: none; font-size: .8em; line-height: 1.6; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: #2B2D31; border-bottom: .14em solid var(--day, #B5463C); margin-bottom: .35em; }
 .planner p { flex: none; font-size: 1.28em; line-height: 1.02; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.planner .dinner { margin-top: auto; color: #7A2A4E; }
-.planner b { margin-top: auto; padding-top: .2em; font: 600 .56em/1.2 "Inglenook Print", system-ui, sans-serif; letter-spacing: .07em; text-transform: uppercase; color: #7B7E85; }
-.planner b + .dinner { margin-top: 0; }
 /* One kitchen timer, however many are counting. It sits over the corner of the board, on the
    day that's furthest off, and nothing moves to make room for it */
 .board .timers { display: contents; } /* or it would take a place of its own */
@@ -118,7 +128,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .cork.showing .board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .8fr); }
 .cork.showing .sticky { min-height: 0; padding-bottom: .9em; }
 .showing .lines { min-height: 0; }
-.showing .side { gap: .5em; } .showing .planner { height: 11.2em; margin-top: 1.2em; }
+.showing .side { gap: .5em; } .showing .planner { height: 9.2em; margin-top: 1.2em; }
 .showing .side .index { padding: .7em 1em .5em; }
 /* The photo gets all the room there is, and its paper fits round it */
 .flyers { container-type: size; min-width: 0; min-height: 0; display: flex; justify-content: center; align-items: flex-start; }
@@ -222,31 +232,43 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .alert .plain { font-family: system-ui, sans-serif; background: #FFFFFF; color: #7A0F0F; min-height: 56px; padding: 0 28px; font-size: 20px; }
 @media (min-aspect-ratio: 2/1) {
   .cork { grid-template-columns: 19.4em minmax(0, 1fr); }
-  .hang { flex-flow: row wrap; align-content: space-evenly; }
-  .hang > .real { font-size: calc(min(100cqw / 19.4, 100cqh / 21)); }
+  .hang > .real { font-size: calc(min(100cqw / 19.4, 100cqh / 20.5)); }
+}
+/* Too short or too narrow for the menu to hang tall, so it's opened out */
+@media (min-aspect-ratio: 2/1), (max-aspect-ratio: 1/1) {
+  .menu { --out: -10.7% -5.17%; width: 19em; aspect-ratio: 2.32 / 1.12; }
+  .menu::before { background-image: var(--opened); }
+  .menu .pages { inset: 13.5% 6.6%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14.5%; }
+  .menu .front { align-self: center; }
+  .menu .rest { margin: 0; }
+  .menu h2 { font-size: 1.4em; }
 }
 @media (max-aspect-ratio: 1/1) {
-  .cork { font-size: min(2.6vw, 1.72vh); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); padding: 1.4em 1.5em 1.6em; }
+  .cork { font-size: min(2.6vw, 1.72vh); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); padding: calc(1.4em + env(safe-area-inset-top, 0px)) 1.5em 1.6em; }
   .hang { flex-direction: row; container-type: normal; }
+  .menu { width: 21.5em; }
   .hang > .real { font-size: 1em; }
-  .board, .cork.showing .board { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr) auto; padding: 2.4em 2.6em 2.2em; }
-  .cork.showing .board { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .board, .cork.showing .board { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1.25fr) minmax(0, 1fr) auto; padding: 1.6em 2.6em 2.2em; }
+  .cork.showing .board { grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .cork.bare { grid-template-columns: minmax(0, 1fr); }
   .flyers { grid-column: 1 / -1; order: 1; margin-top: 1.6em; }
-  .planner { order: 2; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 16.4em; row-gap: .4em; }
+  .planner { order: 2; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 13.4em; row-gap: .4em; }
   .sheet, .planner { font-size: .92em; }
   .cork .lines { min-height: 0; }
   .cork .sticky { min-height: 0; padding-bottom: .9em; }
   .egg { right: -1.1em; }
   .showing .sheet, .showing .planner { font-size: .86em; }
-  .showing .planner { height: 15.5em; }
+  .showing .planner { height: 12.8em; }
   .planner section:nth-of-type(4) { border-left: 0; }
   .cork:not(.showing) .side { grid-column: 1 / -1; flex-direction: row; }
   .cork:not(.showing) .side .sticky { width: 50%; align-self: flex-start; }
   .recipe { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) and (max-aspect-ratio: 1/1) {
-  .cork, .cork.showing { font-size: min(3.25vw, 1.72vh); padding: 1.2em 1.1em 1.3em; gap: 1.8em; }
-  .hang { font-size: .82em; }
+  .cork, .cork.showing { font-size: min(3.25vw, 1.72vh); padding: calc(1.2em + env(safe-area-inset-top, 0px)) 1.1em 1.3em; gap: 1.8em; }
+  .hang { font-size: .86em; } .dial { width: 7.4em; }
+  .menu { width: 20.5em; }
+  .title { font-size: .84em; }
   .board, .cork.showing .board { padding: 2em 1.5em 1.7em; column-gap: 1.2em; }
 }
 @media (max-width: 600px) {
@@ -1082,23 +1104,25 @@ class InglenookBoard extends HTMLElement {
     const lost = this._lost ? this._real("section", "sticky lost", "sticky-pink", { tilt: 1.4 }, el("p", { role: "status" }, "Can’t reach home, so this may be out of date")) : null;
     if (!this._board) {
       board.append(lost ?? this._real("section", "sticky lost", "sticky", { tilt: -1 }, el("p", {}, "One moment")));
-      cork.append(el("div", { class: "hang" }, this._dial(), this._tear(new Date())), board, wake);
+      cork.append(el("div", { class: "hang" }, this._dial()), board, wake);
       return cork;
     }
     const [today, ...later] = this._board.days;
     const pins = this._board.pins ?? [];
-    const day = (most) => this._real("section", "sheet page", "page", { tilt: -0.7 }, this._pin(0), el("div", { class: "clip fit ink" }, el("h2", {}, "Today"), el("div", { class: "lines" }, this._today(today, most))));
+    const day = (most) => this._real("section", "sheet page", "page", { tilt: -0.7 }, this._pin(0), el("div", { class: "clip fit ink" }, el("h2", {}, "Today", el("span", { class: "when" }, ` ${said(dayOf(today.date), { weekday: "short", day: "numeric" })}`)), el("div", { class: "lines" }, this._today(today, most))));
     const chores = (most) => this._board.chores.length ? this._real("section", "sheet index", "card", { tilt: 0.8 }, this._pin(1), el("div", { class: "clip fit ink" }, el("h2", {}, "Still to do"), el("div", { class: "lines" }, this._glance(this._board.chores, most, true)))) : null;
     const shopping = (most) => this._board.shopping.length ? this._real("section", "sheet sticky", "sticky", { tilt: -1.6 }, el("div", { class: "clip fit ink" }, el("h2", {}, "Shopping"), this._glance(this._board.shopping, most))) : null;
     if (pins.length) cork.classList.add("showing");
+    if (!this._board.has_meals) cork.classList.add("bare");
     board.append(
+      this._title(this._board.days),
       ...(pins.length
         ? [el("div", { class: "column" }, day(9)), this._flyer(pins), el("div", { class: "column side" }, chores(6), shopping(6))]
         : [day(9), el("div", { class: "column" }, chores(9)), el("div", { class: "column side" }, shopping(9))]),
       this._real("div", "planner", "planner", { tilt: 0.15 }, this._pin(3, "left"), this._pin(4, "right"), later.map((each, number) => this._later(each, number))),
       this._running(true), lost ?? "",
     );
-    cork.append(el("div", { class: "hang" }, this._dial(), this._tear(dayOf(today.date)), this._board.has_meals ? this._slate(today.meals) : null), board, this._chalk(), wake);
+    cork.append(el("div", { class: "hang" }, this._dial(), this._board.has_meals ? this._menu(this._board.days) : null), board, wake);
     return cork;
   }
 
@@ -1107,36 +1131,28 @@ class InglenookBoard extends HTMLElement {
       el("div", { class: "hands", "aria-hidden": "true" }, el("i", { class: "hand hour" }), el("i", { class: "hand minute" }), el("i", { class: "hand second" }), el("i", { class: "hub" })));
   }
 
-  _tear(date) {
-    return this._real("section", "tear print", "calendar", {}, el("span", { class: "weekday" }, said(date, { weekday: "long" })), " ",
-      el("span", { class: "number" }, String(date.getDate())), " ", el("span", { class: "month" }, said(date, { month: "long" })));
+  /** What this board is, and the days it covers. */
+  _title(days) {
+    const [first, last] = [dayOf(days[0].date), dayOf(days[days.length - 1].date)];
+    const month = first.getMonth() === last.getMonth() ? "" : ` ${said(first, { month: "long" })}`;
+    return this._real("header", "title", "card", { tilt: -0.4 }, this._pin(2), el("h1", {}, "The week ahead"), el("p", {}, `${first.getDate()}${month} to ${last.getDate()} ${said(last, { month: "long" })}`));
   }
 
-  _slate(meals) {
-    const words = meals.join(", ") || "Nothing planned";
-    return this._real("section", "slate", "slate", {}, el("div", {}, el("h2", {}, "Tonight"), el("p", { class: words.length > 24 ? "long" : "" }, words)));
-  }
-
-  /** Chalk catches on the slate, so its edges are rough and it's thin in places. */
-  _chalk() {
-    const make = (name, sizes, ...inside) => {
-      const shape = document.createElementNS(SVG, name);
-      for (const [key, value] of Object.entries(sizes)) shape.setAttribute(key, value);
-      shape.append(...inside);
-      return shape;
-    };
-    return make("svg", { width: 0, height: 0, "aria-hidden": "true", style: "position:absolute" }, make("filter", { id: "chalk", x: "-5%", y: "-5%", width: "110%", height: "110%" },
-      make("feTurbulence", { type: "fractalNoise", baseFrequency: ".55", numOctaves: 3, seed: 4, result: "grain" }),
-      make("feDisplacementMap", { in: "SourceGraphic", in2: "grain", scale: 2.4, xChannelSelector: "R", yChannelSelector: "G", result: "rough" }),
-      make("feColorMatrix", { in: "grain", type: "matrix", values: "0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 -2.4 2.25", result: "gaps" }),
-      make("feComposite", { in: "rough", in2: "gaps", operator: "in" })));
+  _menu(days) {
+    const [today, ...later] = days;
+    const tonight = today.meals.join(", ") || "Not planned";
+    const menu = this._real("section", "menu", "menu", {}, el("div", { class: "pages" },
+      el("div", { class: "front" }, el("h2", {}, "Menu"), el("div", { class: "rule" }), el("p", { class: "label" }, "Tonight"), " ", el("p", { class: tonight.length > 22 ? "tonight long" : "tonight" }, tonight)),
+      el("div", { class: "rest fit" }, later.map((day) => el("div", { class: "course one" },
+        el("span", { class: day.meals.length ? "dish" : "dish none" }, day.meals.join(", ") || "Not planned"), el("span", { class: "dots" }), " ", el("span", { class: "day" }, said(dayOf(day.date), { weekday: "short" })))))));
+    menu.style.setProperty?.("--opened", `url(${this._files}/real/menu-open.webp)`);
+    return menu;
   }
 
   _later(day, number) {
     const events = this._eventsOn(day);
     const section = el("section", { class: "fit" }, el("h3", { class: "print" }, said(dayOf(day.date), { weekday: "short", day: "numeric" })),
-      this._few(events, 6, (event) => el("p", { class: "ink" }, `${event.time ?? ""} ${event.title}`.trim())),
-      day.meals.length ? [el("b", {}, "Dinner"), el("p", { class: "dinner ink" }, day.meals.join(", "))] : null);
+      this._few(events, 6, (event) => el("p", { class: "ink" }, `${event.time ?? ""} ${event.title}`.trim())));
     section.style.setProperty?.("--day", DAYS[number % DAYS.length]);
     return section;
   }

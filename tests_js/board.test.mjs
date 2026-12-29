@@ -165,3 +165,18 @@ test("one kitchen timer shows them all, the next to go off first", async () => {
   assert.equal(root.querySelector(".egg"), null);
   assert.doesNotMatch(root.querySelector(".board").textContent, /null/);
 });
+
+test("the board says what it is, and the menu has the whole week", async () => {
+  const meals = ["Fish pie", "Tacos", "Pizza", "Roast", "Pasta", "Soup", ""];
+  const days = meals.map((meal, number) => ({ date: `2027-01-${28 + number > 31 ? "" : 28 + number}`, meals: meal ? [meal] : [], events: [] }))
+    .map((day, number) => (number > 3 ? { ...day, date: `2027-02-0${number - 3}` } : day));
+  const { root } = await screen({ board: { ...BOARD, days, has_meals: true } });
+  assert.match(root.querySelector(".title").textContent, /The week ahead.*28 January to 3 February/);
+  const menu = root.querySelector(".menu").textContent;
+  for (const meal of meals.filter(Boolean)) assert.ok(menu.includes(meal));
+  assert.match(menu, /Tonight\s+Fish pie/);
+  assert.match(menu, /Not planned/);
+  assert.doesNotMatch(root.querySelector(".planner").textContent, /Tacos/);
+  const none = await screen({ board: { ...BOARD, days, has_meals: false } });
+  assert.equal(none.root.querySelector(".menu"), null);
+});

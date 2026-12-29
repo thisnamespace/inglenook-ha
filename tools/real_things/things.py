@@ -38,25 +38,40 @@ def clock():
     g=bpy.data.materials.new('g'); g.use_nodes=True; n=g.node_tree.nodes; l=g.node_tree.links; n.clear(); out=n.new('ShaderNodeOutputMaterial'); mx=n.new('ShaderNodeMixShader'); tr=n.new('ShaderNodeBsdfTransparent'); gl=n.new('ShaderNodeBsdfGlossy'); gl.inputs['Roughness'].default_value=.03; mx.inputs[0].default_value=.07; l.new(tr.outputs[0],mx.inputs[1]); l.new(gl.outputs[0],mx.inputs[2]); l.new(mx.outputs[0],out.inputs[0])
     lathe([(0,.112),(.12,.1105),(.24,.106),(.36,.098),(.457,.086)],g,120)
     save(sc,R+'clock.png')
-def calendar():
-    sc=scene(760,900,64,1.34); catcher()
-    card=mat('c',(.030,.034,.040),.6); page=paper((.80,.785,.74)); red=paper((.42,.018,.016),'red'); steel=mat('s',(.7,.7,.72),.2,1)
-    box(.90,1.08,.018,(0,0,.009),card,.006)
-    random.seed(4)
-    for k in range(16): # the days still to come, not quite square
-        o=box(.84+random.uniform(-.004,.004),.90+random.uniform(-.005,.005),.0042,(random.uniform(-.003,.003),-.055+random.uniform(-.003,.003),.021+k*.0045),page,.0004,1)
-    top=.021+16*.0045
-    curl=lambda u,v: top+max(0,u-.55)**2*max(0,.5-v)**1.5*.9+max(0,.25-v)*.03
-    sheet(.84,.90,page,curl,thick=.0012).location=(0,-.055,0)
-    s=sheet(.84,.235,red,lambda u,v: top+.0006,thick=.0008,ny=8); s.location=(0,.2775,0)
-    box(.88,.10,.034,(0,.455,.105),mat('strip',(.055,.060,.068),.35,.2),.006)
-    for x in (-.30,.30): lathe([(0,.012),(.012,.0115),(.020,.008),(.022,0)],steel,48,(x,.455,.121))
-    save(sc,R+'calendar.png')
-def slate():
-    sc=scene(1000,760,64,1.0); catcher()
-    m=mat('sl',(.03,.034,.036),.78); t=grain(m,5,.10,.002,12); recolour(m,t,[(.25,(.022,.026,.027)),(.55,(.034,.040,.041)),(.8,(.060,.066,.067))])
-    box(1.12,.78,.02,(0,0,.012),m,.002,2); bars(1.2,.86,.052,.045,oak((1.2,22,22),(.10,.048,.02),(.27,.145,.066)),0,.006)
-    save(sc,R+'slate.png')
+def leather(color):
+    m=mat('leather',color,.46,0,Coat_Weight=.22,Coat_Roughness=.35); n=m.node_tree.nodes; l=m.node_tree.links; b=n['Principled BSDF']; c=n.new('ShaderNodeTexCoord')
+    v=n.new('ShaderNodeTexVoronoi'); v.feature='DISTANCE_TO_EDGE'; v.inputs['Scale'].default_value=75; w=n.new('ShaderNodeTexNoise'); w.inputs['Scale'].default_value=9; w.inputs['Detail'].default_value=8
+    l.new(c.outputs['Object'],v.inputs['Vector']); l.new(c.outputs['Object'],w.inputs['Vector'])
+    s=n.new('ShaderNodeMath'); s.operation='MULTIPLY_ADD'; l.new(v.outputs[0],s.inputs[0]); s.inputs[1].default_value=1.6; l.new(w.outputs[0],s.inputs[2])
+    u=n.new('ShaderNodeBump'); u.inputs['Strength'].default_value=.38; u.inputs['Distance'].default_value=.003; l.new(s.outputs[0],u.inputs['Height']); l.new(u.outputs[0],b.inputs['Normal']); return m
+def menu():
+    """A restaurant's menu: cream card in a leather cover, held by its corners. One page, and opened out."""
+    for name,pages,W,H in (('menu',1,1.0,1.5),('menu-open',2,1.16,1.12)):
+        full=W*pages; sc=scene(round(560*(full+.24)),round(560*(H+.24)),72,H+.24); sc.camera.data.ortho_scale=max(full+.24,H+.24); catcher()
+        hide=leather((.050,.012,.014)); gold=mat('gold',(.83,.56,.22),.24,1); thread=mat('t',(.42,.27,.13),.7); cream=paper((.80,.755,.64),'cream',1.6)
+        for k in range(pages):
+            x=(k-(pages-1)/2)*W; edge=.012 if pages==2 else 0
+            box(W-edge,H,.030,(x,0,.015),hide,.014,6)
+            pw,ph=W-.135,H-.135
+            for sx in (-1,1): # stitching
+                for q in range(int((H-.06)/.026)): box(.0035,.015,.003,(x+sx*(W/2-.026),-H/2+.04+q*.026,.0305),thread,.001,1)
+            for sy in (-1,1):
+                for q in range(int((W-.06)/.026)): box(.015,.0035,.003,(x-W/2+.04+q*.026,sy*(H/2-.026),.0305),thread,.001,1)
+            s=sheet(pw,ph,cream,lambda u,v:.0315+.010*math.sin(math.pi*u)*math.sin(math.pi*v),thick=.003); s.location=(x,0,0)
+            for inset,wide in ((.040,.0055),(.056,.0020)): # gold lines, printed
+                a,b2=pw/2-inset,ph/2-inset
+                for sx in (-1,1):
+                    o=sheet(wide,2*b2,gold,lambda u,v,sx=sx,a=a:.0338+.010*math.sin(math.pi*((sx*a)/pw+.5))*math.sin(math.pi*(((v-.5)*2*b2)/ph+.5)),nx=1,ny=60,thick=.0004); o.location=(x+sx*a,0,0)
+                    o=sheet(2*a,wide,gold,lambda u,v,sx=sx,b2=b2:.0338+.010*math.sin(math.pi*(((u-.5)*2*a)/pw+.5))*math.sin(math.pi*((sx*b2)/ph+.5)),nx=60,ny=1,thick=.0004); o.location=(x,sx*b2,0)
+            for sx in (-1,1): # leather corners the card tucks into
+                for sy in (-1,1):
+                    bm=bmesh.new(); c=Vector((x+sx*(pw/2+.012),sy*(ph/2+.012),0)); d=.115
+                    p=[c,c-Vector((sx*d,0,0)),c-Vector((0,sy*d,0))]
+                    lo=[bm.verts.new((q.x,q.y,.030)) for q in p]; hi=[bm.verts.new((q.x,q.y,.0405)) for q in p]
+                    bm.faces.new(hi); bm.faces.new(lo)
+                    for i in range(3): bm.faces.new((lo[i],lo[(i+1)%3],hi[(i+1)%3],hi[i]))
+                    bmesh.ops.recalc_face_normals(bm,faces=bm.faces); me=bpy.data.meshes.new('k'); bm.to_mesh(me); o=bpy.data.objects.new('k',me); bpy.context.collection.objects.link(o); me.materials.append(hide); v=o.modifiers.new('v','BEVEL'); v.width=.004; v.segments=4
+        save(sc,R+name+'.png')
 def papers():
     white=(.80,.79,.755)
     def one(name,W,H,view,w,h,color,curl,samples=56,**k):

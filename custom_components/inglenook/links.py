@@ -197,7 +197,7 @@ _PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Family screen</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Family screen">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Family screen">
 <link rel="icon" href="FILES/real/pin-red.webp"><link rel="stylesheet" href="FILES/wall.css?AGE"></head>
 <body><div class="told"><h1>Family screen</h1><p>One moment. If this doesn&rsquo;t change, this browser is too old to show it.
 It needs Safari 16, Chrome 105 or Firefox 110, or anything newer.</p></div>
