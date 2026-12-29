@@ -5,6 +5,7 @@ from homeassistant.components.frontend import DATA_PANELS
 from homeassistant.components.todo import TodoItem, TodoItemStatus, TodoListEntityFeature
 from test_day import MARY, FakeCalendar, FakeList, home  # noqa: F401  (a fixture)
 
+from custom_components.inglenook import board as board_module
 from custom_components.inglenook.board import PAGE
 from custom_components.inglenook.const import CONF_SCREEN, DOMAIN
 
@@ -74,6 +75,17 @@ async def test_the_page_is_there_and_needs_no_internet(hass, screen, no_provider
     for file in ("board.js", "cork.webp", "real/clock.webp", "real/pin-red.webp", "fonts/patrick-hand.woff2", "fonts/reenie-beanie.woff2"):
         assert (await web.get(f"/inglenook_screen/{file}")).status == 200
     assert (await web.get("/inglenook_screen/../const.py")).status == 404
+
+
+async def test_the_address_changes_when_any_file_does(hass, tmp_path, monkeypatch):
+    (tmp_path / "real").mkdir()
+    (tmp_path / "board.js").write_text("a")
+    (tmp_path / "real/clock.webp").write_text("old")
+    monkeypatch.setattr(board_module, "_FILES", tmp_path)
+    before = board_module._stamp()
+    assert before == board_module._stamp()
+    (tmp_path / "real/clock.webp").write_text("new")
+    assert board_module._stamp() != before
 
 
 async def test_ticking_something_off_and_putting_it_back(hass, screen, no_provider):

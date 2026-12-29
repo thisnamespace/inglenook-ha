@@ -196,6 +196,7 @@ async def test_shopping_goes_on_the_list_the_family_can_see(shop, provider):
     assert _waiting(groceries) == ["Milk", "Fish fingers", "Oat milk"] and own() == []
     assert await say("take milk off the shopping list") == "Ticked off Milk."
     assert await say("take cheese off the shopping list") == NOT_ON_THE_LIST
+    assert await say("tick off jam on the shopping list") == NOT_ON_THE_LIST
     assert _waiting(groceries) == ["Fish fingers", "Oat milk"]
     groceries.broken = True
     assert await say("add jam to the shopping list") == LIST_NOT_SAVED

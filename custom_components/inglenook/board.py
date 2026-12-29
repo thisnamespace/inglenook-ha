@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import date, timedelta
+from hashlib import sha256
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -69,6 +70,13 @@ _LINKS = f"{DOMAIN}_links"
 _OPEN_IN = f"{DOMAIN}_screens_open"  # how many screens are open in each room
 
 
+def _stamp() -> str:
+    """Goes on the end of every address the page asks for, and changes when any file does.
+    Without it a browser can hold on to last month's pictures after an update."""
+    files = sorted(each for each in _FILES.rglob("*") if each.is_file())
+    return sha256(b"".join(sha256(each.read_bytes()).digest() for each in files)).hexdigest()[:12]
+
+
 async def async_open_screen(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Add the page, if the owner has switched it on."""
     if not entry.options.get(CONF_SCREEN, {}).get(CONF_SCREEN_ON):
@@ -86,7 +94,7 @@ async def async_open_screen(hass: HomeAssistant, entry: ConfigEntry) -> None:
         commands = (_read_board, _tick, _listen, _unpin, _hide_camera, _timer, _step, _ring)
         for command in (*commands[1:], _links):
             websocket_api.async_register_command(hass, command)
-        age = await hass.async_add_executor_job(lambda: max(int(f.stat().st_mtime) for f in _FILES.glob("*.*")))
+        age = hass.data[_READY] = await hass.async_add_executor_job(_stamp)
         hass.http.register_view(ScreenPage(_FILES_URL, age))
         hass.http.register_view(
             ScreenSocket(
@@ -108,15 +116,13 @@ async def async_open_screen(hass: HomeAssistant, entry: ConfigEntry) -> None:
             hass.async_create_task(links.forget_room(event.data["area_id"]))
 
     entry.async_on_unload(hass.bus.async_listen(ar.EVENT_AREA_REGISTRY_UPDATED, room_changed))
-    script = _FILES / "board.js"
-    age = await hass.async_add_executor_job(lambda: int(script.stat().st_mtime))
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path=PAGE,
         webcomponent_name="inglenook-board",
         sidebar_title="Family screen",
         sidebar_icon="mdi:bulletin-board",
-        module_url=f"{_FILES_URL}/board.js?{age}",
+        module_url=f"{_FILES_URL}/board.js?{hass.data[_READY]}",
         config={"files": _FILES_URL},
         require_admin=False,
     )

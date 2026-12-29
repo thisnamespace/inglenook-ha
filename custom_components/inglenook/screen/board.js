@@ -4,6 +4,7 @@
  * Everything on it is drawn as text, never as markup, because a calendar invitation or a
  * list item can be written by a stranger. Nothing is loaded from the internet.
  */
+const NEW = new URL(import.meta.url).search; // on every picture too, or a browser shows the ones it kept from before an update
 const PAGES = ["Today", "Week", "Meals", "Chores", "Shopping", "Pinned"];
 const LONGEST_SIDE = 1800;
 const TURN_MS = 30_000;
@@ -366,7 +367,7 @@ class InglenookBoard extends HTMLElement {
     for (const [kind, file] of Object.entries(FONTS)) {
       const name = `Inglenook ${kind}`;
       if (![...document.fonts].some((font) => font.family.includes(name))) {
-        const font = new FontFace(name, `url(${this._files}/fonts/${file}.woff2)`);
+        const font = new FontFace(name, `url(${this._files}/fonts/${file}.woff2${NEW})`);
         document.fonts.add(font);
         font.load().then(() => this._resting() && this._draw()).catch(() => {});
       }
@@ -1074,14 +1075,14 @@ class InglenookBoard extends HTMLElement {
   _real(tag, name, picture, more = {}, ...inside) {
     const { tilt = 0, ...props } = more;
     const thing = el(tag, { ...props, class: `real ${name}` }, inside);
-    thing.style.setProperty?.("--picture", `url(${this._files}/real/${picture}.webp)`);
+    thing.style.setProperty?.("--picture", `url(${this._files}/real/${picture}.webp${NEW})`);
     if (tilt) thing.style.transform = `rotate(${tilt}deg)`;
     return thing;
   }
 
   _pin(number, where = "") {
     const pin = el("span", { class: `pin ${where}`, "aria-hidden": "true" });
-    pin.style.setProperty?.("--pin", `url(${this._files}/real/pin-${PINS[number % PINS.length]}.webp)`);
+    pin.style.setProperty?.("--pin", `url(${this._files}/real/pin-${PINS[number % PINS.length]}.webp${NEW})`);
     return pin;
   }
 
@@ -1099,7 +1100,7 @@ class InglenookBoard extends HTMLElement {
     // only the button's name and nothing of the day
     const cork = el("div", { class: "cork", onclick: () => this._open(0) });
     const wake = el("button", { type: "button", class: "wake", "data-key": "wake", "aria-label": "Use the family screen" });
-    cork.style.backgroundImage = `url(${this._files}/cork.webp)`;
+    cork.style.backgroundImage = `url(${this._files}/cork.webp${NEW})`;
     const board = el("div", { class: "board" });
     const lost = this._lost ? this._real("section", "sticky lost", "sticky-pink", { tilt: 1.4 }, el("p", { role: "status" }, "Can’t reach home, so this may be out of date")) : null;
     if (!this._board) {
@@ -1144,7 +1145,7 @@ class InglenookBoard extends HTMLElement {
       el("div", { class: "front" }, el("h2", {}, "Menu"), el("div", { class: "rule" }), el("p", { class: "label" }, "Tonight"), " ", el("p", { class: tonight.length > 22 ? "tonight long" : "tonight" }, tonight)),
       el("div", { class: "rest fit" }, later.map((day) => el("div", { class: "course one" },
         el("span", { class: day.meals.length ? "dish" : "dish none" }, day.meals.join(", ") || "Not planned"), el("span", { class: "dots" }), " ", el("span", { class: "day" }, said(dayOf(day.date), { weekday: "short" })))))));
-    menu.style.setProperty?.("--opened", `url(${this._files}/real/menu-open.webp)`);
+    menu.style.setProperty?.("--opened", `url(${this._files}/real/menu-open.webp${NEW})`);
     return menu;
   }
 

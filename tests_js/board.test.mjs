@@ -1,5 +1,6 @@
 // The board itself, run: what's left on the screen, and when it asks.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { BOARD, browser, clock, load, whatHasFocus } from "./page.mjs";
 
@@ -179,4 +180,14 @@ test("the board says what it is, and the menu has the whole week", async () => {
   assert.doesNotMatch(root.querySelector(".planner").textContent, /Tacos/);
   const none = await screen({ board: { ...BOARD, days, has_meals: false } });
   assert.equal(none.root.querySelector(".menu"), null);
+});
+
+test("every picture's address has the version on it, so an update isn't hidden by an old copy", async () => {
+  const { root } = await screen();
+  const looks = [...root.querySelectorAll("*")].map((each) => `${each.style.backgroundImage ?? ""} ${each.style.getPropertyValue?.("--picture") ?? ""}`).join(" ");
+  const page = readFileSync(new URL("../custom_components/inglenook/screen/board.js", import.meta.url), "utf8");
+  const asked = page.match(/url\(\$\{this\._files\}[^`]*`/g);
+  assert.equal(asked.length, 5);
+  for (const each of asked) assert.match(each, /\$\{NEW\}\)`$/);
+  if (looks.includes("webp")) assert.match(looks, /cork\.webp\?7/);
 });
