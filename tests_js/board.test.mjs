@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BOARD, browser, clock, load, whatHasFocus } from "./page.mjs";
 
-async function screen({ board = BOARD, on = {} } = {}) {
+async function screen({ board = BOARD, on = {}, wall = true } = {}) {
   clock.now = Date.parse("2027-01-12T10:00:00Z");
   const page = browser();
   const asked = [];
@@ -12,7 +12,7 @@ async function screen({ board = BOARD, on = {} } = {}) {
   await load("board.js", "7");
   const made = document.createElement("inglenook-board");
   made.hass = {
-    onTheWall: true, room: "kitchen", states: { "camera.cot": { attributes: { friendly_name: "Baby monitor" } } },
+    onTheWall: wall, room: "kitchen", areas: { kitchen: { area_id: "kitchen", name: "Kitchen" } }, states: { "camera.cot": { attributes: { friendly_name: "Baby monitor" } } },
     async callWS(ask) {
       asked.push(ask);
       if (!home) throw new Error("away");
@@ -122,4 +122,32 @@ test("a screen reader can read the cork, and a dialog keeps it inside", async ()
   assert.equal(whatHasFocus().getAttribute("data-key"), "timer-name");
   box.press("keydown", { key: "Escape" });
   assert.equal(root.querySelector('[role="dialog"]'), null);
+});
+
+test("saying which room it's in leaves the panel open", async () => {
+  const { root, hear } = await screen({ wall: false });
+  root.querySelector(".wake").press();
+  root.querySelector('[data-key="this"]').press();
+  const room = root.querySelector('[data-key="room"]');
+  room.value = "kitchen";
+  room.press("change");
+  hear({ recipe: null, step: 0, keep: 0, timers: [], done: [], camera: null, alerts: [] });
+  assert.ok(root.querySelector('[data-key="room"]'));
+});
+
+test("the clock on the wall can be read out, and its hands are right", async () => {
+  const { root } = await screen();
+  const [hours, minutes] = root.querySelector(".clock").textContent.split(":").map(Number);
+  const turned = (hand) => Number(/rotate\(([\d.]+)deg/.exec(root.querySelector(hand).style.transform)[1]);
+  assert.ok(turned(".minute") >= 6 * minutes && turned(".minute") < 6 * minutes + 6);
+  assert.ok(Math.abs(turned(".hour") - 30 * (hours % 12) - minutes / 2) < 0.6);
+});
+
+test("what was on stays up when home can't be reached", async () => {
+  const day = { date: "2027-01-12", meals: ["Fish pie"], events: [{ time: "16:00", title: "Swimming", who: ["Ella"], ends: "2027-01-12T17:00:00Z" }] };
+  const { root, made } = await screen({ board: { ...BOARD, has_meals: true, days: [day, ...BOARD.days.slice(1)] } });
+  made.away();
+  const said = root.querySelector(".cork").textContent;
+  assert.match(said, /Swimming/);
+  assert.match(said, /Can’t reach home/);
 });

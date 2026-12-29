@@ -6,6 +6,7 @@ needs a touch, and no timers or recipes.
 """
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Mapping, Sequence
 from datetime import date
 from functools import lru_cache
@@ -18,9 +19,11 @@ if TYPE_CHECKING:
 
 WIDTH, HEIGHT = 3840, 2160
 _FILES = Path(__file__).parent / "screen"
-_HAND, _MARKER = "patrick-hand", "permanent-marker"
-_INK, _SOFT, _RULE, _YELLOW = "#26282B", "#55555A", "#D77A74", "#FBE58A"
-_PINS = ("#C8322B", "#2A6FB0", "#E0A400", "#3E8E41", "#7A3FA0")
+_HAND, _MARKER, _PRINT = "reenie-beanie", "covered-by-your-grace", "libre-franklin"
+_INK, _SOFT, _RULE, _WINE, _BLACK = "#1C2A5E", "#55555A", "#C98A84", "#7A2A4E", "#2B2D31"
+_PINS = ("red", "blue", "yellow", "green", "white")
+# How much of each picture is the shadow round the thing itself: across, then down
+_ROUND = {"page": (0.0556, 0.0556), "card": (0.0502, 0.075), "sticky": (0.08, 0.08), "photo": (0.08, 0.08)}
 _PEOPLE = ("#A3215B", "#2D6A2E", "#1D5C94", "#9A4A00", "#6A3FA0", "#0B5F66")
 _LEANS = (-1.2, 0.8, -0.6, 1.1, -0.9, 0.7, -1.0)
 _EDGE = 120
@@ -31,6 +34,7 @@ def draw(board: Mapping[str, Any], photos: Sequence[bytes] = ()) -> bytes:
     from PIL import Image
 
     wall = Image.open(_FILES / "cork.webp").convert("RGB").resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
+    _frame(wall)
     days = board["days"]
     who = {name: _PEOPLE[n % len(_PEOPLE)] for n, name in enumerate(_names(days))}
     _pin_up(wall, _heading(days), 130, 80, -0.6, 0)
@@ -41,7 +45,7 @@ def draw(board: Mapping[str, Any], photos: Sequence[bytes] = ()) -> bytes:
     # Whatever there is shares the space underneath
     below = [
         _list(each["name"] or "To do", [i["text"] for i in each["items"]], paper)
-        for kind, paper in (("chores", "#FFFFFF"), ("shopping", _YELLOW))
+        for kind, paper in (("chores", "card"), ("shopping", "sticky"))
         for each in board[kind]
         if each["items"]
     ][:3]
@@ -65,11 +69,11 @@ def _heading(days: Sequence[Mapping[str, Any]]) -> "Image.Image":
     first, last = date.fromisoformat(days[0]["date"]), date.fromisoformat(days[-1]["date"])
     month = "" if first.month == last.month else f" {first:%B}"
     dates = f"{first.day}{month} to {last.day} {last:%B}"
-    big, small = _font(_MARKER, 112), _font(_HAND, 88)
-    middle = 70 + big.getlength("The week ahead") + 50
-    card, pen = _card(int(middle + small.getlength(dates)) + 70, 180)
-    pen.text((70, 128), "The week ahead", _INK, big, "ls")
-    pen.text((middle, 128), dates, _SOFT, small, "ls")
+    big, small = _font(_MARKER, 128), _font(_HAND, 124)
+    middle = 70 + big.getlength("The week ahead") + 60
+    card, pen = _card(int(middle + small.getlength(dates)) + 80, 190, "card")
+    pen.text((70, 134), "The week ahead", _BLACK, big, "ls")
+    pen.text((middle, 132), dates, _INK, small, "ls", stroke_width=1, stroke_fill=_INK)
     return card
 
 
@@ -77,54 +81,57 @@ def _day(
     day: Mapping[str, Any], who: Mapping[str, str], wide: int, high: int, has_meals: bool
 ) -> "Image.Image":
     card, pen = _card(wide, high)
-    on, inside = date.fromisoformat(day["date"]), wide - 60
-    pen.text((32, 112), f"{on:%a} {on.day}", _INK, _font(_HAND, 84), "ls")
-    pen.line((0, 140, wide, 140), _RULE, 4)
-    foot = high
+    on, inside = date.fromisoformat(day["date"]), wide - 72
+    pen.text((36, 106), f"{on:%a} {on.day}".upper(), _BLACK, _font(_PRINT, 58), "ls")
+    pen.line((36, 134, wide - 36, 134), _RULE, 6)
+    foot = high - 24
     if has_meals:
-        meal = _lines(", ".join(day["meals"]) or "Not planned", _font(_HAND, 58), inside, 2)
-        foot -= 88 + 62 * len(meal)
-        pen.rectangle((0, foot, wide, high), _YELLOW)
-        pen.text((32, foot + 58), "Dinner", "#5B4B10", _font(_HAND, 48), "ls")
+        meal = _lines(", ".join(day["meals"]) or "Not planned", _font(_HAND, 80), inside, 2)
+        foot -= 66 + 70 * len(meal)
+        pen.text((36, foot + 40), "DINNER", "#7B7E85", _font(_PRINT, 32), "ls")
         for number, line in enumerate(meal):
-            pen.text((32, foot + 116 + 62 * number), line, _INK, _font(_HAND, 58), "ls")
-    small, words = _font(_HAND, 52), _font(_HAND, 60)
-    top, events = 164, day["events"]
+            pen.text((36, foot + 104 + 70 * number), line, _WINE, _font(_HAND, 80), "ls", stroke_width=1, stroke_fill=_WINE)
+    small, words = _font(_HAND, 68), _font(_HAND, 80)
+    top, events = 152, day["events"]
     for number, event in enumerate(events):
         title = _lines(event["title"], words, inside, 2)
-        need = 62 * (len(title) + 1) + 26
+        need = 66 * (len(title) + 1) + 24
         more = len(events) - number
-        if top + need + (62 if more > 1 else 0) > foot:
-            pen.text((32, top + 52), f"and {more} more" if number else f"{more} things on", _SOFT, words, "ls")
+        if top + need + (66 if more > 1 else 0) > foot:
+            pen.text((36, top + 54), f"and {more} more" if number else f"{more} things on", _SOFT, words, "ls")
             break
         if event["time"]:
-            pen.text((32, top + 50), event["time"], _SOFT, small, "ls")
-        across = 182 if event["time"] else 32
+            pen.text((36, top + 52), event["time"], _SOFT, small, "ls")
+        across = 180 if event["time"] else 36
         for name in event["who"]:  # each in their own colour
-            words_fit = _lines(name, small, wide - 28 - across, 1)[0]
-            pen.text((across, top + 50), words_fit, who[name], small, "ls")
+            words_fit = _lines(name, small, wide - 32 - across, 1)[0]
+            pen.text((across, top + 52), words_fit, who[name], small, "ls", stroke_width=1, stroke_fill=who[name])
             across += small.getlength(f"{words_fit}  ")
             if across > wide - 90:
                 break
         for line_number, line in enumerate(title):
-            pen.text((32, top + 112 + 62 * line_number), line, _INK, words, "ls")
+            pen.text((36, top + 116 + 66 * line_number), line, _INK, words, "ls", stroke_width=1, stroke_fill=_INK)
         top += need
     return card
 
 
 def _list(name: str, found: Sequence[str], paper: str) -> "Image.Image":
-    wide, high, room = 820, 590, 5
+    wide, high, room = 800, 570, 5
     card, pen = _card(wide, high, paper)
-    pen.text((44, 104), _lines(name, _font(_MARKER, 72), wide - 88, 1)[0], _INK, _font(_MARKER, 72), "ls")
-    words = _font(_HAND, 66)
+    hand, size, ink = (_MARKER, 74, _BLACK) if paper == "sticky" else (_HAND, 84, _INK)
+    title, words = _font(hand, size + 18), _font(hand, size)
+    pen.text((56, 108), _lines(name, title, wide - 112, 1)[0], ink, title, "ls")
     kept = found if len(found) <= room else found[: room - 1]
     lines = [_lines(each, words, wide - 160, 1)[0] for each in kept]
     for number, line in enumerate(lines):
-        base = 206 + 84 * number
-        pen.ellipse((46, base - 44, 86, base - 4), outline=_SOFT, width=4)
-        pen.text((114, base), line, _INK, words, "ls")
+        base = 200 + 82 * number
+        if paper == "sticky":
+            pen.line((58, base - 24, 88, base - 26), ink, 6)
+        else:
+            pen.rectangle((56, base - 44, 98, base - 3), outline=ink, width=4)
+        pen.text((122, base), line, ink, words, "ls")
     if len(kept) < len(found):
-        pen.text((114, 206 + 84 * len(kept)), f"and {len(found) - len(kept)} more", _SOFT, words, "ls")
+        pen.text((122, 200 + 82 * len(kept)), f"and {len(found) - len(kept)} more", _SOFT, words, "ls")
     return card
 
 
@@ -138,41 +145,63 @@ def _photo(raw: bytes, title: str, day: str | None) -> "Image.Image":
     on = date.fromisoformat(day) if day else None
     label = f"{on:%a} {on.day} {on:%b}: {title}" if on else title
     wide = max(photo.width, 640) + 48
-    card, pen = _card(wide, photo.height + 120)
+    card, pen = _card(wide, photo.height + 120, "photo")
     card.paste(photo, ((wide - photo.width) // 2, 24))
-    words = _font(_HAND, 58)
-    pen.text((wide // 2, photo.height + 92), _lines(label, words, wide - 48, 1)[0], _INK, words, "ms")
+    words = _font(_MARKER, 64)
+    pen.text((wide // 2, photo.height + 92), _lines(label, words, wide - 48, 1)[0], _BLACK, words, "ms")
     return card
 
 
-def _card(wide: int, high: int, paper: str = "#FFFFFF") -> tuple["Image.Image", Any]:
+def _card(wide: int, high: int, paper: str = "page") -> tuple["Image.Image", Any]:
+    """What's written, on nothing. The paper goes behind it when it's pinned up."""
     from PIL import Image, ImageDraw
 
-    card = Image.new("RGBA", (wide, high), paper)
+    card = Image.new("RGBA", (wide, high))
+    card.info["paper"] = paper
     return card, ImageDraw.Draw(card)
 
 
-def _pin_up(wall: "Image.Image", card: "Image.Image", left: int, top: int, lean: float, colour: int) -> None:
-    """Lean it a little, give it a shadow, and put a pin in it."""
-    from PIL import Image, ImageDraw, ImageFilter
+@lru_cache(maxsize=16)
+def _real(name: str) -> "Image.Image":
+    from PIL import Image
 
+    with Image.open(_FILES / "real" / f"{name}.webp") as picture:
+        return picture.convert("RGBA")
+
+
+def _frame(wall: "Image.Image") -> None:
+    """The oak frame, with its corners kept square."""
+    from PIL import Image
+
+    whole = _real("frame")
+    wood = whole.crop((110, 64, whole.width - 110, whole.height - 64))
+    bar, thick = 60, 100  # with the shadow it drops on the cork
+    across, down = (0, bar, wood.width - bar, wood.width), (0, bar, wood.height - bar, wood.height)
+    to_across, to_down = (0, thick, WIDTH - thick, WIDTH), (0, thick, HEIGHT - thick, HEIGHT)
+    for x in range(3):
+        for y in range(3):
+            if (x, y) == (1, 1):
+                continue
+            piece = wood.crop((across[x], down[y], across[x + 1], down[y + 1]))
+            piece = piece.resize((to_across[x + 1] - to_across[x], to_down[y + 1] - to_down[y]), Image.Resampling.LANCZOS)
+            wall.paste(piece, (to_across[x], to_down[y]), piece)
+
+
+def _pin_up(wall: "Image.Image", card: "Image.Image", left: int, top: int, lean: float, colour: int) -> None:
+    """On its own paper, leaning a little, with its own shadow, and a pin in it."""
+    from PIL import Image
+
+    paper = card.info["paper"]
+    round_x, round_y = (round(part * size) for part, size in zip(_ROUND[paper], card.size))
+    sheet = _real(paper).resize((card.width + 2 * round_x, card.height + 2 * round_y), Image.Resampling.LANCZOS)
+    sheet.alpha_composite(card, (round_x, round_y))
+    leaning = sheet.rotate(lean, Image.Resampling.BICUBIC, expand=True)
     middle = left + card.width // 2
-    leaning = card.rotate(lean, Image.Resampling.BICUBIC, expand=True)
-    edge, small = 48, 4  # the shadow is soft, so it's made small and stretched
-    size = (leaning.width + 2 * edge, leaning.height + 2 * edge)
-    mask = Image.new("L", size)
-    mask.paste(leaning.getchannel("A"), (edge, edge))
-    mask = mask.resize((size[0] // small, size[1] // small)).filter(ImageFilter.GaussianBlur(4)).resize(size)
-    at = (middle - leaning.width // 2, top)
-    wall.paste("#3C1E05", (at[0] - edge, at[1] - edge + 16), mask.point(lambda v: v * 45 // 100))
+    at = (middle - leaning.width // 2, top + card.height // 2 - leaning.height // 2)
     wall.paste(leaning, at, leaning)
-    pin, big = Image.new("RGBA", (288, 288)), 4
-    pen = ImageDraw.Draw(pin)
-    pen.ellipse((92, 176, 260, 260), (50, 25, 5, 96))
-    pen.ellipse((40, 28, 248, 236), _PINS[colour % len(_PINS)])
-    pen.ellipse((88, 60, 144, 116), (255, 255, 255, 170))
-    pin = pin.resize((288 // big, 288 // big), Image.Resampling.LANCZOS)
-    wall.paste(pin, (middle - 36, top - 30), pin)
+    if paper != "sticky":  # those hold themselves up
+        pin = _real(f"pin-{_PINS[colour % len(_PINS)]}")
+        wall.paste(pin, (middle - pin.width // 2 + 12, top - pin.height // 2 + 6), pin)
 
 
 @lru_cache(maxsize=32)
@@ -186,13 +215,22 @@ def _font(name: str, size: int) -> "ImageFont.FreeTypeFont":
 def _can_write(letter: str) -> bool:
     """These fonts have no emoji, and few letters beyond Latin ones. A missing one would
     be drawn as an empty box, so it's left out."""
-    font = _font(_HAND, 40)
-    return letter == " " or bytes(font.getmask(letter)) != bytes(font.getmask("\uffff"))
+    return letter == " " or all(
+        bytes(_font(name, 40).getmask(letter)) != bytes(_font(name, 40).getmask("\uffff")) for name in (_HAND, _MARKER)
+    )
+
+
+def _plainer(letter: str) -> str:
+    """A letter these fonts lack, without its accent if that helps."""
+    if _can_write(letter):
+        return letter
+    bare = {"\u0142": "l", "\u0141": "L", "\u0111": "d", "\u0110": "D"}.get(letter, unicodedata.normalize("NFKD", letter)[:1])
+    return bare if bare and _can_write(bare) else ""
 
 
 def _lines(text: str, font: "ImageFont.FreeTypeFont", wide: float, most: int) -> list[str]:
     """Wrapped to fit, ending in dots if there's too much of it."""
-    words = "".join(c for c in text if _can_write(c)).split() or (["Something on"] if text.strip() else [])
+    words = "".join(map(_plainer, text)).split() or (["Something on"] if text.strip() else [])
     lines: list[str] = []
     while words:
         line = words.pop(0)

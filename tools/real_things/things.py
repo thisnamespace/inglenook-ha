@@ -1,0 +1,81 @@
+from lib import *
+import sys
+R='renders/'
+def grain(m,scale,strength,dist,detail=6,stretch=(1,1,1)):
+    n=m.node_tree.nodes; l=m.node_tree.links; b=n['Principled BSDF']; c=n.new('ShaderNodeTexCoord'); mp=n.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value=stretch; l.new(c.outputs['Object'],mp.inputs[0])
+    t=n.new('ShaderNodeTexNoise'); t.inputs['Scale'].default_value=scale; t.inputs['Detail'].default_value=detail; t.inputs['Roughness'].default_value=.62; l.new(mp.outputs[0],t.inputs['Vector']); u=n.new('ShaderNodeBump'); u.inputs['Strength'].default_value=strength; u.inputs['Distance'].default_value=dist; l.new(t.outputs[0],u.inputs['Height']); l.new(u.outputs[0],b.inputs['Normal']); return t
+def recolour(m,t,stops):
+    n=m.node_tree.nodes; l=m.node_tree.links; r=n.new('ShaderNodeValToRGB'); e=r.color_ramp.elements
+    while len(e)<len(stops): e.new(.5)
+    for x,(p,c) in zip(e,stops): x.position=p; x.color=(*c,1)
+    l.new(t.outputs[0],r.inputs[0]); l.new(r.outputs[0],n['Principled BSDF'].inputs['Base Color'])
+def oak(stretch=(1.2,26,26),dark=(.17,.082,.033),light=(.42,.24,.115)):
+    m=mat('oak',(.3,.2,.1),.42,0,Coat_Weight=.15); t=grain(m,2.4,.22,.002,9,stretch); recolour(m,t,[(.3,dark),(.72,light)]); return m
+def bars(A,H,T,D,m,z=0,bevel=.0045):
+    def bar(length,x,y,rot):
+        bm=bmesh.new(); o,i=length/2,length/2-T
+        v=[bm.verts.new(q) for q in ((-o,T/2,0),(o,T/2,0),(i,-T/2,0),(-i,-T/2,0),(-o,T/2,D),(o,T/2,D),(i,-T/2,D),(-i,-T/2,D))]
+        for f in ((4,7,6,5),(0,4,5,1),(3,2,6,7),(0,3,7,4),(1,5,6,2)): bm.faces.new([v[k] for k in f])
+        bmesh.ops.recalc_face_normals(bm,faces=bm.faces); me=bpy.data.meshes.new('b'); bm.to_mesh(me); ob=bpy.data.objects.new('b',me); bpy.context.collection.objects.link(ob); ob.location=(x,y,z); ob.rotation_euler=(0,0,rot); me.materials.append(m)
+        bv=ob.modifiers.new('v','BEVEL'); bv.width=bevel; bv.segments=5; bv.limit_method='ANGLE'
+    bar(A,0,H/2-T/2,0); bar(A,0,-H/2+T/2,math.pi); bar(H,-A/2+T/2,0,math.pi/2); bar(H,A/2-T/2,0,-math.pi/2)
+def box(w,h,d,loc,m,bevel=.01,seg=6):
+    bpy.ops.mesh.primitive_cube_add(size=1,location=loc); o=bpy.context.object; o.scale=(w,h,d); bpy.ops.object.transform_apply(scale=True); o.data.materials.append(m); b=o.modifiers.new('v','BEVEL'); b.width=bevel; b.segments=seg; smooth(o); return o
+def words(text,size,loc,m,font,align='CENTER',rot=0):
+    d=bpy.data.curves.new('t','FONT'); d.body=text; d.size=size; d.align_x=align; d.align_y='CENTER'; d.font=bpy.data.fonts.load(f'{font}.ttf'); d.materials.append(m); o=bpy.data.objects.new('t',d); o.location=loc; o.rotation_euler=(0,0,rot); bpy.context.collection.objects.link(o); return o
+def frame():
+    A=1.72; sc=scene(2064,1200,48,1.12); sc.camera.data.ortho_scale=1.12*2064/1200; catcher(); bars(A,1,.034,.036,oak()); save(sc,R+'frame.png')
+def clock():
+    sc=scene(900,900,96,1.24); catcher()
+    metal=mat('m',(.62,.62,.64),.22,1); white=mat('w',(.82,.81,.78),.55); ink=mat('i',(.012,.012,.014),.5)
+    lathe([(.455,.03),(.455,.085),(.462,.100),(.478,.108),(.496,.100),(.5,.085),(.5,0)],metal,160); lathe([(0,.035),(.458,.035)],white,120)
+    for k in range(60):
+        a=math.radians(6*k); big=k%5==0; ln=.030 if big else .016; r=.432-ln/2
+        o=box(.0085 if big else .0032,ln,.001,(math.sin(a)*r,math.cos(a)*r,.0362),ink,.0001,1); o.rotation_euler=(0,0,-a)
+    for h in range(1,13):
+        a=math.radians(30*h); words(str(h),.115,(math.sin(a)*.338,math.cos(a)*.338-.002,.0365),ink,'libre-franklin-600')
+    # the window's reflection in the glass
+    g=bpy.data.materials.new('g'); g.use_nodes=True; n=g.node_tree.nodes; l=g.node_tree.links; n.clear(); out=n.new('ShaderNodeOutputMaterial'); mx=n.new('ShaderNodeMixShader'); tr=n.new('ShaderNodeBsdfTransparent'); gl=n.new('ShaderNodeBsdfGlossy'); gl.inputs['Roughness'].default_value=.03; mx.inputs[0].default_value=.07; l.new(tr.outputs[0],mx.inputs[1]); l.new(gl.outputs[0],mx.inputs[2]); l.new(mx.outputs[0],out.inputs[0])
+    lathe([(0,.112),(.12,.1105),(.24,.106),(.36,.098),(.457,.086)],g,120)
+    save(sc,R+'clock.png')
+def calendar():
+    sc=scene(760,900,64,1.34); catcher()
+    card=mat('c',(.030,.034,.040),.6); page=paper((.80,.785,.74)); red=paper((.42,.018,.016),'red'); steel=mat('s',(.7,.7,.72),.2,1)
+    box(.90,1.08,.018,(0,0,.009),card,.006)
+    random.seed(4)
+    for k in range(16): # the days still to come, not quite square
+        o=box(.84+random.uniform(-.004,.004),.90+random.uniform(-.005,.005),.0042,(random.uniform(-.003,.003),-.055+random.uniform(-.003,.003),.021+k*.0045),page,.0004,1)
+    top=.021+16*.0045
+    curl=lambda u,v: top+max(0,u-.55)**2*max(0,.5-v)**1.5*.9+max(0,.25-v)*.03
+    sheet(.84,.90,page,curl,thick=.0012).location=(0,-.055,0)
+    s=sheet(.84,.235,red,lambda u,v: top+.0006,thick=.0008,ny=8); s.location=(0,.2775,0)
+    box(.88,.10,.034,(0,.455,.105),mat('strip',(.055,.060,.068),.35,.2),.006)
+    for x in (-.30,.30): lathe([(0,.012),(.012,.0115),(.020,.008),(.022,0)],steel,48,(x,.455,.121))
+    save(sc,R+'calendar.png')
+def slate():
+    sc=scene(1000,760,64,1.0); catcher()
+    m=mat('sl',(.03,.034,.036),.78); t=grain(m,5,.10,.002,12); recolour(m,t,[(.25,(.022,.026,.027)),(.55,(.034,.040,.041)),(.8,(.060,.066,.067))])
+    box(1.12,.78,.02,(0,0,.012),m,.002,2); bars(1.2,.86,.052,.045,oak((1.2,22,22),(.10,.048,.02),(.27,.145,.066)),0,.006)
+    save(sc,R+'slate.png')
+def papers():
+    white=(.80,.79,.755)
+    def one(name,W,H,view,w,h,color,curl,samples=56,**k):
+        sc=scene(W,H,samples,view); sc.camera.data.ortho_scale=max(view*W/H,view); catcher(); sheet(w,h,paper(color),curl,**k); save(sc,R+name+'.png')
+    lift=lambda s: lambda u,v: max(0,u-.62)**2*max(0,.42-v)**1.4*9*s + max(0,.34-u)**2*max(0,.36-v)*5*s + .018*math.sin(u*3.0+.4)*(1-v)
+    one('page',900,1080,1.2,.90,1.08,white,lift(1),torn='top',seed=3)
+    one('card',1000,760,.92,1.10,.80,(.79,.77,.71),lambda u,v:.040*(1-v)**2.2*(.35+abs(2*u-1)**1.6)+max(0,u-.7)**2*max(0,.35-v)*4)
+    one('planner',2000,620,.74,2.27,.62,white,lambda u,v:.020*(1-v)**2+max(0,u-.90)**2*max(0,.62-v)**1.3*14+max(0,.10-u)**2*max(0,.6-v)**1.3*11+.007*math.sin(u*15)*(1-v),nx=220)
+    one('sticky',820,820,1.16,1,1,(.86,.66,.115),lambda u,v:.150*(1-v)**2.7*(.65+.6*u)+.002)
+    one('sticky2',820,820,1.16,1,1,(.80,.27,.36),lambda u,v:.060*(1-v)**2.4*(1.2-.5*u)+.002)
+    sc=scene(1000,1000,56,1.16); catcher(); ph=mat('ph',(.86,.86,.85),.16,0,Coat_Weight=.5); sheet(1,1,ph,lambda u,v:.055*(1-v)**2.2+.020*(2*u-1)**2,thick=.004); save(sc,R+'photo.png')
+def timer():
+    sc=scene(1000,560,80,.72); catcher()
+    body=mat('b',(.74,.73,.70),.34,0,Coat_Weight=.25); dark=mat('d',(.05,.055,.06),.4); lcd=mat('l',(.36,.41,.33),.22,0,Coat_Weight=.6)
+    box(1.12,.54,.12,(0,0,.06),body,.055,10); box(.96,.36,.02,(0,.035,.115),dark,.02,6); box(.90,.31,.012,(0,.035,.122),lcd,.008,4)
+    save(sc,R+'timer.png')
+def wall():
+    sc=scene(1920,1080,24,1); sc.render.film_transparent=False
+    m=mat('p',(.40,.43,.375),.86); t=grain(m,95,.30,.0016,8); n=m.node_tree.nodes; bpy.ops.mesh.primitive_plane_add(size=6); bpy.context.object.data.materials.append(m)
+    d=bpy.data.lights.new('s','SPOT'); d.energy=70; d.spot_size=1.1; d.spot_blend=1; d.shadow_soft_size=.05; d.color=(1,.93,.82); o=bpy.data.objects.new('s',d); o.location=(-1.6,1.5,1.7); o.rotation_euler=(Vector((-.45,.2,0))-o.location).to_track_quat('-Z','Y').to_euler(); bpy.context.collection.objects.link(o)
+    save(sc,R+'wall.png')
+for name in sys.argv[1:]: globals()[name]()
