@@ -14,11 +14,19 @@ from typing import Any
 from .day import Event, gives_away_an_empty_house
 from .planner import DAYS, shown
 
-BIRTHDAY, CHRISTMAS, EASTER, NEW_YEAR, HALLOWEEN, BONFIRE = KINDS = ("birthday", "christmas", "easter", "new_year", "halloween", "bonfire")
+BIRTHDAY, CHRISTMAS, EASTER, NEW_YEAR, HALLOWEEN, BONFIRE, FESTIVAL = KINDS = ("birthday", "christmas", "easter", "new_year", "halloween", "bonfire", "festival")
 _BOXING_DAY = {"AU", "CA", "GB", "IE", "NZ", "ZA"}
 _LONGEST_NAME = 18
 _AGE = r"(?:\d+(?:st|nd|rd|th)?\s+)?"
 _BIRTHDAY = re.compile(rf"^(?:(?P<whose>.+?)(?:['\u2019]s?)?\s+{_AGE}(?:birthday|b-?day)|(?:happy\s+)?(?:birthday|b-?day)[\s:,\u2013-]+(?P<who>.+?))[\s!.]*$", re.IGNORECASE)
+# Their dates go by the moon, by the country or by the community, so they're the family's to put
+# in a calendar and not ours to work out
+_FESTIVAL = re.compile(
+    r"^(?:happy\s+)?(?:eid(?:[ -](?:al|ul)[ -]\w+)?|ramadan(?: (?:begins|starts))?|diwali|deepavali|holi|navratri|vaisakhi|guru nanak(?:'s|\u2019s)? (?:birthday|gurpurab)"
+    r"|hanukkah|chanukah|rosh hashanah|yom kippur|passover|pesach|purim|sukkot|(?:lunar|chinese) new year|mid[ -]autumn festival|nowruz|vesak|wesak|kwanzaa"
+    r"|orthodox (?:easter|christmas)|st\.? (?:david|patrick|george|andrew)(?:'s|\u2019s) day|thanksgiving|mother(?:'s|\u2019s|ing) (?:day|sunday)|father(?:'s|\u2019s) day|pancake day)[\s!.]*$",
+    re.IGNORECASE,
+)
 _SECRET = re.compile(r"\b(?:surprise|secret|shh+|present|gift|don['\u2019]?t tell)\b", re.IGNORECASE)
 
 
@@ -75,6 +83,8 @@ def theme(
         day = first + timedelta(days=number)
         if (found := _marked(day, country)) and found[0] in wanted:
             marks[day.isoformat()] = {"kind": found[0], "name": found[1]}
+        if FESTIVAL in wanted and day.isoformat() not in marks and (kept := next((e for e in _all_day_on(day, calendars) if _FESTIVAL.match(shown(e.title))), None)):
+            marks[day.isoformat()] = {"kind": FESTIVAL, "name": shown(kept.title)}
         if BIRTHDAY not in wanted:
             continue
         here = [name for event in _all_day_on(day, calendars) if (name := whose_birthday(event.title)) is not None]

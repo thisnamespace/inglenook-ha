@@ -501,10 +501,18 @@ the next seven days beneath it, then chores, shopping and a pinned photo.
   nothing away.
 - Easter and the rest are worked out here from the date, so nothing is looked up. Easter is
   the Western date. The seasons turn round if your home is south of the equator.
-- Other festivals show as ordinary events. They have no colour or scene of their own.
+- Other festivals and days, such as Eid, Diwali, Hanukkah, Lunar New Year or Mother's Day, are
+  coloured and named when they're in a calendar on the screen as an all-day event. Their
+  dates go by the moon or by the country, so they aren't guessed at. They have no scene of
+  their own.
 - A picture of the week for a TV, below, follows the same choice.
 
 The scenes were made for Inglenook, in Blender, by `tools/seasons`.
+
+**Weather on each day.** Pick a weather service from your home in the same settings, and each
+day has a small picture and how warm it'll get, on every version of the screen and the TV's
+picture. The place is the one your weather service is already set to. A day it has no forecast
+for is left plain, and with nothing picked there's no weather.
 
 ### A picture of the week, for a TV on the wall
 
@@ -580,7 +588,10 @@ Assistant. **A wall screen never has the page**, so nobody can tick their own ch
   next takes its place. Extra stickers count towards it.
 - **Stickers and themes:** 170 stickers and three themes, all kept against the child. What
   they pick most comes first.
-- "Take it back" undoes one. The stickers count towards the present however long it takes.
+- **Every time, or once a day:** a chore earns one sticker a day unless you choose "One every
+  time", up to eight a day. "Big toilet" starts that way, as something to encourage. The chart
+  shows the newest, with how many there have been that day.
+- "Take it back" undoes the newest. The stickers count towards the present however long it takes.
 - A day that's gone without a sticker is left plain, and nothing says a chore wasn't done.
   Children are never shown side by side.
 - It's all kept on this machine. Nothing here is sent to an AI. A photo is shrunk, and where

@@ -110,6 +110,7 @@
               "meals": "Calendars that hold the meal plan",
               "chores": "Lists of chores",
               "shopping": "Shopping lists",
+              "weather": "Weather to show",
               "pins": "Let people pin photos to it",
               "playing": "Show what's playing in the room, with buttons for it",
               "picture": "Make a picture of the week, for a TV on the wall",
@@ -126,7 +127,8 @@
               "playing": "Music and films on the speakers and TVs shown to Assist, in the same room as the screen or the space it shares. It needs music and TVs ticked above. Home Assistant fetches the covers, often from the music service.",
               "picture": "One still picture of the board at rest, redrawn when something changes. Anything in Home Assistant that can show a picture can use it. A copy sent to a TV stays there until it's deleted from the TV.",
               "picture_tv": "A new picture then waits until this TV is showing art. It isn't sent while someone is watching, or while the TV is asleep.",
-              "picture_send": "The action that gives your TV a picture, from the integration for your TV. Use {{ picture }} for the file. The set-up guide has an example that also deletes the old one."
+              "picture_send": "The action that gives your TV a picture, from the integration for your TV. Use {{ picture }} for the file. The set-up guide has an example that also deletes the old one.",
+              "weather": "Each day gets a small picture and the warmest it'll be. Home Assistant already has the forecast, so nothing new is asked for."
             }
           },
           "aloud": {
@@ -298,7 +300,8 @@
         "easter": "Easter",
         "new_year": "New Year",
         "halloween": "Halloween",
-        "bonfire": "Bonfire Night, in the UK"
+        "bonfire": "Bonfire Night, in the UK",
+        "festival": "Other festivals, when they're in one of the calendars below"
       }
     }
   },

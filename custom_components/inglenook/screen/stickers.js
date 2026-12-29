@@ -33,6 +33,7 @@ export class StickerSheet {
 .week button { display: grid; justify-items: center; align-content: start; gap: 2px; min-height: 64px; padding: 5px 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-size: 13px; line-height: 16px; }
 .week button[aria-current] { background: var(--sunk); color: inherit; font-weight: 700; }
 .week button:disabled { opacity: .45; }
+.chore [aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--tile); }
 .week .st { width: 40px; height: 40px; }
 .week .space { width: 28px; height: 28px; margin: 6px; border: 2px dashed var(--line); border-radius: 50%; }
 .chore > span { flex: 1; min-width: 120px; }
@@ -124,11 +125,12 @@ export class StickerSheet {
   view() {
     const { el, child } = this;
     const today = child.today;
-    const chore = ({ text, week, picture }) => {
+    const chore = ({ text, week, picture, often, many }) => {
       const sticker = week[today];
       return el("li", { class: "chore" }, sticker ? this._sticker(sticker) : this._thing(picture), el("span", {}, text),
-        el("button", { type: "button", class: sticker ? "plain" : "strong", "data-key": `chore ${text}`, onclick: () => this._pick(text, sticker, today) }, sticker ? "Change it" : "Done, pick a sticker"),
-        el("div", { class: "week" }, week.map((each, day) => el("button", { type: "button", "data-key": `day ${day} ${text}`, "aria-label": `${text}, ${DAYS[day]}${each ? `: ${said(each)}` : ""}`, "aria-current": day === today ? "date" : null, disabled: day > today ? "" : null, onclick: () => this._pick(text, each, day) }, DAYS[day].slice(0, 3), each ? this._sticker(each) : el("i", { class: "space" })))));
+        el("button", { type: "button", class: sticker ? "plain" : "strong", "data-key": `chore ${text}`, onclick: () => this._pick(text, sticker, today) }, !sticker ? "Done, pick a sticker" : often ? "Again, pick another" : "Change it"),
+        el("button", { type: "button", class: "plain", "data-key": `often ${text}`, "aria-pressed": String(Boolean(often)), onclick: () => this._do("/often", { chore: text, often: !often }) }, often ? "One every time" : "One a day"),
+        el("div", { class: "week" }, week.map((each, day) => el("button", { type: "button", "data-key": `day ${day} ${text}`, "aria-label": `${text}, ${DAYS[day]}${each ? `: ${said(each)}` : ""}`, "aria-current": day === today ? "date" : null, disabled: day > today ? "" : null, onclick: () => this._pick(text, each, day) }, DAYS[day].slice(0, 3), each ? this._sticker(each) : el("i", { class: "space" }), many?.[day] > 1 ? el("b", {}, `×${many[day]}`) : null))));
     };
     const got = Math.min(child.path.length, child.goal);
     const [present] = child.presents;

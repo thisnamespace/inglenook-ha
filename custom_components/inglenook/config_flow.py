@@ -89,6 +89,7 @@ from .const import (
     CONF_SCREEN_SEND,
     CONF_SCREEN_SEND_TV,
     CONF_SCREEN_SHOPPING,
+    CONF_SCREEN_WEATHER,
     CONF_SHARED,
     CONF_VOICE_SENSORS,
     CONF_WELCOME,
@@ -256,6 +257,9 @@ def _screen_form(kept: dict[str, Any]) -> section:
                         (CONF_SCREEN_SHOPPING, "todo"),
                     )
                 },
+                vol.Optional(
+                    CONF_SCREEN_WEATHER, description={"suggested_value": kept.get(CONF_SCREEN_WEATHER)}
+                ): EntitySelector(EntitySelectorConfig(domain="weather")),
                 vol.Required(
                     CONF_SCREEN_PINS, default=kept.get(CONF_SCREEN_PINS, False)
                 ): BooleanSelector(),

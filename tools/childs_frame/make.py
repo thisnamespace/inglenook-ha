@@ -55,6 +55,8 @@ REWARDS = {
     "bicycle": "bike", "books": "book books", "teddy-bear": "toy toys", "tent": "camping sleepover", "soccer-ball": "football", "artist-palette": "painting craft art", "puzzle-piece": "game lego puzzle", "popcorn": "popcorn", "horse-face": "riding pony horse", "train": "train",
     "ballet-shoes": "dance dancing ballet", "wrapped-gift": "",
 }
+# The sky, for the family's screen
+WEATHER = {"sunny": "2600-fe0f", "part": "26c5", "cloudy": "2601-fe0f", "fog": "1f32b-fe0f", "rain": "1f327-fe0f", "snow": "1f328-fe0f", "storm": "26c8-fe0f", "windy": "1f343"}
 ACROSS = 16
 ON_FRAME, ON_PHONE = 236, 128  # dots each way
 
@@ -64,7 +66,7 @@ for code, name in json.loads((HERE / "names/package/chars.json").read_text()).it
 
 
 def emoji(name):
-    for code in CODES[name]:
+    for code in [WEATHER[name]] if name in WEATHER else CODES[name]:
         for each in (code, f"{code}-fe0f", code.replace("-", "-fe0f-", 1)):
             if (path := HERE / f"fluent/package/assets/{each}.webp").exists():
                 with Image.open(path) as picture:
@@ -146,12 +148,15 @@ def main():
         space.save(OUT / "spaces" / f"{name}.webp", quality=88, method=6)
     pack = {
         "across": ACROSS, "groups": groups, "things": things,
-        "ideas": IDEAS, "chores": CHORES, "presents": REWARDS,
+        "ideas": IDEAS, "often": ["Big toilet"], "chores": CHORES, "presents": REWARDS,
     }
     (OUT / "stickers.json").write_text(json.dumps(pack, indent=1) + "\n")
     for name in ("meadow", "space", "sea", "medal", "pad"):  # from scenes.py
         with Image.open(HERE / f"scenes/{name}.png") as picture:
             picture.convert("RGBA" if name in ("medal", "pad", "stop") else "RGB").save(OUT / f"{name}.webp", quality=90, method=6)
+    (SCREEN / "weather").mkdir(exist_ok=True)
+    for name in WEATHER:
+        vinyl(name, 160, 0).save(SCREEN / f"weather/{name}.webp", quality=88, method=6)
     font = TTFont(HERE / "fredoka/package/files/fredoka-latin-600-normal.woff2")
     font.flavor = None
     font.save(OUT / "fredoka.ttf")

@@ -46,10 +46,12 @@ from .const import (
     CONF_SCREEN_PINS,
     CONF_SCREEN_REST,
     CONF_SCREEN_SHOPPING,
+    CONF_SCREEN_WEATHER,
     DEFAULT_SCREEN_REST,
     DOMAIN,
 )
 from .day import parse_events
+from .household import async_skies
 from .household import ask
 from .persona import DEFAULT_NAME
 from . import playing, timers
@@ -237,7 +239,7 @@ def picked(entry: ConfigEntry) -> list[str]:
         each
         for key in (CONF_SCREEN_CALENDARS, CONF_SCREEN_MEALS, CONF_SCREEN_CHORES, CONF_SCREEN_SHOPPING)
         for each in kept.get(key, [])
-    ]
+    ] + ([kept[CONF_SCREEN_WEATHER]] if kept.get(CONF_SCREEN_WEATHER) else [])
 
 
 async def async_photos(hass: HomeAssistant, pins: list[dict[str, Any]], most: int) -> list[tuple[dict[str, Any], bytes]]:
@@ -263,9 +265,12 @@ async def async_board(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]
         unread = unread or events is None
         calendars[_name(hass, entity_id)] = [*calendars.get(_name(hass, entity_id), []), *(events or [])]
     meals = [meal for found in read[len(theirs):] for meal in found or []]
+    days, skies = week(today, calendars, meals), await async_skies(hass, kept.get(CONF_SCREEN_WEATHER))
+    for day in days:
+        day["sky"] = skies.get(day["date"])
     return {
         "name": entry.options.get(CONF_NAME, DEFAULT_NAME),
-        "days": week(today, calendars, meals),
+        "days": days,
         "unread": unread,
         "has_meals": bool(kept.get(CONF_SCREEN_MEALS)),
         "chores": await asyncio.gather(*(_list(hass, each) for each in kept.get(CONF_SCREEN_CHORES, []))),

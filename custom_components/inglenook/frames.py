@@ -64,6 +64,7 @@ _LONGEST = 40  # letters in a chore or a present
 _MOST_KNOWN = 24  # chores they've had before, to swap back in
 _MOST_PRESENTS = 6
 _USUAL_GOAL = 10
+_MOST_A_DAY = 8  # for a chore that earns one every time
 _PHOTO = 600  # dots each way
 
 
@@ -122,17 +123,22 @@ class Frames:
             return None
         kept, week, days = self._of(child), self._week(child), _days()
         chores = kept.get("chores", [])
-        across = lambda chore: [week.get(day, {}).get(chore) for day in days]  # noqa: E731
+        stuck = lambda chore: [_all(week.get(day, {}).get(chore)) for day in days]  # noqa: E731
+        across = lambda chore: [each[-1] if each else None for each in stuck(chore)]  # noqa: E731
+        often = kept.get("often", [])
         presents = kept.get("presents", [])
         return {
             "id": child,
             "name": found.data[CONF_CHILD_NAME],
             "days": days,
             "today": dt_util.now().weekday(),
-            "chores": [{"text": chore, "picture": _chore(chore), "week": across(chore)} for chore in chores],
+            "chores": [
+                {"text": chore, "picture": _chore(chore), "week": across(chore), "often": chore in often, "many": [len(each) for each in stuck(chore)]}
+                for chore in chores
+            ],
             # Swapped out since, but there are stickers on them
             "before": [
-                {"text": chore, "picture": _chore(chore), "week": across(chore), "gone": True}
+                {"text": chore, "picture": _chore(chore), "week": across(chore), "many": [len(each) for each in stuck(chore)], "gone": True}
                 for chore in dict.fromkeys(chore for day in days for chore in week.get(day, {}))
                 if chore not in chores
             ],
@@ -172,6 +178,18 @@ class Frames:
         known = [*(each for each in was if each.casefold() not in wanted), *kept.get("known", [])]
         kept["known"] = list({each.casefold(): each for each in reversed(known) if each.casefold() not in wanted}.values())[::-1][:_MOST_KNOWN]
         kept["chores"] = now
+        # One to encourage every time, unless they've had it before and it was changed
+        fresh = {each for each in now if each not in was and each not in known}
+        kept["often"] = [each for each in kept.get("often", []) if each in now or each in kept["known"]] + [each for each in now if each in fresh and each in frame_picture.pack()["often"]]
+        await self._save()
+        return True
+
+    async def often(self, child: str, chore: str, often: bool) -> bool:
+        """Whether it earns one sticker a day, or one each time."""
+        if self.child(child) is None or chore not in self._of(child).get("chores", []):
+            return False
+        kept = self._of(child)
+        kept["often"] = [each for each in kept.get("often", []) if each != chore] + ([chore] if often else [])
         await self._save()
         return True
 
@@ -240,13 +258,20 @@ class Frames:
         if known is None or chore not in [each["text"] for each in known["chores"]] or sticker not in frame_picture.stickers() or day not in _so_far():
             return False
         kept, week = self._of(child), self._week(child)
-        path = kept.setdefault("path", [])
-        if (before := week.get(day, {}).get(chore)) in path:
-            path[len(path) - 1 - path[::-1].index(before)] = sticker
+        path, stuck = kept.setdefault("path", []), _all(week.get(day, {}).get(chore))
+        if chore in kept.get("often", []):
+            if len(stuck) >= _MOST_A_DAY:
+                return False
+            path.append(sticker)
+            stuck.append(sticker)
+        elif stuck and stuck[-1] in path:
+            path[len(path) - 1 - path[::-1].index(stuck[-1])] = sticker
+            stuck[-1] = sticker
         else:
             path.append(sticker)
-            del path[:-_MOST_KEPT]
-        kept["week"] = {**week, day: {**week.get(day, {}), chore: sticker}}
+            stuck = [sticker]
+        del path[:-_MOST_KEPT]
+        kept["week"] = {**week, day: {**week.get(day, {}), chore: stuck}}
         liked = kept.setdefault("liked", {})
         liked[sticker] = liked.get(sticker, 0) + 1
         await self._save()
@@ -256,8 +281,11 @@ class Frames:
         """Ticked by mistake."""
         week, day = self._week(child) if self.child(child) else {}, day or _now()
         done = dict(week.get(day, {}))
-        if (sticker := done.pop(chore, None)) is None:
+        if not (stuck := _all(done.pop(chore, None))):
             return False
+        sticker = stuck.pop()
+        if stuck:
+            done[chore] = stuck
         kept = self._of(child)
         if sticker in kept["path"]:
             kept["path"].pop(len(kept["path"]) - 1 - kept["path"][::-1].index(sticker))
@@ -358,6 +386,11 @@ def _room_of(hass: HomeAssistant, entity_id: str) -> str | None:
     return device.area_id if device else None
 
 
+def _all(stuck: Any) -> list[str]:
+    """What's on one chore on one day, the newest last."""
+    return [stuck] if isinstance(stuck, str) else list(stuck or [])
+
+
 def _now() -> str:
     return dt_util.now().date().isoformat()
 
@@ -404,7 +437,7 @@ async def async_open_frames(hass: HomeAssistant, entry: ConfigEntry) -> None:
     if hass.data.get(_READY):
         return
     hass.data[_READY] = True
-    for command in (_read, _give, _take_back, _theme, _chores, _forget_chore, _presents, _given, _photo, _picture, _key):
+    for command in (_read, _give, _take_back, _theme, _chores, _often, _forget_chore, _presents, _given, _photo, _picture, _key):
         websocket_api.async_register_command(hass, command)
     for view in (PresentView, FramePage, MarkView, StateView, PaperView, ScreenView, LampsView):
         hass.http.register_view(view)
@@ -475,6 +508,13 @@ async def _theme(hass: HomeAssistant, connection: websocket_api.ActiveConnection
 async def _chores(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     if frames := _frames(hass, connection, msg):
         _said(frames, connection, msg, await frames.chores(msg["child"], msg["chores"]))
+
+
+@_command("/often", child=str, chore=str, often=bool)
+@websocket_api.async_response
+async def _often(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    if frames := _frames(hass, connection, msg):
+        _said(frames, connection, msg, await frames.often(msg["child"], msg["chore"], msg["often"]))
 
 
 @_command("/forget_chore", child=str, chore=str)

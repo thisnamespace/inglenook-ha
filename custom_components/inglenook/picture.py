@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 WIDTH, HEIGHT = 3840, 2160
 _FILES = Path(__file__).parent / "screen"
+_SKY = _FILES / "weather"
 _HAND, _MARKER, _PRINT = "reenie-beanie", "covered-by-your-grace", "libre-franklin"
 _DISH, _MENU = "playfair-display-italic", "playfair-display"
 _INK, _SOFT, _RULE, _BLACK, _GOLD = "#1C2A5E", "#55555A", "#C98A84", "#2B2D31", "#8A6430"
@@ -88,6 +89,7 @@ def _day(day: Mapping[str, Any], who: Mapping[str, str], wide: int, high: int) -
     card, pen = _card(wide, high)
     on, inside = date.fromisoformat(day["date"]), wide - 72
     pen.text((36, 106), f"{on:%a} {on.day}".upper(), _BLACK, _font(_PRINT, 58), "ls")
+    sky_on(card, pen, day, wide - 72, 106, 42, _BLACK)  # beside the pin
     pen.line((36, 134, wide - 36, 134), _RULE, 6)
     foot = high - 24
     small, words = _font(_HAND, 68), _font(_HAND, 80)
@@ -112,6 +114,19 @@ def _day(day: Mapping[str, Any], who: Mapping[str, str], wide: int, high: int) -
             pen.text((36, top + 116 + 66 * line_number), line, _INK, words, "ls", stroke_width=1, stroke_fill=_INK)
         top += need
     return card
+
+
+def sky_on(paper: "Image.Image", pen: Any, day: Mapping[str, Any], right: int, base: int, size: int, ink: str) -> None:
+    """That day's weather, ending at `right`: a small picture, and the warmest it'll be."""
+    if not (sky := day.get("sky")):
+        return
+    from PIL import Image
+
+    words, font = f"{sky['high']}\u00b0", _font(_PRINT, size)
+    pen.text((right, base), words, ink, font, "rs")
+    side = round(size * 1.65)
+    sticker = _weather(sky["picture"]).resize((side, side), Image.Resampling.LANCZOS)
+    paper.paste(sticker, (round(right - font.getlength(words) - side - 4), base - round(side * 0.8)), sticker)
 
 
 def _menu(days: Sequence[Mapping[str, Any]]) -> "Image.Image":
@@ -193,6 +208,14 @@ def _real(name: str) -> "Image.Image":
 
     with Image.open(_FILES / "real" / f"{name}.webp") as picture:
         return picture.convert("RGBA")
+
+
+@lru_cache(maxsize=8)
+def _weather(name: str) -> "Image.Image":
+    from PIL import Image
+
+    with Image.open(_SKY / f"{name}.webp") as sticker:
+        return sticker.convert("RGBA")
 
 
 def _pin_up(wall: "Image.Image", card: "Image.Image", left: int, top: int, lean: float, colour: int) -> None:

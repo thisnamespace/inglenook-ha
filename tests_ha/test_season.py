@@ -5,6 +5,9 @@ from io import BytesIO
 
 import pytest
 from homeassistant.components.calendar import CalendarEvent
+from homeassistant.components.weather import WeatherEntity, WeatherEntityFeature
+from homeassistant.helpers.entity_component import DATA_INSTANCES
+from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from PIL import Image
 from test_day import FakeCalendar, home  # noqa: F401  (a fixture)
@@ -87,3 +90,48 @@ def test_nothing_in_a_calendar_can_break_this_one(more):
     marks = {f"2027-01-{11 + number}": {"kind": kind, "name": "n" * 60} for number, kind in enumerate(KINDS)}
     board = _board(**more, look=_look(party=True, title="t" * 90, days=marks))
     assert Image.open(BytesIO(picture.draw(board))).size == (3840, 2160)
+
+
+class Skies(WeatherEntity):
+    entity_id = "weather.skies"
+    _attr_name = "Home"
+    _attr_should_poll = False
+    _attr_condition = "rainy"
+    _attr_native_temperature_unit = "\u00b0C"
+    _attr_native_temperature = 7
+    _attr_supported_features = WeatherEntityFeature.FORECAST_DAILY
+
+    async def async_forecast_daily(self):
+        start = dt_util.start_of_local_day()
+        kinds = ["rainy", "sunny", "exceptional", None, "snowy", "lightning"]
+        return [{"datetime": (start + timedelta(days=n, hours=12)).isoformat(), "condition": kind, "native_temperature": 6.6 + n} for n, kind in enumerate(kinds)] + [
+            {"datetime": (start + timedelta(hours=20)).isoformat(), "condition": "sunny", "native_temperature": 1},  # the first for a day is kept
+            {"datetime": (start + timedelta(days=6, hours=12)).isoformat(), "condition": "sunny", "native_temperature": None},
+        ]
+
+
+async def test_the_weather_on_each_day(hass, screen, no_provider):  # noqa: F811
+    ask, *_ = await screen({**PICKED, "weather": "weather.skies"})
+    if "weather" not in hass.data[DATA_INSTANCES]:
+        assert await async_setup_component(hass, "weather", {})
+    await hass.data[DATA_INSTANCES]["weather"].async_add_entities([Skies()])
+    await hass.async_block_till_done()
+    skies = [each["sky"] for each in (await ask())["result"]["days"]]
+    assert skies == [{"picture": "rain", "high": 7}, {"picture": "sunny", "high": 8}, None, None, {"picture": "snow", "high": 11}, {"picture": "storm", "high": 12}, None]
+
+
+async def test_no_weather_unless_its_picked(hass, screen, no_provider):  # noqa: F811
+    ask, *_ = await screen()
+    assert not any(each["sky"] for each in (await ask())["result"]["days"])
+
+
+@pytest.mark.parametrize("look", [None, _look()])
+def test_the_weather_on_a_tv(look):
+    days = [{"date": f"2027-01-{11 + n}", "events": [], "meals": [], "sky": {"picture": name, "high": -12 + n}} for n, name in enumerate(["sunny", "part", "cloudy", "fog", "rain", "snow", "storm"])]
+    plain = _board(look=look)
+    assert picture.draw({**plain, "days": days}) != picture.draw(plain)
+
+
+async def test_weather_that_isnt_there_breaks_nothing(screen, no_provider):  # noqa: F811
+    ask, *_ = await screen({**PICKED, "weather": "weather.gone"})
+    assert [each["sky"] for each in (await ask())["result"]["days"]] == [None] * 7

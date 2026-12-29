@@ -165,8 +165,8 @@ async def test_the_frame_cannot_give_a_sticker_or_be_read_by_get(ella, no_provid
 
 async def test_a_wall_screen_cannot_give_stickers(wall, no_provider):  # noqa: F811
     screen, *_ = await wall()
-    for what in ("", "/give", "/take_back", "/theme", "/chores", "/forget_chore", "/presents", "/no_photo", "/given", "/picture", "/key"):
-        assert (await screen.ask(f"inglenook/stickers{what}", child="x", chore="Teeth", sticker="crown", do="make", theme="sea", chores=["x"], presents=[], present="x"))["error"]["code"] == "not_allowed"
+    for what in ("", "/give", "/take_back", "/theme", "/chores", "/often", "/forget_chore", "/presents", "/no_photo", "/given", "/picture", "/key"):
+        assert (await screen.ask(f"inglenook/stickers{what}", child="x", chore="Teeth", sticker="crown", do="make", theme="sea", chores=["x"], presents=[], present="x", often=True))["error"]["code"] == "not_allowed"
 
 
 async def test_only_an_administrator_makes_a_key(hass, ella, hass_ws_client, hass_admin_user, no_provider):
@@ -260,6 +260,34 @@ async def test_a_present_is_earned_and_the_next_one_follows(ella, freezer, no_pr
     assert [each["name"] for each in child["presents"]] == ["Swimming"] and child["goal"] == 5
     assert child["liked"][:2] == ["crown", "fox"]
     assert (await ask("/given"))["error"]
+
+
+async def test_a_sticker_every_time(ella, freezer, no_provider):
+    ask, web, path, *_ = await ella()
+    child = (await ask("/chores", chores=["Big toilet", "Teeth"]))["result"]
+    assert [each["often"] for each in child["chores"]] == [True, False]  # some are to encourage every time
+    before = await (await web.get(f"{path}/mark")).text()
+    for sticker in ("crown", "fox", "crown"):
+        child = (await ask("/give", chore="Big toilet", sticker=sticker))["result"]
+    toilet = child["chores"][0]
+    assert child["path"] == ["crown", "fox", "crown"] and toilet["many"][1] == 3 and toilet["week"][1] == "crown"
+    assert await (await web.get(f"{path}/mark")).text() != before
+    child = (await ask("/take_back", chore="Big toilet"))["result"]
+    assert child["path"] == ["crown", "fox"] and child["chores"][0]["week"][1] == "fox"
+    # Back to one a day keeps what's there, and changes the last from then on
+    child = (await ask("/often", chore="Big toilet", often=False))["result"]
+    assert (await ask("/give", chore="Big toilet", sticker="owl"))["result"]["path"] == ["crown", "owl"]
+    assert (await ask("/often", chore="Nothing", often=True))["error"]
+    # It isn't switched back on by swapping it out and in
+    await ask("/chores", chores=["Teeth"])
+    assert (await ask("/chores", chores=["Big toilet"]))["result"]["chores"][0]["often"] is False
+
+
+async def test_only_so_many_in_a_day(ella, freezer, no_provider):
+    ask, *_ = await ella()
+    await ask("/often", chore="Teeth", often=True)
+    given = [await ask("/give", chore="Teeth", sticker="crown") for _ in range(10)]
+    assert [bool(each.get("result")) for each in given] == [True] * 8 + [False] * 2
 
 
 # --- what a grown-up chooses ---------------------------------------------------

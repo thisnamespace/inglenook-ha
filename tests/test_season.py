@@ -91,4 +91,14 @@ def test_there_is_a_picture_for_every_week_and_no_model_sees_it():
     assert made == {"winter", "spring", "summer", "autumn", "christmas", "easter", "birthday"}
     for name in ("brain.py", "follow_ups.py"):
         assert "season" not in (FOLDER / name).read_text().replace("seasoning", "")
-    assert len(KINDS) == 6
+    assert len(KINDS) == 7
+
+
+@pytest.mark.parametrize("title", ["Eid al-Fitr", "Diwali", "Hanukkah", "Lunar New Year", "Mothering Sunday", "Orthodox Easter", "St David\u2019s Day", "Pancake Day"])
+def test_other_festivals_are_the_familys_to_put_in(title):
+    """Their dates go by the moon or the country, so they're never guessed at."""
+    on = {"Family": [_all_day(title, date(2027, 6, 9))]}
+    found = theme(date(2027, 6, 7), on)
+    assert found["days"] == {"2027-06-09": {"kind": "festival", "name": title}} and found["title"] == "This week"
+    assert theme(date(2027, 6, 7), {})["days"] == {} == theme(date(2027, 6, 7), on, ("birthday",))["days"]
+    assert theme(date(2027, 6, 7), {"Family": [_all_day(f"Buy food for {title}", date(2027, 6, 9))]})["days"] == {}

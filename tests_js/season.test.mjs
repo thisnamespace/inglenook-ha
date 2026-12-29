@@ -62,3 +62,13 @@ test("without a look it's the corkboard, as before", async () => {
   const { root } = await resting({ look: null });
   assert.ok(root.querySelector(".cork") && !root.querySelector(".scene"));
 });
+
+test("each day's weather, and nothing where it isn't known", async () => {
+  const days = [{ ...DAYS[0], sky: { picture: "rain", high: 7 } }, DAYS[1]];
+  for (const look of [LOOK, null]) {
+    const { root } = await resting({ look, days });
+    const skies = root.querySelectorAll(".sky");
+    assert.deepEqual(skies.map((each) => each.getAttribute("aria-label")), ["Rain, 7 degrees"]);
+    assert.match(skies[0].querySelector("img").getAttribute("src"), /weather\/rain\.webp\?7$/);
+  }
+});
