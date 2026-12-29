@@ -817,22 +817,33 @@ reaching the end time.
 | Grandparents and regulars | The same | Heating, the Wi-Fi, the rest of the week |
 | Visiting friend | The Wi-Fi, if you've typed it | Lights, music and heating |
 
-- **Today** comes from the calendars you pick. Trips and anything else that says when the
-  house will be empty are left out, as on the family screen, and so is an event with the word
-  surprise, secret or private in it. That goes by the words, so an event worded another way can
-  get through. Don't pick a calendar that holds anything a guest shouldn't read.
-- **Who to call** starts with the emergency number from Safety and medical, then the names and
-  numbers you typed. Touching one calls it.
+- **Today and tonight's meal** come from the calendars you pick, and the meals on the family
+  screen. Trips are left out, and so is anything that sounds as if the house will be empty, or
+  like a surprise or a secret. **It goes by the words, and it will miss some.** "House empty
+  until 9" and "Weekend in Paris" are left out. "Paris" by itself isn't. Don't pick a calendar
+  that holds anything a guest shouldn't read. It also leaves out a few harmless things, so an
+  empty list says "Nothing to show".
+- **An emergency number** is always on a babysitter's or a grandparent's page, whatever you
+  tick. It's the one under Safety and medical, which is only filled in for the UK. Anywhere
+  else, type yours there first, as one plain number.
+- **Who to call** adds the names and numbers you typed. Touching one calls it, if it's one
+  plain number. "020 7946 0000 ext 12" is shown and can't be touched, since it would dial
+  something else.
 - **Allergies** are shown exactly as you typed them, never shortened and never sent to an AI.
-  They're only as right as the last time you checked them.
+  They're only as right as the last time you checked them. Ticked and left blank, the page says
+  that nothing has been written and who to ask.
 - **Lights and music** are the lights and speakers shown to Assist, in the rooms you pick. TVs are
-  left out. A group is left out if anything in it is in another room. Speakers playing together
-  are paused together, wherever they are. Friends have their own list of shared rooms, which
-  can't include a child's.
-- **Heating** goes between the limits you set for a room, on the thermostats you pick, and goes back
-  after an hour unless you change that. It still goes back if Home Assistant restarts, if the guest has left,
-  or if you turn guests off. If anybody else changes it first, theirs is kept. One that's off stays
-  off. Nobody can change a schedule from here: the page says who to ask.
+  left out. A group is left out if anything it says is in it is in another room. Speakers
+  playing together are paused together, wherever they are. **The volume stops at 70%.** Friends
+  have their own list of shared rooms, which can't include a child's.
+- **Heating** goes between the limits you set for a room, on the thermostats you pick, and goes
+  back after an hour unless you change that. A friend has only the ones in their shared rooms.
+  It still goes back if Home Assistant restarts, if the guest has left, or if you turn guests
+  off. If a thermostat doesn't do as it's told, it's asked again for about a day, and then
+  Repairs says so. If anybody else changes it first, theirs is kept. The exception is a mode or
+  a preset changed on the thermostat itself in the first minute, which looks like the
+  thermostat's own doing. One that's off stays off. Nobody can change a schedule from here: the
+  page says who to ask.
 - **Never:** locks, doors, alarms, cameras, switches, who's home, chores, stickers, photos or
   shopping. `guest_rules.py` lists the few things the page can ask for, and home refuses the rest.
 
@@ -847,26 +858,40 @@ nothing here for people who come to work on the house.
   machine on that port and no other. If your router keeps guests from everything at home, the
   page can't open until you do.
 - It answers only addresses on a home network. The family's private network, such as Tailscale,
-  doesn't count, and nor does anything that arrives through a proxy or a tunnel. **Never forward the port
-  from the internet.**
-- It can't tell when something on the home network passes others on: a private network's
-  subnet router, or Home Assistant in a container without host networking, where every visitor
-  has the same address. In a container, also type the machine's address in the settings.
+  doesn't count. Nor does anything from this machine's own addresses, or with a header that says
+  a proxy passed it on.
+- It answers only to this machine's number, or the address typed in the settings.
+- **Never forward the port from the internet, or point a tunnel at it.** A tunnel or a proxy
+  that runs somewhere else at home, or in a container, and adds no header looks just like a
+  phone. So does a private network's subnet router. Everybody who comes through one would count
+  as being at home, though they'd still need a code and your yes.
+- **In a container without the machine's own network,** every visitor seems to have the same
+  address. It can't tell who's at home, five wrong codes from anybody stop everybody's for ten
+  minutes, and the limits on connections are shared. Give the container host networking.
+  Otherwise type the machine's address in the settings, or no page opens.
 - It uses IPv4 only.
 
 **What isn't protected**
 
 - **It isn't encrypted unless you give it a certificate.** Somebody else on the same Wi-Fi, with
   the right tools, could read what the page shows: names, numbers, bedtimes, allergies, the
-  Wi-Fi password. They could also change what a guest sees, or act as that guest. To limit that, a key only
-  works from the address it was given to. From another, a grown-up has to say yes again. It
-  makes a copied key less use, and doesn't stop somebody who can take over the address too.
-- For a certificate, phones have to trust it already, so it has to be for a name you own that leads to
-  this machine at home. Give both file paths and that name in the settings. If they can't be read the page stays
-  shut, and it says so under Repairs. Reload Inglenook after a certificate is renewed.
+  Wi-Fi password. They could also change what a guest sees, or act as that guest. To limit that,
+  a key only works from the address it was given to. From another, a grown-up has to say yes
+  again. It makes a copied key less use, and doesn't stop somebody who can take over the address
+  too.
+- For a certificate, phones have to trust it already, so it has to be for a name you own that
+  leads to this machine at home. Addresses that don't count as home are turned away before the
+  certificate is shown. Give both file paths and that name in the settings. If they can't be
+  read the page stays shut, and it says so under Repairs. Reload Inglenook after a certificate
+  is renewed.
 - A guest can photograph their screen, or hand their phone to somebody.
-- A phone that leaves the Wi-Fi clears the page after ten minutes, apart from the emergency number.
-  Until then what it had is still on it.
+- **If the home can't be reached,** after a power cut say, who to call, allergies and bedtimes
+  stay on an open page until the guest's time is up, marked as maybe out of date. The rest goes
+  after ten minutes. So a guest who takes their phone home with the page open can still read
+  those until then. After the end only the emergency number is left. Taking somebody off can
+  only reach a phone that's on the Wi-Fi. Loading the page again needs the home.
+- **Anybody at a screen that's signed in as an administrator can let a guest in,** or as anybody
+  you've picked. On a wall, use a link of its own (below), which can't.
 - A router can give a phone a new address, and some phones ask for one. Then it needs another yes.
 - What you type is kept with Inglenook's settings, as it is, on this machine and in its backups.
   Anyone who runs your Home Assistant can read it.
