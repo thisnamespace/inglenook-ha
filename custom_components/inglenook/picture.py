@@ -35,6 +35,10 @@ def draw(board: Mapping[str, Any], photos: Sequence[bytes] = ()) -> bytes:
     """A JPEG that fills a 4K screen. `photos` are pinned ones, the soonest first."""
     from PIL import Image
 
+    if (board.get("look") or {}).get("framed"):
+        from . import framed_picture
+
+        return framed_picture.draw(board, photos)
     if board.get("look"):  # it rests under a picture for the season
         from . import season_picture
 

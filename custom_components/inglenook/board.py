@@ -29,11 +29,13 @@ from homeassistant.helpers.event import (
     async_track_state_change_filtered,
     async_track_time_interval,
 )
+from homeassistant.helpers.storage import Store
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_NAME,
+    CONF_SCREEN_HOOKS,
     CONF_SCREEN,
     CONF_SCREEN_CALENDARS,
     CONF_SCREEN_CHORES,
@@ -58,13 +60,14 @@ from . import playing, timers
 from .links import PAGE_URL, Links, ScreenConnection, ScreenPage, ScreenSocket
 from .pins import CannotPin, Pins
 from .detectors import SOUNDING, sounding
-from .planner import DAYS, items, week
+from .planner import DAYS, coming_up, items, week
 from .recipes import KEEP_SECONDS, Cooking, Recipe
 from .reminder_words import SNOOZE_MINUTES, on_a_screen
 from .reminders import REMINDERS, RINGING
 from .season import KINDS, theme
 from .showing import CAMERA_CHANGED, SCREENS
 from .spaces import within_reach
+from .whos_home import Person, hooks
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -79,6 +82,8 @@ _RECIPE = f"{DOMAIN}_screen_recipe"
 _COOKING = f"{DOMAIN}_cooking"
 _WATCH = f"{DOMAIN}_timers"
 _LINKS = f"{DOMAIN}_links"
+_SAID_YES = f"{DOMAIN}_said_yes"  # who has said they may be on a hook
+_AHEAD = 42  # days, for what's coming up
 _OPEN_IN = f"{DOMAIN}_screens_open"  # how many screens are open in each room
 
 
@@ -104,7 +109,7 @@ async def async_open_screen(hass: HomeAssistant, entry: ConfigEntry) -> None:
         await hass.http.async_register_static_paths([StaticPathConfig(_FILES_URL, str(_FILES), False)])
         websocket_api.async_register_command(hass, _read_board)
         commands = (_read_board, _tick, _listen, _unpin, _hide_camera, _timer, _step, _ring, _play, _cover)
-        for command in (*commands[1:], _links):
+        for command in (*commands[1:], _links, _hook):
             websocket_api.async_register_command(hass, command)
         age = hass.data[_READY] = await hass.async_add_executor_job(_stamp)
         hass.http.register_view(ScreenPage(_FILES_URL, age))
@@ -121,6 +126,8 @@ async def async_open_screen(hass: HomeAssistant, entry: ConfigEntry) -> None:
         hass.http.register_view(PhotoView)
     hass.data[_PINS] = Pins(hass, entry.entry_id)
     links = hass.data[_LINKS] = Links(hass, entry.entry_id)
+    kept = _yes_store(hass, entry.entry_id)
+    hass.data[_SAID_YES] = set((await kept.async_load() or {}).get("people", []))
 
     @callback
     def room_changed(event: Event) -> None:
@@ -232,6 +239,16 @@ async def _read_board(
     connection.send_result(msg["id"], await async_board(hass, found[0]))
 
 
+def _look(hass: HomeAssistant, kept: dict[str, Any], today: date, calendars: dict[str, list]) -> dict[str, Any] | None:
+    if (look := kept.get(CONF_SCREEN_LOOK)) not in ("season", "framed"):
+        return None
+    found = theme(today, calendars, kept.get(CONF_SCREEN_DAYS, KINDS), country=hass.config.country, south=hass.config.latitude < 0)
+    if look == "framed":
+        # Its first box is already called This week
+        found |= {"framed": True, "title": "Our week" if found["title"] == "This week" else found["title"]}
+    return found
+
+
 def picked(entry: ConfigEntry) -> list[str]:
     """Every calendar and list on the board."""
     kept = entry.options.get(CONF_SCREEN, {})
@@ -257,10 +274,11 @@ async def async_board(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]
     """Everything on the board, read now and stored nowhere."""
     kept = entry.options.get(CONF_SCREEN, {})
     today = dt_util.now().date()
-    calendars, unread = {}, False
+    calendars, unread, look = {}, False, kept.get(CONF_SCREEN_LOOK)
+    ahead = _AHEAD if look == "framed" else DAYS
     # All at once, so one slow calendar doesn't hold up the rest
     theirs, menus = kept.get(CONF_SCREEN_CALENDARS, []), kept.get(CONF_SCREEN_MEALS, [])
-    read = await asyncio.gather(*(_events(hass, each, today) for each in (*theirs, *menus)))
+    read = await asyncio.gather(*(_events(hass, each, today, ahead) for each in (*theirs, *menus)))
     for entity_id, events in zip(theirs, read, strict=False):
         unread = unread or events is None
         calendars[_name(hass, entity_id)] = [*calendars.get(_name(hass, entity_id), []), *(events or [])]
@@ -277,9 +295,55 @@ async def async_board(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]
         "shopping": await asyncio.gather(*(_list(hass, each) for each in kept.get(CONF_SCREEN_SHOPPING, []))),
         "pins": await hass.data[_PINS].showing(today) if kept.get(CONF_SCREEN_PINS) else None,
         # A picture along the top that goes with the week, in place of the corkboard
-        "look": theme(today, calendars, kept.get(CONF_SCREEN_DAYS, KINDS), country=hass.config.country, south=hass.config.latitude < 0) if kept.get(CONF_SCREEN_LOOK) == "season" else None,
+        "look": _look(hass, kept, today, calendars),
+        "soon": coming_up(today, calendars) if look == "framed" else [],
+        # Never in the picture for a TV, which would still say it after they'd gone out
+        "hooks": hooks(_people(hass, kept), days[0]["events"], dt_util.now()) if look == "framed" else [],
         "rest_after": int(kept.get(CONF_SCREEN_REST, DEFAULT_SCREEN_REST)) * 60,
     }
+
+
+def _yes_store(hass: HomeAssistant, entry_id: str) -> Store:
+    return Store(hass, 1, f"inglenook.{entry_id}.hooks", private=True)
+
+
+async def async_forget_hooks(hass: HomeAssistant, entry_id: str) -> None:
+    hass.data.pop(_SAID_YES, None)
+    await _yes_store(hass, entry_id).async_remove()
+
+
+def _people(hass: HomeAssistant, kept: dict[str, Any]) -> list[Person]:
+    """Everyone the owner picked who may be shown. Somebody with a sign-in says yes for
+    themselves, so nobody can be put on a hook by another grown-up."""
+    out = []
+    for each in kept.get(CONF_SCREEN_HOOKS, []):
+        if (state := hass.states.get(each)) is None:
+            continue
+        signs_in = bool(state.attributes.get("user_id"))
+        if signs_in and each not in hass.data.get(_SAID_YES, ()):
+            continue
+        phone = hass.states.get(state.attributes.get("source") or "")
+        out.append(Person(state.name, state.state, signs_in, (phone or state).last_reported))
+    return out
+
+
+@websocket_api.websocket_command({vol.Required("type"): "inglenook/board/hook", vol.Optional("on"): bool})
+@websocket_api.async_response
+async def _hook(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Whether the person asking is on a hook, and their own yes or no. Nobody else's."""
+    found = _settings(hass)
+    picked_here = found[1].get(CONF_SCREEN_HOOKS, []) if found and found[1].get(CONF_SCREEN_LOOK) == "framed" else []
+    me = next(
+        (each for each in picked_here if (state := hass.states.get(each)) and state.attributes.get("user_id") == connection.user.id), None
+    )
+    said_yes: set[str] = hass.data.setdefault(_SAID_YES, set())
+    if "on" in msg and me and found:
+        (said_yes.add if msg["on"] else said_yes.discard)(me)
+        await _yes_store(hass, found[0].entry_id).async_save({"people": sorted(said_yes)})
+        async_dispatcher_send(hass, CHANGED)
+    connection.send_result(msg["id"], {"on": me in said_yes if me else None})
 
 
 @websocket_api.websocket_command(
@@ -420,6 +484,15 @@ def _listen(
             changed()
 
         stops.append(async_track_state_change_event(hass, picked(found[0]), one_changed))
+    if (found := _settings(hass)) and (people := found[1].get(CONF_SCREEN_HOOKS)):
+        @callback
+        def came_or_went(event: Event) -> None:
+            # Not every time a phone says how far it has got
+            before, after = event.data["old_state"], event.data["new_state"]
+            if (before and before.state) != (after and after.state):
+                changed()
+
+        stops.append(async_track_state_change_event(hass, people, came_or_went))
     if room:
         open_in[room] = open_in.get(room, 0) + 1
 
@@ -687,9 +760,9 @@ class PhotoView(HomeAssistantView):
         return web.FileResponse(path, headers={"Cache-Control": "private, no-store"})
 
 
-async def _events(hass: HomeAssistant, entity_id: str, today) -> list | None:
+async def _events(hass: HomeAssistant, entity_id: str, today: date, ahead: int = DAYS) -> list | None:
     start = dt_util.start_of_local_day(today)
-    end = dt_util.start_of_local_day(today + timedelta(days=DAYS))
+    end = dt_util.start_of_local_day(today + timedelta(days=ahead))
     found = await ask(
         hass, "calendar", "get_events", entity_id,
         start_date_time=start.isoformat(), end_date_time=end.isoformat(),

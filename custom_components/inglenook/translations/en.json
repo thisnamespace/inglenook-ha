@@ -101,16 +101,17 @@
         "sections": {
           "screen": {
             "name": "The family's screen",
-            "description": "Adds a page called Family screen to Home Assistant, for a tablet or any browser at home. Until someone touches it, it's a corkboard or a picture for the season. Anyone in the room can see it, so trips are left out, because they say when the house is empty. Nothing on it is sent to an AI.",
+            "description": "Adds a page called Family screen to Home Assistant, for a tablet or any browser at home. Until someone touches it, it's a corkboard, a framed board or a picture for the season. Anyone in the room can see it, so trips are left out, because they say when the house is empty. Nothing on it is sent to an AI.",
             "data": {
               "on": "Show the family screen",
               "look": "What it looks like when nobody's using it",
-              "special_days": "Days to mark on the picture for the season",
+              "special_days": "Days to mark on the framed board and the picture for the season",
               "calendars": "Calendars to show",
               "meals": "Calendars that hold the meal plan",
               "chores": "Lists of chores",
               "shopping": "Shopping lists",
               "weather": "Weather to show",
+              "hooks": "Whose hooks to have on the framed board",
               "pins": "Let people pin photos to it",
               "playing": "Show what's playing in the room, with buttons for it",
               "picture": "Make a picture of the week, for a TV on the wall",
@@ -122,6 +123,7 @@
               "special_days": "Easter, Christmas and the rest are worked out from the date. A birthday is an all-day event in one of the calendars below, such as \"Pip's birthday\". Only the name is used, never an age, and one that says surprise gives nothing away.",
               "calendars": "Each event shows the name of its calendar, so name them after people. Don't pick one kept for travel.",
               "meals": "With \"the day ahead\" ticked above, these answer \"what's for dinner?\" aloud too, and so do the calendars and lists here, even with the screen off.",
+              "hooks": "A bag on the hook means they're home. An empty one says out, or the name of a place you've set up in Home Assistant, and what their calendar says. Anyone here with their own sign-in also has to say yes for themselves, on the family screen's page on their own phone. There are no hooks unless one of them is home, so the screen never says that the house is empty.",
               "chores": "Things can be ticked off on the screen. Nothing else can be changed there.",
               "pins": "A flyer or a school letter, say. Anyone who can sign in to Home Assistant can add one or take one down. They're kept on this machine and in its backups, never sent to an AI, and deleted when they come down.",
               "playing": "Music and films on the speakers and TVs shown to Assist, in the same room as the screen or the space it shares. It needs music and TVs ticked above. Home Assistant fetches the covers, often from the music service.",
@@ -290,7 +292,8 @@
     "look": {
       "options": {
         "cork": "A corkboard",
-        "season": "A picture for the season, that changes for birthdays and other special days"
+        "season": "A picture for the season, that changes for birthdays and other special days",
+        "framed": "A framed board, with a labelled box for everything and a hook for each person"
       }
     },
     "special_days": {

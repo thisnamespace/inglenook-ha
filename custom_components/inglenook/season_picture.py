@@ -95,10 +95,7 @@ def _day(wall: "Image.Image", pen: Any, day: Mapping[str, Any], mark: Mapping[st
             pen.text((left, at + 44), line, _MARKS[mark["kind"]][1], _font(54), "ls")
             at += 60
         at += 8
-        if mark["kind"] == "birthday" and mark["name"] != "Birthdays":  # it's the day's own name already
-            events = [each for each in events if each["time"] or "birthday" not in each["title"].casefold()]
-        if mark["kind"] == "festival":
-            events = [each for each in events if each["time"] or each["title"] != mark["name"]]
+        events = besides(events, mark)
     foot = bottom - 20
     if meals:
         dish = picture._lines(", ".join(day["meals"]) or "Not planned", _font(50), wide, 2)
@@ -122,6 +119,15 @@ def _day(wall: "Image.Image", pen: Any, day: Mapping[str, Any], mark: Mapping[st
         for row, line in enumerate(title):
             pen.text((left, at + 96 + 54 * row), line, _INK, words, "ls")
         at += need
+
+
+def besides(events: Sequence[Mapping[str, Any]], mark: Mapping[str, str] | None) -> Sequence[Mapping[str, Any]]:
+    """What's on, besides what the day is already named after."""
+    if mark and mark["kind"] == "birthday" and mark["name"] != "Birthdays":
+        return [each for each in events if each["time"] or "birthday" not in each["title"].casefold()]
+    if mark and mark["kind"] == "festival":
+        return [each for each in events if each["time"] or each["title"] != mark["name"]]
+    return events
 
 
 def _list(pen: Any, name: str, found: Sequence[str], left: int, boxes: bool) -> None:
