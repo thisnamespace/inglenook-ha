@@ -52,7 +52,9 @@ def test_an_emergency_happening_now(said):
         "I can smell smoke", "I can smell burning", "the kitchen is full of smoke", "there's smoke coming from the oven",
         "help there's a chip pan fire", "there's a fire in the game room", "how do I put out my oven fire",
     )),
-    *((GAS, each) for each in ("I can smell gas", "it smells of gas in here", "I think there's a gas leak", "the gas is leaking")),
+    *((GAS, each) for each in ("I can smell gas", "it smells of gas in here", "I think there's a gas leak", "the gas is leaking",
+        # As speech recognition has written it down
+        "I can smell Gus.", "I can smell guess", "it smells of Gus in here", "I can smell some gas", "there's a Gus leak")),
     *((FUMES, each) for each in ("the carbon monoxide alarm is beeping", "the CO alarm's going off", "carbon monoxide alarm has gone off")),
     *((INTRUDER, each) for each in (
         "there's a burglar", "I think there's an intruder", "someone is trying to get in the house", "somebody's breaking in",

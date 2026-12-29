@@ -33,6 +33,8 @@ async def test_a_follow_up_carries_the_talk(hass, provider):
     provider.reply = {"text": "Mix flour, eggs and milk.", "stop_reason": "end_turn"}
     await say(RECIPE, kitchen)
     alone = provider.requests[0]["system"]
+    now = dt_util.now()
+    assert f"Today is {now:%A} {now.day} {now:%B %Y}." in alone
     assert await say("next step", kitchen) == "Mix flour, eggs and milk."
     assert provider.requests[-1]["messages"] == [
         {"role": "user", "content": RECIPE},

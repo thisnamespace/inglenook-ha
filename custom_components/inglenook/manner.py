@@ -19,7 +19,7 @@ from collections.abc import Collection
 from . import aloud_words, announce_words, brain, cameras, pages, permission, persona, recipes, reminder_words
 from .place_rule import ROOM_REFUSAL
 from .family import NOT_A_DAY
-from .voice_words import DAY_OFF, HALF_DONE, KEEP_ASKING, NO_MEALS, NO_TV, NOT_AT_HOME, NOT_FROM_HERE, NOT_GUARDED, TOO_LONG, WHAT_TO_DO
+from .voice_words import DAY_OFF, HALF_DONE, KEEP_ASKING, LIST_NOT_READ, LIST_NOT_SAVED, NO_MEALS, NO_TV, NOT_AT_HOME, NOT_FROM_HERE, NOT_GUARDED, NOT_ON_THE_LIST, TOO_LONG, WHAT_TO_DO
 
 YOUNGER, OLDER, SOME_CHILD = "younger", "older", "child"  # the last is a child of any age
 ADULT = "adult"
@@ -36,6 +36,9 @@ _CHILD: dict[str, str] = {
     WHAT_TO_DO: "Which one do you mean?",
     TOO_LONG: "Phew, that was a lot of words! Can you say a short one?",
     HALF_DONE: "Oops, I may only have done half of that!",
+    LIST_NOT_READ: "Hmm, I can't get to the shopping list just now.",
+    LIST_NOT_SAVED: "Oops, I couldn't save all of that. Can a grown-up check the list?",
+    NOT_ON_THE_LIST: "Hmm, I can't see that on the shopping list!",
     NOT_AT_HOME: "I'm not working properly just now. Please tell a grown-up.",
     NOT_GUARDED: "I'm not working properly just now. Please tell a grown-up.",
     NO_MEALS: "I can't see what's for tea. A grown-up will know!",

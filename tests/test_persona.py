@@ -2,6 +2,8 @@
 import re
 from pathlib import Path
 
+import re
+
 import pytest
 
 from custom_components.inglenook.persona import (
@@ -127,3 +129,9 @@ def test_a_name_with_no_comma(said, left):
 def test_what_can_you_do_is_answered_at_home():
     assert "calendar" in courtesy("what can you do", "Nook").text
     assert courtesy("what can you do", "Nook", child=True).text != courtesy("what can you do", "Nook").text
+
+
+def test_it_only_offers_to_look_things_up_when_it_can():
+    for child in (True, False):
+        can, cannot = (courtesy("what can you do", "Nook", child=child, looks_up=able).text for able in (True, False))
+        assert cannot != can and not re.search("look things up|question", cannot) and "  " not in can + cannot

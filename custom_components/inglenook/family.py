@@ -255,6 +255,10 @@ def _list_words(name: str) -> str:
     return re.sub(r"(?: list|^the )", "", " ".join(re.sub(r"[^\w' ]+", " ", name.casefold()).split())).strip()
 
 
+def means_shopping(name: str) -> bool:
+    return _list_words(name) == "shopping"
+
+
 # --- the answers -------------------------------------------------------------
 
 
@@ -335,7 +339,7 @@ def say_days(question: Asked, events: Sequence[tuple[str, Event]] | None) -> str
     return " ".join(said)
 
 
-def say_who(question: Asked, events: Sequence[tuple[str, Event]] | None) -> str | None:
+def say_who(question: Asked, events: Sequence[tuple[str, Event]] | None, names: Collection[str] = ()) -> str | None:
     """Whose calendar it's in. None if nothing like it is there, since it may not be about
     this family at all."""
     if events is None:
@@ -350,8 +354,14 @@ def say_who(question: Asked, events: Sequence[tuple[str, Event]] | None) -> str 
     said = []
     for (day, _, _), (event, calendars) in sorted(whose.items())[:4]:
         when = "" if question.days.one else f" on {day:%A}"
-        said.append(f"{_spoken(event)}{when}, in {_join(calendars, 3)}")
+        said.append(f"{_spoken(event)}{when}, {_on_calendars(calendars, names)}")
     return f"{_opening(question.days) + ': ' if question.days.one else ''}{'; '.join(said)}."
+
+
+def _on_calendars(calendars: Sequence[str], names: Collection[str]) -> str:
+    people = {name.casefold() for name in names}
+    each = [f"{c}'s" if c.casefold() in people else f"the {re.sub(' calendar$', '', c, flags=re.IGNORECASE)}" for c in calendars]
+    return f"on {_join(each, 3)} calendar{'s' if len(each) > 1 else ''}"
 
 
 GIVES_AWAY = object()  # it was found, and a room can't be told

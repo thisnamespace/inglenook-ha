@@ -44,7 +44,8 @@ from homeassistant.components.conversation.agent_manager import get_agent_manage
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.helpers import area_registry as ar, device_registry as dr, intent
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, intent
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.httpx_client import get_async_client
@@ -97,7 +98,7 @@ from .clock_words import say_how_long, time_of_day
 from .controls import ALARMS, ANNOUNCE, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .convert import convert
 from .day import anything_else, day_report
-from .everyday_words import a_scene, off_a_list, two_things
+from .everyday_words import a_scene, each_thing, off_a_list, two_things
 from .finding import App, Film, Finder, Player
 from .follow_ups import KEEP_SECONDS, FollowUps, Turn
 from .hearing import Hearing, heard_at
@@ -123,12 +124,15 @@ from .voice import async_speech_is_at_home
 from .spaces import within_reach
 from .timer_words import reworded
 from .wiring import async_check
-from .voice_words import DAY_OFF, HALF_DONE, KEEP_ASKING, NO_MEALS, NO_TV, NOT_AT_HOME, NOT_FROM_HERE, NOT_GUARDED, TOO_LONG, WHAT_TO_DO
+from .voice_words import DAY_OFF, HALF_DONE, KEEP_ASKING, LIST_NOT_READ, LIST_NOT_SAVED, NO_MEALS, NO_TV, NOT_AT_HOME, NOT_FROM_HERE, NOT_GUARDED, NOT_ON_THE_LIST, TOO_LONG, WHAT_TO_DO
 
 
 # People and places are the shield's job. The rest aren't things in the home.
 _NOT_THINGS = frozenset({"person", "zone", "weather", "sun", "conversation"})
 
+
+_ADD_SHOPPING = ("HassShoppingListAddItem", "HassListAddItem")
+_TICK_SHOPPING = ("HassShoppingListCompleteItem", "HassListCompleteItem")
 
 # Each thing offered, by the name it was offered under
 Offered = dict[str, tuple[Player, App | Film]]
@@ -198,6 +202,7 @@ async def _async_brain(hass: HomeAssistant, entry: ConfigEntry) -> Brain:
             search,
             model if model in MODELS else DEFAULT_MODEL,
             entry.options.get(CONF_NAME) or DEFAULT_NAME,
+            today=lambda: dt_util.now().date(),
         )
 
     http_client = get_async_client(hass)
@@ -431,6 +436,8 @@ class InglenookConversationEntity(ConversationEntity):
 
         if both := await self._two_at_once(user_input, chat_log, guard):
             return both
+        if shopped := await self._on_the_familys_list(user_input, guard):
+            return shopped
         try:
             response = await conversation.async_handle_intents(
                 self.hass,
@@ -491,6 +498,45 @@ class InglenookConversationEntity(ConversationEntity):
         """The scenes a room may run, by name."""
         states = map(self.hass.states.get, self._entry.options.get(CONF_SCENES, ()))
         return [state.name for state in states if state]
+
+    async def _on_the_familys_list(self, user_input: ConversationInput, guard: RoomGuard) -> ConversationResult | None:
+        """Home Assistant puts "the shopping list" on a list of its own, even when the home
+        has picked another for the family's screen. Then nobody sees what was added."""
+        screen = self._entry.options.get(CONF_SCREEN, {})
+        picked = next(iter(screen.get(CONF_SCREEN_SHOPPING, ())), None)
+        entry = er.async_get(self.hass).async_get(picked) if picked else None
+        if picked is None or self.hass.states.get(picked) is None or (entry and entry.platform == "shopping_list"):
+            return None
+        said = self._as_home_assistant_needs_it(user_input)
+        results = await get_agent_manager(self.hass).default_agent.async_recognize_intents(said, strict_intents_only=True)
+        # It may see "the shopping list" as its own list, or as any list of that name
+        result = next((each for each in results or () if each.intent.name in (*_ADD_SHOPPING, *_TICK_SHOPPING)), None)
+        named = result.entities.get("name") if result else None
+        if result is None or guard(result) or (named and not family.means_shopping(str(named.value))):
+            return None
+        item = str(result.entities["item"].value).strip()
+        there = next(iter((await async_lists(self.hass, [picked])).values()))
+        if there is None:
+            return self._speak(user_input, LIST_NOT_READ)
+        waiting = {each.casefold(): each for each in there}
+        if result.intent.name in _TICK_SHOPPING:
+            if (found := waiting.get(item.casefold())) is None:
+                return self._speak(user_input, NOT_ON_THE_LIST)
+            done = await self._change_list("update_item", picked, item=found, status="completed")
+            return self._speak(user_input, f"Ticked off {found}." if done else LIST_NOT_SAVED)
+        things = each_thing(item)
+        for thing in things:
+            thing = thing[:1].upper() + thing[1:]
+            if thing.casefold() not in waiting and not await self._change_list("add_item", picked, item=thing):
+                return self._speak(user_input, LIST_NOT_SAVED)
+        return self._speak(user_input, f"Added {' and '.join(filter(None, (', '.join(things[:-1]), things[-1])))}.")
+
+    async def _change_list(self, service: str, entity_id: str, **data: Any) -> bool:
+        try:
+            await self.hass.services.async_call("todo", service, {"entity_id": entity_id, **data}, blocking=True)
+        except HomeAssistantError:
+            return False
+        return True
 
     async def _two_at_once(
         self, user_input: ConversationInput, chat_log: conversation.ChatLog, guard: RoomGuard
@@ -1204,13 +1250,17 @@ class InglenookConversationEntity(ConversationEntity):
             return self._speak(user_input, report, ask=anything_else(today.date(), child=child))
         if asked and not asked.greeting:
             return self._speak(user_input, DAY_OFF)
-        if said := courtesy(user_input.text, self._attr_name, child=child):
+        if said := courtesy(user_input.text, self._attr_name, child=child, looks_up=self._looks_things_up()):
             if said.goodbye:
                 self._forget(self._speaker(user_input))
             return self._speak(user_input, said.text, ask=said.ask)
         if said := little_thing(user_input.text, dt_util.now().date()):
             return self._speak(user_input, said)
         return await self._answer_about_the_family(user_input, just_asked)
+
+    def _looks_things_up(self) -> bool:
+        options = self._entry.options
+        return bool(self._entry.data.get(CONF_API_KEY) and self._ticked(QUESTIONS) and options.get(CONF_DAILY_LIMIT, DEFAULT_DAILY_LIMIT))
 
     def _calendars(self) -> list[str]:
         """The same ones, whichever day is asked about."""
@@ -1259,7 +1309,7 @@ class InglenookConversationEntity(ConversationEntity):
             events = await async_events(self.hass, calendars, asked.days.first, asked.days.last)
             return self._speak(user_input, family.say_days(asked, events))
         if asked.what == family.WHO:
-            found = family.say_who(asked, await async_events(self.hass, calendars, asked.days.first, asked.days.last))
+            found = family.say_who(asked, await async_events(self.hass, calendars, asked.days.first, asked.days.last), names)
             return self._speak(user_input, found) if found else None
         ahead = family.LOOK_FAR if asked.what == family.COUNT else family.LOOK_AHEAD
         events = await async_events(self.hass, calendars, today, today + timedelta(days=ahead))
