@@ -540,30 +540,48 @@ picture sent to a TV is a copy, and stays there until it's deleted from the TV.
 ### Stickers for chores
 
 A grown-up says a chore is done, on their phone or tablet, and the child picks a sticker for
-it. The stickers lead to something they're saving for.
+it. Enough stickers earn a present you chose beforehand.
 
-In Settings, Devices and services, Inglenook, choose "Add a child's chores". Give a first
-name, up to four chores and what they're saving for. The family screen then has a Stickers
-page for anyone signed in to Home Assistant.
+In Settings, Devices and services, Inglenook, choose "Add a child's stickers" and give a
+first name. The family screen then has a Stickers page for anyone signed in to Home
+Assistant. **A wall screen never has the page**, so nobody can tick their own chores there.
 
-- **A wall screen never has the page**, so nobody can tick their own chores there.
-- There are 170 stickers and three themes. Both are kept against the child, and what they
-  pick most comes first.
-- "Take it back" undoes one. At midnight the chores are ready again and the stickers stay.
-- Nothing marks a chore that wasn't done, and children are never shown side by side.
-- It's all kept on this machine. Nothing here is sent to an AI.
+- **Chores:** up to six a day. "Swap chores" has 47 to pick from, 29 of them for little ones,
+  each with its own picture so they needn't read. You can add your own, and the ones they've
+  had before are kept to swap back in.
+- **The week:** chores go down the side and Monday to Sunday across. Each space has the
+  chore's picture faded in it until a sticker covers it. If nobody had a phone to hand, a
+  sticker can go on a day earlier that week. On Monday the chart is clean again.
+- **Presents:** give each a name, how many stickers it takes (3 to 30) and a photo of the
+  real thing if you like. Line up as many as six. A ring of beads round it fills up, one for
+  each sticker. When it's earned the frame celebrates, and once you say they've had it, the
+  next takes its place. Extra stickers count towards it.
+- **Stickers and themes:** 170 stickers and three themes, all kept against the child. What
+  they pick most comes first.
+- "Take it back" undoes one. The stickers count towards the present however long it takes.
+- A day that's gone without a sticker is left plain, and nothing says a chore wasn't done.
+  Children are never shown side by side.
+- It's all kept on this machine. Nothing here is sent to an AI. A photo is shrunk, and where
+  and when it was taken is removed. Taking the child away deletes everything.
 
-**A frame in their room.** Any screen that can fetch a picture will do. On the Stickers page
-an administrator chooses "Make its address", shown once. It gives an 800 x 480 picture in the
-six colours a colour e-paper screen can print.
+**A frame in their room.** On the Stickers page an administrator chooses "Make its address",
+shown once.
 
-- The address gives that picture, turns the lamps you picked on or off, and makes them
-  brighter or dimmer. It can do nothing else, and only works on the home network.
+- **A tablet, or a photo frame with a browser:** open the address on it. It fills the screen
+  in full colour, with three buttons for the lamps. It's written for browsers as old as 2015,
+  but has only been tried in a new one.
+- **At night** a lit screen goes black between the times in that child's settings, and its
+  lamp buttons stay faintly lit. A touch shows the picture for a minute.
+- **Colour e-paper:** the address followed by `/picture.png` is 800 x 480 in the six inks such
+  a screen has. `/picture.jpg` is 1600 x 1000 in full colour, for anything else.
+- The address gives that child's picture and works the lamps you picked. It can do nothing
+  else, and only works on the home network. It never signs in to Home Assistant.
 - The lamps have to be in that child's room. One that's moved out stops working from there.
-- Only a fingerprint of the address is stored. Making a new one stops the old one, and so
-  does taking the child away.
+- Only a fingerprint of the address is stored. Making a new one stops the old one.
 - It isn't encrypted unless Home Assistant uses https. The picture has a first name and
   chores on it, so keep guests on their own network.
+- A cheap photo frame often has its maker's app on it, which may talk to their server. Keep
+  one of those off the internet.
 
 `docs/childs-frame/childs-frame.yaml` sets up a Seeed reTerminal E1002 with ESPHome. It asks
 every 15 seconds whether anything has changed, and fetches the picture only when it has. The

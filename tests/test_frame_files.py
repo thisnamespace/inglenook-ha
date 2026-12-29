@@ -13,11 +13,19 @@ def test_it_says_where_the_pictures_came_from():
 
 
 def test_it_never_speaks_of_a_missed_chore_and_sends_nothing():
-    said = [(FOLDER / name).read_text() for name in ("frame_picture.py", "frames.py", "screen/stickers.js")]
-    shown = re.findall(r'"([^"\n]*)"', said[0]) + re.findall(r'"([^"\n]*)"', said[2])
+    said = [(FOLDER / name).read_text() for name in ("frame_picture.py", "frames.py", "screen/stickers.js", "frame/page.html")]
+    shown = re.findall(r'"([^"\n]*)"', said[0]) + re.findall(r'"([^"\n]*)"', said[2]) + re.findall(r">([^<]+)<", said[3].split("<script")[0])
     assert not [words for words in shown if re.search(r"\b(?:miss(?:ed)?|late|forgot(?:ten)?|behind|naughty|didn.t do)\b", words, re.I)]
     for code in said:
         assert not re.search(r"https?://|anthropic", code)
+
+
+def test_the_page_is_plain_enough_for_an_old_browser():
+    """Photo frames often have one from years ago, and never get a newer one."""
+    script = (FOLDER / "frame/page.html").read_text().split("<script", 1)[1].split(">", 1)[1]
+    code = re.sub(r"//.*|\"[^\"\n]*\"", "", script)
+    assert not re.search(r"=>|\b(?:let|const|async|await|class|import|fetch|Promise)\b|`|\?\.|\?\?|\.\.\.", code)
+    assert not re.search(r"innerHTML|eval|localStorage|cookie", script)
 
 
 def test_the_frames_own_settings_ask_for_nothing_but_the_picture_and_lamps():

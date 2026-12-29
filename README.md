@@ -17,8 +17,8 @@ your own calendars and lists, at home. When something has to be looked up, it as
   shopping, pinned photos, timers and recipes when you touch it. A record player shows
   what's on in that room, with buttons for it. It can also draw the week as a picture for a
   TV on the wall.
-- **Stickers for chores.** A grown-up says it's done, the child picks the sticker, and a
-  frame in their room shows them. Its buttons work their lamps.
+- **Stickers for chores.** A grown-up says it's done, the child picks the sticker, and enough
+  of them earn a present you chose. A frame in their room shows it, and works their lamps.
 - **Films and apps** on the TVs your Home Assistant already knows about.
 - **Smoke, gas, leak and burglar alarms** sent to your phones, with no AI involved.
 - **It speaks differently to children,** and knows what to say if someone isn't all right.
@@ -93,7 +93,7 @@ Then:
   monitor. An alert can fail for many reasons. In an emergency, call for help yourself.
 - **The safety wording is the UK's.** Elsewhere the numbers start blank, so fill them in. It
   follows official advice, and hasn't been reviewed by a professional.
-- **It's young.** About 1,500 quick tests and 780 in a real Home Assistant pass on every
+- **It's young.** About 1,500 quick tests and 820 in a real Home Assistant pass on every
   change. It hasn't been widely used on real speakers, phones or TVs.
 - Anyone who runs your Home Assistant can read what it keeps.
 
