@@ -7,7 +7,7 @@ FOLDER = Path(__file__).parents[1] / "custom_components/inglenook"
 
 def test_its_fonts_come_with_it():
     code = (FOLDER / "picture.py").read_text()
-    for name in ("reenie-beanie", "covered-by-your-grace", "libre-franklin"):
+    for name in ("reenie-beanie", "covered-by-your-grace", "libre-franklin", "playfair-display", "playfair-display-italic"):
         assert name in code
         assert (FOLDER / f"screen/fonts/{name}.ttf").stat().st_size > 10_000
         assert (FOLDER / f"screen/fonts/{name}-LICENSE.txt").exists()
@@ -23,7 +23,7 @@ def test_the_screen_has_every_picture_and_font_it_asks_for():
     code = (FOLDER / "screen/board.js").read_text() + (FOLDER / "picture.py").read_text()
     pins = re.search(r"const PINS = \[(.*?)\]", code)[1]
     things = {f"pin-{each}" for each in re.findall(r'"(\w+)"', pins)}
-    things |= set(re.findall(r'_real\("\w+", "[\w -]+", "([\w-]+)"', code)) | {"wall", "frame", "page", "card", "photo", "sticky", "menu-open", "timer-1", "timer-2", "timer-3"}
+    things |= set(re.findall(r'_real\("\w+", "[\w -]+", "([\w-]+)"', code)) | {"page", "card", "photo", "sticky", "menu-open", "timer-1", "timer-2", "timer-3"}
     assert {"clock", "menu", "planner", "sticky-pink"} <= things
     assert {each.stem for each in (FOLDER / "screen/real").glob("*.webp")} == things
     for name in re.findall(r'"?[\w ]+"?: "([\w-]+)"', re.search(r"const FONTS = \{(.*?)\}", code)[1]):

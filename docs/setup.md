@@ -502,6 +502,9 @@ For a Samsung Frame with the community integration `TheFab21/ha-samsungtv-smart`
           data:
             content_id: "{{ before['media_player.my_tv'].content_id }}"
 
+The picture fills the screen, since the TV is the frame. To have one of the TV's own borders
+round it, put that border's name in place of `none`.
+
 Try the first action by hand in Home Assistant's developer tools before relying on it. A
 picture sent to a TV is a copy, and stays there until it's deleted from the TV.
 

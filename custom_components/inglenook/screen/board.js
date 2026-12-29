@@ -25,10 +25,12 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
 button { font: inherit; color: inherit; cursor: pointer; }
 
-/* Resting: a real wall. A clock and a menu don't get pinned to anything, so they hang
-   beside the board, which says at the top what it's showing. Sizes follow the screen, so it reads the same on a tablet or a TV */
-.cork { position: absolute; inset: 0; overflow: hidden; display: grid; gap: 2.3em; padding: calc(1.7em + env(safe-area-inset-top, 0px)) 2em 1.8em 1.9em; font-size: min(1.72vw, 3.05vh); line-height: 1.22; color: #1C2A5E;
-  background: #8F9785 center / cover; font-family: "Inglenook Pen", "Inglenook Hand", "Comic Sans MS", cursive; cursor: pointer; grid-template-columns: 11.6em minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+/* Resting: one big corkboard, to the edges of the screen. The TV or the tablet is its frame,
+   and the shadow round the edge is what that would drop on it. A clock and a menu
+   aren't things you'd pin, so they hang on it. Sizes follow the screen, so it reads the same
+   on a tablet or a TV */
+.cork { position: absolute; inset: 0; overflow: hidden; display: grid; gap: 2.5em; padding: calc(1.7em + env(safe-area-inset-top, 0px)) 2.2em 1.9em 2.1em; font-size: min(1.72vw, 3.05vh); line-height: 1.22; color: #1C2A5E;
+  background: #B98B57 center / cover; font-family: "Inglenook Pen", "Inglenook Hand", "Comic Sans MS", cursive; cursor: pointer; grid-template-columns: 11.6em minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .cork h1, .cork h2, .cork h3 { font-weight: 400; margin: 0; }
 .felt { font-family: "Inglenook Felt", "Inglenook Hand", cursive; }
 .print { font-family: "Inglenook Print", system-ui, sans-serif; }
@@ -71,8 +73,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .menu .dots { flex: 1; min-width: .5em; border-bottom: .08em dotted rgba(42, 33, 27, .6); }
 .menu .course .day { flex: none; font: 600 .72em/1 "Inglenook Print", system-ui, sans-serif; color: #8A6430; }
 
-.board { position: relative; min-width: 0; min-height: 0; display: grid; gap: 0 2.1em; padding: 1.35em 2.7em 1.8em; background: #B98B57 center / cover; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, .82fr); grid-template-rows: auto minmax(0, 1fr) auto; box-shadow: inset .25em .35em 1.2em rgba(40, 20, 5, .35); }
-.board::after { content: ""; position: absolute; inset: -1.76em -3.04em; border: solid transparent; border-width: 2.75em 4.04em; border-image: var(--frame) 100 147 / 2.75em 4.04em stretch; pointer-events: none; }
+.cork::after { content: ""; position: absolute; inset: 0; box-shadow: inset .3em .42em 1.1em rgba(35, 18, 4, .5), inset -.1em -.1em .6em rgba(35, 18, 4, .28); pointer-events: none; }
+.board { position: relative; min-width: 0; min-height: 0; display: grid; gap: 0 2.1em; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, .82fr); grid-template-rows: auto minmax(0, 1fr) auto; }
 .title { --out: -7.5% -5.02%; grid-column: 1 / -1; justify-self: start; display: flex; align-items: baseline; gap: .7em; padding: .28em 1.6em .34em .9em; margin-bottom: .9em; white-space: nowrap; }
 .title h1 { font: 400 2em/1.1 "Inglenook Felt", "Inglenook Hand", cursive; color: #22252B; }
 .title p { font-size: 1.9em; line-height: 1; -webkit-text-stroke: .02em currentColor; white-space: nowrap; }
@@ -113,7 +115,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* One kitchen timer, however many are counting. It sits over the corner of the board, on the
    day that's furthest off, and nothing moves to make room for it */
 .board .timers { display: contents; } /* or it would take a place of its own */
-.egg { --out: -10.71%; position: absolute !important; z-index: 3; right: -1.9em; bottom: -1.5em; width: 11em; font-size: .92em; }
+.egg { --out: -10.71%; position: absolute !important; z-index: 3; right: -1.4em; bottom: -1.2em; width: 11em; font-size: .92em; }
 .egg.of1 { --out: -22.2% -10.71%; aspect-ratio: 1.12 / .54; } .egg.of2 { --out: -17.4% -10.71%; aspect-ratio: 1.12 / .69; } .egg.of3 { --out: -14.1% -10.71%; aspect-ratio: 1.12 / .85; }
 .egg .lcd { position: absolute; left: 9.4%; right: 9.4%; color: #1B221D; display: flex; flex-direction: column; text-shadow: .05em .05em .03em rgba(30, 40, 30, .2); }
 .egg.of1 .lcd { top: 9%; bottom: 42%; } .egg.of2 .lcd { top: 7%; bottom: 33%; } .egg.of3 .lcd { top: 5.8%; bottom: 27%; }
@@ -123,7 +125,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .egg .left { flex: none; font: 400 1.35em/1 "Inglenook Digits", ui-monospace, monospace; }
 .egg.of1 .left { font-size: 1.75em; }
 .egg .ending { background: rgba(190, 50, 30, .3); }
-.lost { position: absolute !important; z-index: 2; top: -.5em; right: 1em; min-height: 0; padding: .45em 1.2em .6em; }
+.lost { position: absolute !important; z-index: 2; bottom: -.9em; left: 1.5em; min-height: 0; padding: .45em 1.2em .6em; }
 .lost p { font-size: 1.3em; }
 .cork.showing .board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .8fr); }
 .cork.showing .sticky { min-height: 0; padding-bottom: .9em; }
@@ -244,11 +246,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .menu h2 { font-size: 1.4em; }
 }
 @media (max-aspect-ratio: 1/1) {
-  .cork { font-size: min(2.6vw, 1.72vh); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); padding: calc(1.4em + env(safe-area-inset-top, 0px)) 1.5em 1.6em; }
+  .cork { font-size: min(2.6vw, 1.72vh); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); padding: calc(1.7em + env(safe-area-inset-top, 0px)) 1.9em 1.8em; gap: 1.6em; }
   .hang { flex-direction: row; container-type: normal; }
   .menu { width: 21.5em; }
   .hang > .real { font-size: 1em; }
-  .board, .cork.showing .board { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1.25fr) minmax(0, 1fr) auto; padding: 1.6em 2.6em 2.2em; }
+  .board, .cork.showing .board { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1.25fr) minmax(0, 1fr) auto; }
   .cork.showing .board { grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) auto; }
   .cork.bare { grid-template-columns: minmax(0, 1fr); }
   .flyers { grid-column: 1 / -1; order: 1; margin-top: 1.6em; }
@@ -256,7 +258,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .sheet, .planner { font-size: .92em; }
   .cork .lines { min-height: 0; }
   .cork .sticky { min-height: 0; padding-bottom: .9em; }
-  .egg { right: -1.1em; }
+  .egg { right: -.9em; }
   .showing .sheet, .showing .planner { font-size: .86em; }
   .showing .planner { height: 12.8em; }
   .planner section:nth-of-type(4) { border-left: 0; }
@@ -265,11 +267,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .recipe { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) and (max-aspect-ratio: 1/1) {
-  .cork, .cork.showing { font-size: min(3.25vw, 1.72vh); padding: calc(1.2em + env(safe-area-inset-top, 0px)) 1.1em 1.3em; gap: 1.8em; }
+  .cork, .cork.showing { font-size: min(3.25vw, 1.72vh); padding: calc(1.5em + env(safe-area-inset-top, 0px)) 1.4em 1.5em; gap: 1.5em; }
   .hang { font-size: .86em; } .dial { width: 7.4em; }
   .menu { width: 20.5em; }
   .title { font-size: .76em; }
-  .board, .cork.showing .board { padding: 2em 1.5em 1.7em; column-gap: 1.2em; }
+  .board, .cork.showing .board { column-gap: 1.2em; }
 }
 @media (max-width: 600px) {
   .top { flex-direction: column; align-items: flex-start; padding: 16px 16px 8px; }
@@ -1097,10 +1099,8 @@ class InglenookBoard extends HTMLElement {
     // only the button's name and nothing of the day
     const cork = el("div", { class: "cork", onclick: () => this._open(0) });
     const wake = el("button", { type: "button", class: "wake", "data-key": "wake", "aria-label": "Use the family screen" });
-    cork.style.backgroundImage = `url(${this._files}/real/wall.webp)`;
+    cork.style.backgroundImage = `url(${this._files}/cork.webp)`;
     const board = el("div", { class: "board" });
-    board.style.backgroundImage = `url(${this._files}/cork.webp)`;
-    board.style.setProperty?.("--frame", `url(${this._files}/real/frame.webp)`);
     const lost = this._lost ? this._real("section", "sticky lost", "sticky-pink", { tilt: 1.4 }, el("p", { role: "status" }, "Can’t reach home, so this may be out of date")) : null;
     if (!this._board) {
       board.append(lost ?? this._real("section", "sticky lost", "sticky", { tilt: -1 }, el("p", {}, "One moment")));

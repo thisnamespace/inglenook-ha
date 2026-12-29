@@ -20,10 +20,11 @@ if TYPE_CHECKING:
 WIDTH, HEIGHT = 3840, 2160
 _FILES = Path(__file__).parent / "screen"
 _HAND, _MARKER, _PRINT = "reenie-beanie", "covered-by-your-grace", "libre-franklin"
-_INK, _SOFT, _RULE, _WINE, _BLACK = "#1C2A5E", "#55555A", "#C98A84", "#7A2A4E", "#2B2D31"
+_DISH, _MENU = "playfair-display-italic", "playfair-display"
+_INK, _SOFT, _RULE, _BLACK, _GOLD = "#1C2A5E", "#55555A", "#C98A84", "#2B2D31", "#8A6430"
 _PINS = ("red", "blue", "yellow", "green", "white")
 # How much of each picture is the shadow round the thing itself: across, then down
-_ROUND = {"page": (0.0556, 0.0556), "card": (0.0502, 0.075), "sticky": (0.08, 0.08), "photo": (0.08, 0.08)}
+_ROUND = {"page": (0.0556, 0.0556), "card": (0.0502, 0.075), "sticky": (0.08, 0.08), "photo": (0.08, 0.08), "menu-open": (0.0517, 0.107)}
 _PEOPLE = ("#A3215B", "#2D6A2E", "#1D5C94", "#9A4A00", "#6A3FA0", "#0B5F66")
 _LEANS = (-1.2, 0.8, -0.6, 1.1, -0.9, 0.7, -1.0)
 _EDGE = 120
@@ -34,14 +35,13 @@ def draw(board: Mapping[str, Any], photos: Sequence[bytes] = ()) -> bytes:
     from PIL import Image
 
     wall = Image.open(_FILES / "cork.webp").convert("RGB").resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
-    _frame(wall)
     days = board["days"]
     who = {name: _PEOPLE[n % len(_PEOPLE)] for n, name in enumerate(_names(days))}
     _pin_up(wall, _heading(days), 130, 80, -0.6, 0)
     wide, gap = 484, 34
     for number, day in enumerate(days):
         left = (WIDTH - 7 * wide - 6 * gap) // 2 + number * (wide + gap)
-        _pin_up(wall, _day(day, who, wide, 1010, board["has_meals"]), left, 350 + (number % 2) * 22, _LEANS[number], number)
+        _pin_up(wall, _day(day, who, wide, 1010), left, 350 + (number % 2) * 22, _LEANS[number], number)
     # Whatever there is shares the space underneath
     below = [
         _list(each["name"] or "To do", [i["text"] for i in each["items"]], paper)
@@ -49,11 +49,13 @@ def draw(board: Mapping[str, Any], photos: Sequence[bytes] = ()) -> bytes:
         for each in board[kind]
         if each["items"]
     ][:3]
+    if board["has_meals"]:
+        below = [_menu(days), *below]
     below += [_photo(raw, pin["title"], pin["day"]) for raw, pin in zip(photos, board["pins"] or [])][: 4 - len(below)]
     spare = WIDTH - 2 * _EDGE - sum(card.width for card in below)
     left = _EDGE + spare // (len(below) + 1)
     for number, card in enumerate(below):
-        _pin_up(wall, card, left, 1465, _LEANS[-1 - number], number + 2)
+        _pin_up(wall, card, left, 1465, 0 if card.info["paper"] == "menu-open" else _LEANS[-1 - number], number + 2)
         left += card.width + spare // (len(below) + 1)
     out = BytesIO()
     wall.save(out, "JPEG", quality=90, subsampling=0)
@@ -77,20 +79,12 @@ def _heading(days: Sequence[Mapping[str, Any]]) -> "Image.Image":
     return card
 
 
-def _day(
-    day: Mapping[str, Any], who: Mapping[str, str], wide: int, high: int, has_meals: bool
-) -> "Image.Image":
+def _day(day: Mapping[str, Any], who: Mapping[str, str], wide: int, high: int) -> "Image.Image":
     card, pen = _card(wide, high)
     on, inside = date.fromisoformat(day["date"]), wide - 72
     pen.text((36, 106), f"{on:%a} {on.day}".upper(), _BLACK, _font(_PRINT, 58), "ls")
     pen.line((36, 134, wide - 36, 134), _RULE, 6)
     foot = high - 24
-    if has_meals:
-        meal = _lines(", ".join(day["meals"]) or "Not planned", _font(_HAND, 80), inside, 2)
-        foot -= 66 + 70 * len(meal)
-        pen.text((36, foot + 40), "DINNER", "#7B7E85", _font(_PRINT, 32), "ls")
-        for number, line in enumerate(meal):
-            pen.text((36, foot + 104 + 70 * number), line, _WINE, _font(_HAND, 80), "ls", stroke_width=1, stroke_fill=_WINE)
     small, words = _font(_HAND, 68), _font(_HAND, 80)
     top, events = 152, day["events"]
     for number, event in enumerate(events):
@@ -115,10 +109,37 @@ def _day(
     return card
 
 
+def _menu(days: Sequence[Mapping[str, Any]]) -> "Image.Image":
+    """Opened out: tonight on one page, and the days after it on the other."""
+    wide, high = 1222, 590
+    card, pen = _card(wide, high, "menu-open")
+    dark, page = "#2A211B", wide // 2
+    left = page // 2
+    pen.text((left, 208), "M E N U", dark, _font(_MENU, 74), "ms")
+    pen.line((left - 80, 246, left - 22, 246), _GOLD, 3)
+    pen.line((left + 22, 246, left + 80, 246), _GOLD, 3)
+    pen.ellipse((left - 6, 240, left + 6, 252), _GOLD)
+    pen.text((left, 304), "TONIGHT", _GOLD, _font(_PRINT, 28), "ms")
+    dish = _font(_DISH, 58)
+    for number, line in enumerate(_lines(", ".join(days[0]["meals"]) or "Not planned", dish, page - 170, 3)):
+        pen.text((left, 372 + 62 * number), line, dark, dish, "ms")
+    dish, when = _font(_DISH, 42), _font(_PRINT, 28)
+    start, end = page + 88, wide - 88
+    for number, day in enumerate(days[1:]):
+        base = 128 + 66 * number
+        (meal,) = _lines(", ".join(day["meals"]) or "Not planned", dish, 340, 1)
+        name = f"{date.fromisoformat(day['date']):%a}"
+        pen.text((start, base), meal, dark, dish, "ls")
+        pen.text((end, base), name, _GOLD, when, "rs")
+        for dot in range(int(start + dish.getlength(meal) + 14), int(end - when.getlength(name) - 14), 9):
+            pen.ellipse((dot, base - 4, dot + 2, base - 2), "#8C8072")
+    return card
+
+
 def _list(name: str, found: Sequence[str], paper: str) -> "Image.Image":
-    wide, high, room = 800, 570, 5
+    wide, high, room = 700, 570, 5
     card, pen = _card(wide, high, paper)
-    hand, size, ink = (_MARKER, 74, _BLACK) if paper == "sticky" else (_HAND, 84, _INK)
+    hand, size, ink = (_MARKER, 70, _BLACK) if paper == "sticky" else (_HAND, 72, _INK)
     title, words = _font(hand, size + 18), _font(hand, size)
     pen.text((56, 108), _lines(name, title, wide - 112, 1)[0], ink, title, "ls")
     kept = found if len(found) <= room else found[: room - 1]
@@ -140,14 +161,14 @@ def _photo(raw: bytes, title: str, day: str | None) -> "Image.Image":
 
     with Image.open(BytesIO(raw), formats=("JPEG",)) as photo:
         photo = photo.convert("RGB")
-        scale = min(860 / photo.width, 470 / photo.height)
+        scale = min(660 / photo.width, 470 / photo.height)
         photo = photo.resize((max(1, round(photo.width * scale)), max(1, round(photo.height * scale))), Image.Resampling.LANCZOS)
     on = date.fromisoformat(day) if day else None
     label = f"{on:%a} {on.day} {on:%b}: {title}" if on else title
-    wide = max(photo.width, 640) + 48
+    wide = max(photo.width, 600) + 48
     card, pen = _card(wide, photo.height + 120, "photo")
     card.paste(photo, ((wide - photo.width) // 2, 24))
-    words = _font(_MARKER, 64)
+    words = _font(_MARKER, 58)
     pen.text((wide // 2, photo.height + 92), _lines(label, words, wide - 48, 1)[0], _BLACK, words, "ms")
     return card
 
@@ -169,24 +190,6 @@ def _real(name: str) -> "Image.Image":
         return picture.convert("RGBA")
 
 
-def _frame(wall: "Image.Image") -> None:
-    """The oak frame, with its corners kept square."""
-    from PIL import Image
-
-    whole = _real("frame")
-    wood = whole.crop((110, 64, whole.width - 110, whole.height - 64))
-    bar, thick = 60, 100  # with the shadow it drops on the cork
-    across, down = (0, bar, wood.width - bar, wood.width), (0, bar, wood.height - bar, wood.height)
-    to_across, to_down = (0, thick, WIDTH - thick, WIDTH), (0, thick, HEIGHT - thick, HEIGHT)
-    for x in range(3):
-        for y in range(3):
-            if (x, y) == (1, 1):
-                continue
-            piece = wood.crop((across[x], down[y], across[x + 1], down[y + 1]))
-            piece = piece.resize((to_across[x + 1] - to_across[x], to_down[y + 1] - to_down[y]), Image.Resampling.LANCZOS)
-            wall.paste(piece, (to_across[x], to_down[y]), piece)
-
-
 def _pin_up(wall: "Image.Image", card: "Image.Image", left: int, top: int, lean: float, colour: int) -> None:
     """On its own paper, leaning a little, with its own shadow, and a pin in it."""
     from PIL import Image
@@ -199,9 +202,12 @@ def _pin_up(wall: "Image.Image", card: "Image.Image", left: int, top: int, lean:
     middle = left + card.width // 2
     at = (middle - leaning.width // 2, top + card.height // 2 - leaning.height // 2)
     wall.paste(leaning, at, leaning)
-    if paper != "sticky":  # those hold themselves up
+    if paper not in ("sticky", "menu-open"):  # one sticks, and nobody would pin the other
+        # Where nothing's written. A leaning card's top edge is a little higher or lower there
         pin = _real(f"pin-{_PINS[colour % len(_PINS)]}")
-        wall.paste(pin, (middle - pin.width // 2 + 12, top - pin.height // 2 + 6), pin)
+        across = card.width // 2 if paper == "photo" else card.width - 70
+        rise = round((across - card.width / 2) * lean * 0.01745)
+        wall.paste(pin, (left + across - pin.width // 2 + 12, top - rise - pin.height // 2 + 6), pin)
 
 
 @lru_cache(maxsize=32)
@@ -216,7 +222,7 @@ def _can_write(letter: str) -> bool:
     """These fonts have no emoji, and few letters beyond Latin ones. A missing one would
     be drawn as an empty box, so it's left out."""
     return letter == " " or all(
-        bytes(_font(name, 40).getmask(letter)) != bytes(_font(name, 40).getmask("\uffff")) for name in (_HAND, _MARKER)
+        bytes(_font(name, 40).getmask(letter)) != bytes(_font(name, 40).getmask("\uffff")) for name in (_HAND, _MARKER, _DISH)
     )
 
 

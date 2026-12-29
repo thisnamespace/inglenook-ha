@@ -9,22 +9,10 @@ def recolour(m,t,stops):
     while len(e)<len(stops): e.new(.5)
     for x,(p,c) in zip(e,stops): x.position=p; x.color=(*c,1)
     l.new(t.outputs[0],r.inputs[0]); l.new(r.outputs[0],n['Principled BSDF'].inputs['Base Color'])
-def oak(stretch=(1.2,26,26),dark=(.17,.082,.033),light=(.42,.24,.115)):
-    m=mat('oak',(.3,.2,.1),.42,0,Coat_Weight=.15); t=grain(m,2.4,.22,.002,9,stretch); recolour(m,t,[(.3,dark),(.72,light)]); return m
-def bars(A,H,T,D,m,z=0,bevel=.0045):
-    def bar(length,x,y,rot):
-        bm=bmesh.new(); o,i=length/2,length/2-T
-        v=[bm.verts.new(q) for q in ((-o,T/2,0),(o,T/2,0),(i,-T/2,0),(-i,-T/2,0),(-o,T/2,D),(o,T/2,D),(i,-T/2,D),(-i,-T/2,D))]
-        for f in ((4,7,6,5),(0,4,5,1),(3,2,6,7),(0,3,7,4),(1,5,6,2)): bm.faces.new([v[k] for k in f])
-        bmesh.ops.recalc_face_normals(bm,faces=bm.faces); me=bpy.data.meshes.new('b'); bm.to_mesh(me); ob=bpy.data.objects.new('b',me); bpy.context.collection.objects.link(ob); ob.location=(x,y,z); ob.rotation_euler=(0,0,rot); me.materials.append(m)
-        bv=ob.modifiers.new('v','BEVEL'); bv.width=bevel; bv.segments=5; bv.limit_method='ANGLE'
-    bar(A,0,H/2-T/2,0); bar(A,0,-H/2+T/2,math.pi); bar(H,-A/2+T/2,0,math.pi/2); bar(H,A/2-T/2,0,-math.pi/2)
 def box(w,h,d,loc,m,bevel=.01,seg=6):
     bpy.ops.mesh.primitive_cube_add(size=1,location=loc); o=bpy.context.object; o.scale=(w,h,d); bpy.ops.object.transform_apply(scale=True); o.data.materials.append(m); b=o.modifiers.new('v','BEVEL'); b.width=bevel; b.segments=seg; smooth(o); return o
 def words(text,size,loc,m,font,align='CENTER',rot=0):
     d=bpy.data.curves.new('t','FONT'); d.body=text; d.size=size; d.align_x=align; d.align_y='CENTER'; d.font=bpy.data.fonts.load(f'{font}.ttf'); d.materials.append(m); o=bpy.data.objects.new('t',d); o.location=loc; o.rotation_euler=(0,0,rot); bpy.context.collection.objects.link(o); return o
-def frame():
-    A=1.72; sc=scene(2064,1200,48,1.12); sc.camera.data.ortho_scale=1.12*2064/1200; catcher(); bars(A,1,.034,.036,oak()); save(sc,R+'frame.png')
 def clock():
     sc=scene(900,900,96,1.24); catcher()
     metal=mat('m',(.62,.62,.64),.22,1); white=mat('w',(.82,.81,.78),.55); ink=mat('i',(.012,.012,.014),.5)
@@ -94,9 +82,4 @@ def timer():
         box(.98,screen+.05,.014,(0,top,.128),dark,.012,6); box(.92,screen,.010,(0,top,.131),lcd,.004,4)
         for x,m in ((-.30,grey),(0,grey),(.30,go)): box(.20,.075,.034,(x,-high/2+.095,.135),m,.018,8)
         save(sc,R+f'timer-{rows}.png')
-def wall():
-    sc=scene(1920,1080,24,1); sc.render.film_transparent=False
-    m=mat('p',(.40,.43,.375),.86); t=grain(m,95,.30,.0016,8); n=m.node_tree.nodes; bpy.ops.mesh.primitive_plane_add(size=6); bpy.context.object.data.materials.append(m)
-    d=bpy.data.lights.new('s','SPOT'); d.energy=70; d.spot_size=1.1; d.spot_blend=1; d.shadow_soft_size=.05; d.color=(1,.93,.82); o=bpy.data.objects.new('s',d); o.location=(-1.6,1.5,1.7); o.rotation_euler=(Vector((-.45,.2,0))-o.location).to_track_quat('-Z','Y').to_euler(); bpy.context.collection.objects.link(o)
-    save(sc,R+'wall.png')
 for name in sys.argv[1:]: globals()[name]()

@@ -2,13 +2,12 @@
 import numpy as np, sys, os
 from PIL import Image
 R='renders/'; O='../../custom_components/inglenook/screen/real/'; os.makedirs(O,exist_ok=True)
-SIZES={'clock':(640,.10),'menu':(620,.08),'menu-open':(1100,.08),'timer-1':(620,.08),'timer-2':(620,.08),'timer-3':(620,.08),'page':(720,.045),'card':(800,.045),'planner':(1700,.05),'sticky':(600,.06),'sticky2':(480,.06),'photo':(760,.06),'frame':(2064,.0)}
+SIZES={'clock':(640,.10),'menu':(620,.08),'menu-open':(1100,.08),'timer-1':(620,.08),'timer-2':(620,.08),'timer-3':(620,.08),'page':(720,.045),'card':(800,.045),'planner':(1700,.05),'sticky':(600,.06),'sticky2':(480,.06),'photo':(760,.06)}
 WHITER={'clock':1.13,'menu':1.06,'menu-open':1.06,'timer-1':1.1,'timer-2':1.1,'timer-3':1.1,'page':1.13,'card':1.13,'planner':1.13,'photo':1.12,'sticky':1.10,'sticky2':1.10}
 NAMES={'sticky2':'sticky-pink'}
 for f in sorted(os.listdir(R)):
     n=f[:-4]
     if n in('cork',): Image.open(R+f).convert('RGB').save(O+'../cork.webp',quality=80,method=6); continue
-    if n=='wall': Image.open(R+f).convert('RGB').save(O+'wall.webp',quality=74,method=6); continue
     im=Image.open(R+f).convert('RGBA'); w,fe=SIZES.get(n,(200,.10))
     a=np.asarray(im).astype(float)
     h,ww=a.shape[:2]
