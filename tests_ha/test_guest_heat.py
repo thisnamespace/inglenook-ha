@@ -133,6 +133,18 @@ async def test_it_goes_back_after_a_restart(hass, cold, freezer):
     assert house.now() == 18
 
 
+async def test_what_it_was_is_written_down_before_it_changes(cold, hass_storage):
+    house = await cold()
+    does, written = house.hall.async_set_temperature, []
+
+    async def notes(**how):
+        written.extend(kept["data"][HALL]["before"]["temperature"] for name, kept in hass_storage.items() if name.endswith(".guest_heat"))
+        await does(**how)
+
+    house.hall.async_set_temperature = notes
+    assert await house.nana.ask("warmer", HALL) is True and written == [18]
+
+
 async def test_a_restart_in_the_middle_does_not_start_the_hour_again(hass, cold, freezer):
     house = await cold()
     await house.nana.ask("warmer", HALL)

@@ -158,6 +158,20 @@ async def test_an_old_code_is_no_use(hass, visit, monkeypatch, freezer):
     assert (await house.ask())["result"]["waiting"] == []
 
 
+async def test_each_check_holds_by_itself(hass, visit, freezer):
+    """Before anything has had the chance to tidy up after the time."""
+    house = await visit()
+    kept = hass.data[guests.GUESTS]
+    knock, _ = await kept.knock((await house.code())["code"], NANAS)
+    assert await kept.collect(knock) is None  # nobody has said yes
+    phone, code = await house.let_in(), (await house.code())["code"]
+    guest = kept.find(phone.key)
+    assert guest and kept.guest(guest, NANAS) and kept.guest(guest, "192.168.1.51") is None
+    freezer.tick(timedelta(days=2))
+    assert kept.find(phone.key) is None and kept.guest(guest, NANAS) is None
+    assert await kept.knock(code, NANAS) is None
+
+
 async def test_guessing_codes_is_stopped(hass, visit, monkeypatch):
     house = await visit()
     monkeypatch.setattr(guest_door.asyncio, "sleep", _at_once)
