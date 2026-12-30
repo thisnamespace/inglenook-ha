@@ -23,11 +23,13 @@ PLACES = {"127.0.0.1": NANAS, "127.0.0.2": SAMS, "127.0.0.3": OUTSIDE, "127.0.0.
 ALLERGIES = "Ella: PEANUTS.\n  Pip - penicillin (bad rash), & <b>bees</b>"
 SETTINGS = {
     "on": True, "port": 0, "address": "guests.example.com", "calendars": ["calendar.family"],
-    "babysitter": ["today", "meals", "bedtimes", "call", "allergies", "wifi", "lights", "music", "heating"],
+    "babysitter": ["today", "meals", "bedtimes", "call", "allergies", "children", "food", "wifi", "lights", "music", "heating"],
     "grandparent": ["today", "meals", "bedtimes", "call", "lights", "music"],
     "friend": ["wifi", "lights", "music"],
     "contacts": [{"name": "Jo", "number": "07700 900123", "note": "Next door"}],
     "bedtimes": [{"name": "Pip", "time": "19:00:00", "note": "One story"}, {"name": "Ella", "time": "20:15:00"}],
+    "children": [{"name": "Pip", "routine": "Bath, then two stories.\nLeave the door open.", "likes": "Trains", "dislikes": "The dark"}, {"name": "Ella", "likes": "Drawing"}],
+    "food": [{"time": "17:30:00", "what": "Tea", "note": "Cut grapes lengthways"}, {"time": "15:00:00", "what": "Snack"}],
     "allergies": ALLERGIES, "wifi_name": "Larkfield guests", "wifi_password": "blue-kettle-42",
     "thermostats": ["climate.hall"], "heating_minutes": 60,
 }

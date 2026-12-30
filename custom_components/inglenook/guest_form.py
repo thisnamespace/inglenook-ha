@@ -35,7 +35,9 @@ from .const import (
     CONF_GUEST_CALENDARS,
     CONF_GUEST_CERTIFICATE,
     CONF_GUEST_CERTIFICATE_KEY,
+    CONF_GUEST_CHILDREN,
     CONF_GUEST_CONTACTS,
+    CONF_GUEST_FOOD,
     CONF_GUEST_HOST,
     CONF_GUEST_LET_IN,
     CONF_GUEST_MINUTES,
@@ -57,6 +59,7 @@ from .place_rule import valid_band
 from .spaces import childrens_rooms
 
 LONGEST_ALLERGIES = 2000
+LONGEST, MOST_ROWS = 1000, 20  # in one box, and how many of each
 
 
 def _rows(called: str, /, **fields: Any) -> ObjectSelector:
@@ -64,7 +67,10 @@ def _rows(called: str, /, **fields: Any) -> ObjectSelector:
     first = next(iter(fields))
     return ObjectSelector(
         ObjectSelectorConfig(
-            fields={key: {"selector": {kind: {}}, "required": key != "note"} for key, kind in fields.items()},
+            fields={
+                key: {"selector": {"text": {"multiline": True}} if kind == "words" else {kind: {}}, "required": kind != "words" and key != "note"}
+                for key, kind in fields.items()
+            },
             multiple=True, label_field=first, description_field=list(fields)[1], translation_key=called,
         )
     )
@@ -87,6 +93,8 @@ def guests_form(options: Mapping[str, Any]) -> section:
                 },
                 vol.Optional(CONF_GUEST_CONTACTS, default=kept.get(CONF_GUEST_CONTACTS, [])): _rows("guest_contacts", name="text", number="text", note="text"),
                 vol.Optional(CONF_GUEST_BEDTIMES, default=kept.get(CONF_GUEST_BEDTIMES, [])): _rows("guest_bedtimes", name="text", time="time", note="text"),
+                vol.Optional(CONF_GUEST_CHILDREN, default=kept.get(CONF_GUEST_CHILDREN, [])): _rows("guest_children", name="text", routine="words", likes="words", dislikes="words"),
+                vol.Optional(CONF_GUEST_FOOD, default=kept.get(CONF_GUEST_FOOD, [])): _rows("guest_food", what="text", time="time", note="text"),
                 words(CONF_GUEST_ALLERGIES): TextSelector(TextSelectorConfig(multiline=True)),
                 vol.Optional(CONF_GUEST_CALENDARS, default=calendars): things("calendar"),
                 vol.Optional(CONF_GUEST_ROOMS, default=kept.get(CONF_GUEST_ROOMS, [])): rooms,
@@ -108,13 +116,11 @@ def guests_form(options: Mapping[str, Any]) -> section:
     )
 
 
-def worry(options: Mapping[str, Any]) -> str | None:
-    """Something that could be meant, and is worth saying once."""
+def worries(options: Mapping[str, Any]) -> list[str]:
+    """Things that could be meant, and are worth saying once each."""
     settings = options.get(CONF_GUESTS, {})
-    typed = settings.get(CONF_GUESTS_ON) and (settings.get(CONF_GUEST_ALLERGIES) or "").strip()
-    if typed and any(rules.ALLERGIES not in settings.get(kind, ()) for kind in (rules.BABYSITTER, rules.GRANDPARENT)):
-        return "guests_allergies_not_shown"
-    return None
+    unseen = rules.unseen(settings) if settings.get(CONF_GUESTS_ON) else []
+    return [f"guests_{each}_not_shown" for each in dict.fromkeys("allergies" if each == rules.ALLERGIES else "children" for each in unseen)]
 
 
 def problem(hass: HomeAssistant, options: Mapping[str, Any]) -> str | None:
@@ -139,4 +145,7 @@ def problem(hass: HomeAssistant, options: Mapping[str, Any]) -> str | None:
         return "guests_certificate"
     if len(settings.get(CONF_GUEST_ALLERGIES) or "") > LONGEST_ALLERGIES:
         return "guests_allergies"
+    typed = [settings.get(each) or [] for each in (CONF_GUEST_BEDTIMES, CONF_GUEST_CHILDREN, CONF_GUEST_CONTACTS, CONF_GUEST_FOOD)]
+    if any(len(rows) > MOST_ROWS or any(len(str(value)) > LONGEST for row in rows for value in row.values()) for rows in typed):
+        return "guests_too_long"
     return None

@@ -377,3 +377,24 @@ test("the board has the page for a grown-up who may, and a wall never asks", asy
   assert.equal((await board(false, false)).desk, undefined);
   assert.equal((await board(false, true)).desk.may, true);
 });
+
+test("each child's bedtime, what they like, and when they eat, as typed", async () => {
+  const { now, words, main, wait } = await phone({ kept: { "guest-key": "k" } });
+  const more = { children: [{ name: "Pip", routine: "Bath.\n<b>Two</b> stories.", likes: "Trains", dislikes: "" }, { name: "Ella", routine: "", likes: "", dislikes: "The dark" }], food: [{ time: "15:00", what: "Snack", note: "Cut grapes lengthways" }] };
+  now().opens();
+  for (const each of [{ ...HELLO, ...more }, LIVE, DAY]) now().says(each);
+  assert.match(words(), /Meals and snacks[^]*15:00[^]*Snack[^]*Cut grapes lengthways[^]*Bedtimes[^]*About Pip[^]*At bedtime[^]*<b>Two<\/b> stories[^]*Likes[^]*Trains[^]*About Ella[^]*Doesn’t like[^]*The dark/);
+  assert.equal((words().match(/Doesn’t like/g) || []).length, 1); // nothing is said about what nobody typed
+  assert.equal(main.querySelectorAll("b").length, 1);
+  // Still there for an evening with the power off
+  await away({ now, wait }, 15 * 60);
+  assert.match(words(), /Leave|stories/);
+  now().drops(4001);
+});
+
+test("ticked, and nothing typed yet, says nothing at all", async () => {
+  const { now, words } = await phone({ kept: { "guest-key": "k" } });
+  now().opens();
+  for (const each of [{ ...HELLO, children: [], food: [] }, LIVE, DAY]) now().says(each);
+  assert.doesNotMatch(words(), /About|snacks/);
+});

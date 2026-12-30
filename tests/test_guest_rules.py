@@ -78,7 +78,7 @@ def test_the_wrong_shape_is_refused(said):
 
 
 def test_who_starts_with_what():
-    usual = {"today", "meals", "bedtimes", "call", "allergies", "lights", "music"}
+    usual = {"today", "meals", "bedtimes", "call", "allergies", "children", "food", "lights", "music"}
     assert rules.parts("babysitter", None) == rules.parts("grandparent", None) == usual
     assert rules.parts("friend", None) == {"wifi", "lights", "music"}
     assert rules.parts("plumber", None) == rules.parts("plumber", ["lights"]) == frozenset()
@@ -231,3 +231,12 @@ def test_only_by_an_address_that_was_given_out():
 def test_nothing_that_talks_to_a_model_knows_about_guests():
     for file in ("brain", "shield", "follow_ups", "recipes", "conversation", "routing"):
         assert "guest_" not in (FOLDER / f"{file}.py").read_text() and "CONF_GUESTS" not in (FOLDER / f"{file}.py").read_text(), file
+
+
+def test_only_what_somebody_typed_and_nobody_will_see_is_worth_saying():
+    typed = {"allergies": "Peanuts", "children": [{"name": "Pip", "routine": "Bath"}], "food": [{"time": "10:00:00", "what": "Snack"}]}
+    everybody = {kind: ["allergies", "children", "food"] for kind in ("babysitter", "grandparent")}
+    assert rules.unseen({**typed, **everybody}) == []
+    assert rules.unseen({**typed, **everybody, "grandparent": ["children"]}) == ["allergies", "food"]
+    assert rules.unseen({"allergies": "  ", "children": [], "food": [{"what": ""}], "babysitter": [], "grandparent": []}) == []
+    assert rules.unseen(typed) == []  # nobody has chosen yet, so they have what they start with

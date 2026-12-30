@@ -843,7 +843,7 @@ reaching the end time.
 
 | | To begin with | You can add |
 | --- | --- | --- |
-| Babysitter | Today, tonight's meal, bedtimes, who to call, allergies, lights, music | Heating, the Wi-Fi, the rest of the week |
+| Babysitter | Today, tonight's meal, meal and snack times, bedtimes and routines, likes and dislikes, who to call, allergies, lights, music | Heating, the Wi-Fi, the rest of the week |
 | Grandparents and regulars | The same | Heating, the Wi-Fi, the rest of the week |
 | Visiting friend | The Wi-Fi, if you've typed it, and lights and music in the shared rooms you pick | Heating |
 
@@ -862,6 +862,10 @@ reaching the end time.
 - **Allergies** are shown exactly as you typed them, never shortened and never sent to an AI.
   They're only as right as the last time you checked them. Left blank, the page says that nothing
   has been written and who to ask. A visiting friend can't be given them.
+- **About each child:** their bedtime routine, and what they like and don't, as you typed it. A box
+  left blank isn't mentioned. Allergies have their own box, so they're always at the top.
+- **Meal and snack times** are typed too, with a note such as how to cut the grapes. Tonight's meal
+  still comes from the calendar.
 - **Lights and music** are the lights and speakers shown to Assist, in the rooms you pick. TVs are
   left out. A group is left out if anything it says is in it is in another room. Speakers
   playing together are paused together, wherever they are. **The volume stops at 70%.** Friends
@@ -906,7 +910,7 @@ nothing here for people who come to work on the house.
 **What isn't protected**
 
 - **It isn't encrypted unless you give it a certificate.** Somebody else on the same Wi-Fi, with
-  the right tools, could read what the page shows: names, numbers, bedtimes, allergies, the
+  the right tools, could read what the page shows: names, numbers, bedtimes and routines, allergies, the
   Wi-Fi password. They could also change what a guest sees, or act as that guest. To limit that,
   a key only works from the address it was given to. From another, a grown-up has to say yes
   again. It makes a copied key less use, and doesn't stop somebody who can take over the address
@@ -917,8 +921,8 @@ nothing here for people who come to work on the house.
   read the page stays shut, and it says so under Repairs. Reload Inglenook after a certificate
   is renewed.
 - A guest can photograph their screen, or hand their phone to somebody.
-- **If the home can't be reached,** after a power cut say, who to call, allergies and bedtimes
-  stay on an open page, marked as maybe out of date. The rest goes after ten minutes. **They
+- **If the home can't be reached,** after a power cut say, who to call and what you typed about
+  the children stay on an open page, marked as maybe out of date. The rest goes after ten minutes. **They
   stay for a day at most,** or until the guest's time is up if that's sooner. So a guest who
   takes their phone home with the page open can still read them until then, and taking somebody
   off can only reach a phone that's on the Wi-Fi. After that only the emergency number is left.
@@ -926,7 +930,7 @@ nothing here for people who come to work on the house.
 - **Anybody at a screen that's signed in as an administrator can let a guest in,** or as anybody
   you've picked. On a wall, use a link of its own (below), which can't.
 - A router can give a phone a new address, and some phones ask for one. Then it needs another
-  yes. Who to call, allergies and bedtimes stay up on an open page while it waits.
+  yes. Who to call and what you typed about the children stay up while it waits.
 - What you type is kept with Inglenook's settings, as it is, on this machine and in its backups.
   Anyone who runs your Home Assistant can read it.
 

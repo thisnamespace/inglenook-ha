@@ -222,6 +222,8 @@
               "friend": "A visiting friend has",
               "contacts": "Who to call",
               "bedtimes": "Bedtimes",
+              "children": "About each child",
+              "food": "Meal and snack times",
               "allergies": "Allergies",
               "calendars": "Calendars a guest may see",
               "rooms": "Rooms for babysitters and grandparents",
@@ -243,6 +245,8 @@
               "friend": "The Wi-Fi, if you've typed it below, with lights and music in the shared rooms you pick. Until you pick some, they can't work any. Heating is for you to add.",
               "contacts": "Shown as you type them, after your emergency number from Safety and medical. Give one plain number each, and touching it calls it.",
               "bedtimes": "For each child: a first name, a time, and anything worth knowing.",
+              "children": "Their bedtime routine, and what they like and don't. Shown to babysitters and grandparents as you type it. Put allergies in the box for those instead, so they're at the top of the page.",
+              "food": "Each time they eat, with anything worth knowing, such as grapes cut lengthways. Tonight's meal comes from the calendar by itself.",
               "allergies": "Shown to babysitters and grandparents word for word, unless you untick it above, and never to a visiting friend. If it's left blank, the page says to ask. It's kept with Inglenook's settings on this machine and in its backups, and never sent to an AI. Check it before each visit.",
               "calendars": "Today's events, and the week's if you tick it. Trips are left out, and so is anything that sounds as if the house will be empty, or like a surprise or a secret. It goes by the words, so it will miss some. Don't pick a calendar with anything a guest shouldn't read. Meals come from the calendars on the family's screen, and go through the same check.",
               "rooms": "They can work the lights and speakers in these rooms that are shown to Assist, and none anywhere else. TVs are left out, and the volume stops at 70%.",
@@ -284,6 +288,8 @@
       "guests_need_screen": "Guests need the family's screen switched on too. That's where you make a code for them.",
       "guests_need_number": "Type your emergency number under Safety and medical first, as one plain number. A babysitter's page has to have it.",
       "guests_allergies_not_shown": "You've typed allergies, but they aren't ticked for both babysitters and grandparents, so one of those pages won't show them. Submit again to leave it like that.",
+      "guests_children_not_shown": "You've typed things about the children, or when they eat, that aren't ticked for both babysitters and grandparents, so one of those pages won't show them. Submit again to leave it like that.",
+      "guests_too_long": "Something typed for guests is too long. Keep each box under 1,000 letters, and each list to 20.",
       "guests_need_limits": "Set the lowest and highest heating before letting a guest change it.",
       "guests_childs_room": "A child's room can't be a shared room for visiting friends.",
       "guests_port": "Home Assistant uses that port itself. Choose another for guests.",
@@ -384,7 +390,9 @@
         "today": "Today's events",
         "week": "The rest of the week",
         "meals": "Tonight's meal",
+        "food": "Meal and snack times",
         "bedtimes": "Bedtimes",
+        "children": "Bedtime routines, likes and dislikes",
         "call": "Who to call",
         "allergies": "Allergies",
         "wifi": "The Wi-Fi",
@@ -398,6 +406,21 @@
         "name": {"name": "Name"},
         "number": {"name": "Phone number"},
         "note": {"name": "Note", "description": "Next door, say."}
+      }
+    },
+    "guest_children": {
+      "fields": {
+        "name": {"name": "Child's first name"},
+        "routine": {"name": "Bedtime routine", "description": "Bath, two stories, then leave the door open."},
+        "likes": {"name": "Likes"},
+        "dislikes": {"name": "Doesn't like", "description": "Not allergies. Those have their own box."}
+      }
+    },
+    "guest_food": {
+      "fields": {
+        "what": {"name": "What", "description": "Snack, say."},
+        "time": {"name": "Time"},
+        "note": {"name": "Note", "description": "Fruit from the bowl. Cut grapes lengthways."}
       }
     },
     "guest_bedtimes": {
