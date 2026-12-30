@@ -440,11 +440,13 @@ async def test_strangers_can_not_have_every_place(hass, visit, monkeypatch):
     code = (await house.code())["code"]
     monkeypatch.setitem(PLACES, "127.0.0.2", "192.168.1.51")
     held = []
+    loading, _ = await asyncio.open_connection("127.0.0.1", door(hass).port)  # hers, and it hasn't said so yet
     for n in range(1, 7):
         monkeypatch.setitem(PLACES, f"127.0.1.{n}", f"192.168.1.{n + 100}")
         held += [await asyncio.open_connection("127.0.0.1", door(hass).port, local_addr=(f"127.0.1.{n}", 0)) for _ in range(guest_door.MOST_EACH)]
     await asyncio.sleep(0.05)
     assert sum(not each.known for each in door(hass)._places.values() if not each.transport.is_closing()) <= guest_door.MOST_STRANGERS
+    assert not loading.at_eof()  # room was made, and not from somebody who's been let in
     assert (await nana.visit())["label"] == "Jo"
     assert len(await new.knock(code)) == 4  # somebody new with a code still gets in too
     held += [await asyncio.open_connection("127.0.0.1", door(hass).port, local_addr=(f"127.0.1.{n}", 0)) for n in range(1, 7) for _ in range(guest_door.MOST_EACH)]

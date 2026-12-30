@@ -284,6 +284,21 @@ async def test_a_press_while_it_is_going_back(hass, cold):
     assert house.now() == 18
 
 
+async def test_the_same_again_while_it_is_going_back(hass, cold):
+    """It still says 20, so 20 looks settled, and being put back is still to come."""
+    house = await cold()
+    await house.nana.ask("heat", HALL, to=20)
+    house.hall.deaf = True
+    await house.later(minutes=61)
+    await house.nana.ask("heat", HALL, to=20)
+    for heard in (18, 20):
+        await house.later(minutes=1)
+        house.hall.by_hand(heard)
+    house.hall.deaf = False
+    await house.later(minutes=61)
+    assert house.now() == 18
+
+
 async def test_put_back_before_it_had_heard(hass, cold):
     """It still says 18, which isn't the same as having gone back to it."""
     house = await cold()
@@ -345,6 +360,17 @@ async def test_a_hand_on_it_while_it_was_away(hass, cold):
     for _ in range(6):
         await house.later(seconds=50)
     assert house.now() == 16.5 and hass.data[HEAT]._kept == {}
+
+
+async def test_a_guest_can_not_put_it_back_over_a_hand(hass, cold):
+    """Not even in the minutes when it's still finding its feet."""
+    house = await cold()
+    await house.nana.ask("warmer", HALL)
+    house.hall._attr_available = False
+    house.hall.async_write_ha_state()
+    house.hall._attr_available = True
+    house.hall.by_hand(16.5)
+    assert await house.nana.ask("as_before", HALL) is False and house.now() == 16.5
 
 
 async def test_half_a_degree_by_hand_is_a_hand(hass, cold):
