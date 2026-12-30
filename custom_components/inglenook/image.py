@@ -32,7 +32,7 @@ _LOGGER = logging.getLogger(__name__)
 
 WAIT = 30
 _LOOK_AGAIN = timedelta(minutes=10)  # a calendar doesn't always say that it has changed
-_SHOWN = ("days", "has_meals", "chores", "shopping", "pins")
+_SHOWN = ("days", "has_meals", "chores", "shopping", "pins", "look")
 
 
 async def async_setup_entry(

@@ -187,7 +187,7 @@ test("every picture's address has the version on it, so an update isn't hidden b
   const looks = [...root.querySelectorAll("*")].map((each) => `${each.style.backgroundImage ?? ""} ${each.style.getPropertyValue?.("--picture") ?? ""}`).join(" ");
   const page = readFileSync(new URL("../custom_components/inglenook/screen/board.js", import.meta.url), "utf8");
   const asked = page.match(/url\(\$\{this\._files\}[^`]*`/g);
-  assert.equal(asked.length, 5);
+  assert.equal(asked.length, 6);
   for (const each of asked) assert.match(each, /\$\{NEW\}\)`$/);
   if (looks.includes("webp")) assert.match(looks, /cork\.webp\?7/);
 });

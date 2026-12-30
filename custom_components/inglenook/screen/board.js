@@ -337,6 +337,70 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 }
 `;
 
+/* Resting, the other way: a picture that goes with the week, and the seven days under it. Printed
+   and not handwritten, with no paper to pin. The words are on the quiet side of the picture */
+const SCENE = `
+.scene { position: absolute; inset: 0; overflow: hidden; display: grid; grid-template-rows: 39.8% minmax(0, 1fr) 25.6%; font: 400 min(1.3vw, 2.32vh)/1.24 "Inglenook Print", system-ui, sans-serif; background: #F8FAFB; color: #1C3144; cursor: pointer; }
+.scene h1, .scene h2, .scene h3 { margin: 0; font-weight: 700; }
+.view { position: relative; padding: calc(2.1em + env(safe-area-inset-top, 0px)) 3.4em 0; background: var(--view) right 38% / cover no-repeat; }
+.view .party { position: absolute; inset: 0; background: var(--view) right 38% / cover no-repeat; }
+.view > :not(.party) { position: relative; }
+.view h1 { font-size: 3.5em; line-height: 1.05; letter-spacing: -.02em; max-width: 13em; }
+.view .dates { display: flex; flex-wrap: wrap; gap: .1em 1em; margin-top: .3em; font-size: 1.5em; font-weight: 500; }
+.scene .clock { position: static; width: auto; height: auto; clip-path: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+.view h1, .view .dates { text-shadow: 0 0 .35em rgba(255, 255, 255, .75), 0 0 1em rgba(255, 255, 255, .5); }
+.scene.christmas .view { color: #FFFFFF; } .scene.christmas h1, .scene.christmas .dates { text-shadow: 0 0 .35em rgba(12, 24, 58, .75), 0 0 1em rgba(12, 24, 58, .5); }
+.scene .lost { display: inline-block; margin-top: .8em; padding: .5em .9em; border-radius: .5em; background: #FFFFFF; color: #7A2A12; font-weight: 600; }
+.seven { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .5em; padding: .55em 2.85em .5em; min-height: 0; }
+.seven section { display: flex; flex-direction: column; min-height: 0; padding: .5em .55em .4em; border-radius: .7em; }
+.seven h2 { padding-top: .3em; border-top: .19em solid #1C3144; font-size: 1.34em; line-height: 1.2; }
+.seven .special { font-size: 1.08em; line-height: 1.15; font-weight: 700; margin-top: .1em; }
+.seven .fit { flex: 1; min-height: 0; overflow: hidden; margin-top: .35em; }
+.seven .one { margin-bottom: .4em; overflow-wrap: anywhere; }
+.seven .one b { font-weight: 700; }
+.seven time { font-variant-numeric: tabular-nums; color: #41566A; }
+.seven .dinner { flex: none; padding-top: .3em; }
+.seven .dinner span { display: block; font-size: .87em; color: #41566A; }
+.seven .dinner b { font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.seven .birthday { background: #FFE0C9; } .seven .birthday .special { color: #9A2610; }
+.seven .christmas { background: #FBD9D3; } .seven .christmas .special { color: #9A2610; }
+.seven .easter { background: #FFEFB5; } .seven .easter .special { color: #7A3500; }
+.seven .new_year { background: #E3DCF5; } .seven .new_year .special { color: #4C2F7A; }
+.seven .halloween { background: #FFDDBD; } .seven .halloween .special { color: #7A3500; }
+.seven .bonfire { background: #D9DFF2; } .seven .bonfire .special { color: #22377A; }
+.under { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2.4em; padding: 1em 3.4em calc(1em + env(safe-area-inset-bottom, 0px)); background: var(--band, #DDE8EE); min-height: 0; }
+.under > section { display: flex; flex-direction: column; min-height: 0; }
+.under h2 { font-size: 1.34em; line-height: 1.2; margin-bottom: .2em; }
+.under .fit { flex: 1; min-height: 0; overflow: hidden; }
+.under li { display: flex; align-items: center; gap: .5em; min-height: 1.62em; font-size: 1.06em; }
+.under .box { flex: none; width: 1em; height: 1em; }
+.under figure { margin: 0; min-height: 0; display: flex; align-items: center; gap: 1em; }
+.under figure img { height: 100%; max-width: 62%; object-fit: contain; background: #FFFFFF; padding: .3em; box-shadow: 0 .25em .7em rgba(28, 49, 68, .25); }
+.under figure p { min-width: 0; font-weight: 600; }
+.under .on { align-self: center; justify-self: center; font: 400 1.45em/1.2 "Inglenook Pen", "Inglenook Hand", cursive; }
+.scene .quiet { color: #41566A; }
+.scene.spring, .scene.easter { --band: #DDEBD6; } .scene.summer { --band: #F3EBC8; } .scene.autumn { --band: #F1DFC9; } .scene.christmas { --band: #DCE6F1; } .scene.partying { --band: #F6DDD0; }
+:host([warned]) > .scene { top: 56px; }
+@media (max-aspect-ratio: 1/1) {
+  .scene { grid-template-rows: 21% minmax(0, 1fr) 19%; font-size: min(2.2vw, 1.42vh); }
+  .seven { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); gap: .25em; padding: .5em 1.8em; }
+  .seven section { display: grid; grid-template: "day events dinner" auto "special events dinner" minmax(0, 1fr) / 8.6em minmax(0, 1fr) 11em; column-gap: 1em; padding: .45em .8em; border-top: .12em solid #C9D3DA; border-radius: .5em; }
+  .seven h2 { grid-area: day; border: 0; padding: 0; } .seven .special { grid-area: special; } .seven .fit { grid-area: events; margin: 0; } .seven .dinner { grid-area: dinner; padding: 0; }
+  .seven br { display: none; } .seven .one { margin-bottom: .15em; }
+  .view { padding-left: 2.4em; padding-right: 2.4em; }
+  .under { padding-left: 2.6em; padding-right: 2.6em; gap: 1.6em; }
+  .under .flyer { grid-column: auto; }
+}
+@media (max-width: 600px) and (max-aspect-ratio: 1/1) {
+  .scene { font-size: min(3.05vw, 1.5vh); grid-template-rows: 19% minmax(0, 1fr) 17%; }
+  .view h1 { font-size: 2.5em; } .view .dates { font-size: 1.25em; }
+  .seven { padding: .4em 1em; } .seven section { grid-template-columns: 6.6em minmax(0, 1fr) 8em; column-gap: .7em; padding: .4em .5em; }
+  .under { padding: .7em 1.5em; }
+  .under .shown { display: none; }
+}
+`;
+const WHO = ["#A3215B", "#8A4208", "#1F6B3A", "#1D5C94", "#5A3A8C"];
+
 /** An element. Children are other elements or words, and words are only ever text. */
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -348,6 +412,13 @@ function el(tag, props = {}, ...children) {
   }
   node.append(...children.flat(Infinity).filter((child) => child !== null && child !== undefined));
   return node;
+}
+
+/** The dates a board covers: "28 December to 3 January". */
+function covers(days) {
+  const [first, last] = [dayOf(days[0].date), dayOf(days[days.length - 1].date)];
+  const month = first.getMonth() === last.getMonth() ? "" : ` ${said(first, { month: "long" })}`;
+  return `${first.getDate()}${month} to ${last.getDate()} ${said(last, { month: "long" })}`;
 }
 
 /** The marks everybody knows from a tape recorder. */
@@ -484,7 +555,7 @@ class InglenookBoard extends HTMLElement {
   }
 
   _resting() {
-    return this._page === null && !this._form && Boolean(this.shadowRoot.querySelector(".cork"));
+    return this._page === null && !this._form && Boolean(this.shadowRoot.querySelector(".cork, .scene"));
   }
 
   /** The connection has gone. What's up stays up, and says so. */
@@ -1244,8 +1315,8 @@ class InglenookBoard extends HTMLElement {
   // --- drawing --------------------------------------------------------------
 
   _draw() {
-    const style = el("style", {}, CSS, this._page === STICKERS && this._sheet ? this._sheet.css : "");
-    const view = this._cooking && this._recipe && !this._form && !this._setting ? this._recipeView() : this._page === null ? this._cork() : this._app();
+    const style = el("style", {}, CSS, this._board?.look ? SCENE : "", this._page === STICKERS && this._sheet ? this._sheet.css : "");
+    const view = this._cooking && this._recipe && !this._form && !this._setting ? this._recipeView() : this._page === null ? (this._board?.look ? this._scene(this._board.look) : this._cork()) : this._app();
     const at = this.shadowRoot.activeElement?.getAttribute("data-key");
     const scrolled = this.shadowRoot.querySelector(".body")?.scrollTop ?? 0;
     this.shadowRoot.replaceChildren(...[style, view, this._camera, this._last, this._alarm, this._called, this._siren].filter(Boolean));
@@ -1273,14 +1344,14 @@ class InglenookBoard extends HTMLElement {
     if (clock) {
       clock.textContent = now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
       const minutes = now.getMinutes() + now.getSeconds() / 60;
-      const turn = (which, by) => { this.shadowRoot.querySelector(`.${which}`).style.transform = `rotate(${by}deg)`; };
+      const turn = (which, by) => { const hand = this.shadowRoot.querySelector(`.${which}`); if (hand) hand.style.transform = `rotate(${by}deg)`; };
       turn("hour", 30 * (now.getHours() % 12) + minutes / 2);
       turn("minute", 6 * minutes);
       const second = this.shadowRoot.querySelector(".second");
-      second.style.animationDelay ||= `-${now.getSeconds()}s`;
+      if (second) second.style.animationDelay ||= `-${now.getSeconds()}s`;
     }
     const pins = this._board?.pins ?? [];
-    if (this.shadowRoot.querySelector(".cork") && pins.length > 1 && this._turn !== `${Math.floor(Date.now() / TURN_MS) % pins.length} ${pins.length}`) this._draw();
+    if (this.shadowRoot.querySelector(".cork, .scene") && pins.length > 1 && this._turn !== `${Math.floor(Date.now() / TURN_MS) % pins.length} ${pins.length}`) this._draw();
     // Midnight here. Going by whether the two dates match would never stop, on a tablet
     // whose own date is wrong
     if (this._date && this._date !== now.toDateString()) this._soon();
@@ -1344,6 +1415,42 @@ class InglenookBoard extends HTMLElement {
     return cork;
   }
 
+  /** Resting under a picture that goes with the week. What the picture is, and which days are
+   *  marked, is worked out at home. */
+  _scene({ scene, party, title, days: special }) {
+    const { days, chores, shopping, has_meals: meals } = this._board;
+    const pins = this._board.pins ?? [];
+    const picture = (node, name) => { node.style.setProperty?.("--view", `url(${this._files}/seasons/${name}.webp${NEW})`); return node; };
+    const list = (name, page, found, boxes) => found.length ? el("section", { "data-page": page }, el("h2", {}, name), el("div", { class: "fit" }, this._glance(found, 9, boxes))) : null;
+    const day = (each, number) => {
+      const mark = special[each.date];
+      const events = this._eventsOn(each)
+        .filter((event) => number || !event.ends || Date.parse(event.ends) > Date.now())
+        .filter((event) => mark?.kind !== "birthday" || mark.name === "Birthdays" || event.time || !/birthday|b-?day/i.test(event.title)); // it's the day's own name already
+      return el("section", { class: mark?.kind ?? "", "data-page": number ? 1 : 0 },
+        el("h2", {}, said(dayOf(each.date), { weekday: "short", day: "numeric" })),
+        mark ? el("p", { class: "special" }, mark.name) : null,
+        el("div", { class: "fit" }, this._few(events, 5, (event) => el("div", {}, el("time", {}, event.time ?? "All day"), " ", event.who.length ? el("b", { style: { color: WHO[same(event.who[0]) % WHO.length] } }, event.who.join(" and ")) : null, " ", el("br"), event.title))),
+        meals ? el("p", { class: "dinner", "data-page": 2 }, el("span", {}, "Dinner"), el("b", {}, each.meals.join(", ") || "Not planned")) : null);
+    };
+    return el("div", { class: `scene ${scene}${party ? " partying" : ""}`, onclick: (event) => this._open(this._touched(event)) },
+      picture(el("header", { class: "view" }, party ? picture(el("div", { class: "party", "aria-hidden": "true" }), "birthday") : null,
+        el("h1", {}, title), el("p", { class: "dates" }, el("span", {}, covers(days)), el("time", { class: "clock" })),
+        this._lost ? el("p", { class: "lost", role: "status" }, "Can’t reach home, so this may be out of date") : null,
+        this._board.unread ? el("p", { class: "lost" }, "A calendar couldn’t be read, so something may be missing.") : null), scene),
+      el("div", { class: "seven" }, days.map(day)),
+      el("div", { class: "under" }, list("Chores", 3, chores, true), list("Shopping", 4, shopping), pins.length ? this._shown(pins) : null, this._nowOn()),
+      this._running(true),
+      el("button", { type: "button", class: "wake", "data-key": "wake", "aria-label": "Use the family screen" }));
+  }
+
+  /** One pinned photo, taking turns. */
+  _shown(pins) {
+    const number = Math.floor(Date.now() / TURN_MS) % pins.length;
+    this._turn = `${number} ${pins.length}`;
+    return el("figure", { class: "shown", "data-page": PINNED }, this._photo(pins[number]), el("p", {}, [pins[number].title, this._when(pins[number])].filter(Boolean).join(", ")));
+  }
+
   /** The page for whatever was touched: the shopping note opens the whole shopping list. The
    *  button that wakes the board covers it all, so this looks underneath. From a keyboard, or
    *  on bare cork, it's today. */
@@ -1360,9 +1467,7 @@ class InglenookBoard extends HTMLElement {
 
   /** What this board is, and the days it covers. */
   _title(days) {
-    const [first, last] = [dayOf(days[0].date), dayOf(days[days.length - 1].date)];
-    const month = first.getMonth() === last.getMonth() ? "" : ` ${said(first, { month: "long" })}`;
-    return this._real("header", "title", "card", { tilt: -0.4 }, this._pin(2), el("h1", {}, "The week ahead"), el("p", {}, `${first.getDate()}${month} to ${last.getDate()} ${said(last, { month: "long" })}`));
+    return this._real("header", "title", "card", { tilt: -0.4 }, this._pin(2), el("h1", {}, "The week ahead"), el("p", {}, covers(days)));
   }
 
   _menu(days) {
@@ -1461,7 +1566,7 @@ class InglenookBoard extends HTMLElement {
           this._recipe ? el("button", { type: "button", class: "plain", "data-key": "recipe", onclick: () => { this._cooking = true; this._draw(); } }, "Recipe") : null,
           el("button", { type: "button", class: "plain", "data-key": "timer", onclick: () => this._setTimer() }, "Timer"),
           this._hass.onTheWall ? null : el("button", { type: "button", class: "plain", "data-key": "this", onclick: () => { this._settings = true; this._links = this._made = this._sure = null; this._draw(); } }, "This screen"),
-          el("button", { type: "button", class: "plain", "data-key": "done", onclick: () => this._rest() }, "Back to the corkboard"))),
+          el("button", { type: "button", class: "plain", "data-key": "done", onclick: () => this._rest() }, this._board?.look ? "Back to the picture" : "Back to the corkboard"))),
       this._running(false),
       el("main", { class: "body" },
         this._trouble ? el("p", { class: "notice", role: "alert" }, this._trouble) : null,
