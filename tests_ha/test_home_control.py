@@ -30,7 +30,7 @@ from guest_house import Thermostat
 from speakers import Clock
 
 from custom_components.inglenook import home_acts, home_control
-from custom_components.inglenook.const import CONF_CLIMATE_MAX, CONF_CLIMATE_MIN, CONF_CONTROLS, CONF_LINK, CONF_LINK_PEOPLE, CONF_SCENES, DOMAIN
+from custom_components.inglenook.const import CONF_CLIMATE_MAX, CONF_CLIMATE_MIN, CONF_CONTROLS, CONF_PHONES, CONF_PHONES_WHO_COUNTS, CONF_SCENES, DOMAIN
 from custom_components.inglenook.controls import CONTROLS
 from custom_components.inglenook.home_control import Control, choices
 from custom_components.inglenook.home_link import ALARM, AUTOMATIONS, BLIND, GARAGE, HEATING, LIGHT, LOCK, MUSIC, PLAIN, SCENE, May, Phone, Refused
@@ -840,7 +840,7 @@ def _person(hass, name, where):
 async def test_the_last_one_out(hass, house, clock):
     for name in ("sam", "ella"):
         _person(hass, name, "home")
-    await house.start(**{CONF_LINK: {CONF_LINK_PEOPLE: ["person.sam", "person.ella"]}})
+    await house.start(**{CONF_PHONES: {CONF_PHONES_WHO_COUNTS: ["person.sam", "person.ella"]}})
     assert (await house.ask("things"))["triggers"] == ["time", "sun", "home"]
     await keep(house, made(("light.lamp", "off"), type="home", event="last_out"))
     await keep(house, made(("light.lamp", "on"), id="6f1d2c3b-0a9e-4d5c-8b7a-112233445577", type="home", event="first_in"))
@@ -864,7 +864,7 @@ async def test_who_is_in_needs_somebody_picked(hass, house):
     assert (await house.ask("things"))["triggers"] == ["time", "sun"]
     await refused(keep(house, made(("light.lamp", "off"), type="home", event="last_out")))
     hass.states.async_set("person.jo", "unknown", {"device_trackers": []})
-    await house.start(**{CONF_LINK: {CONF_LINK_PEOPLE: ["person.sam", "person.jo"]}})
+    await house.start(**{CONF_PHONES: {CONF_PHONES_WHO_COUNTS: ["person.sam", "person.jo"]}})
     assert (await house.ask("things"))["triggers"] == ["time", "sun"]
 
 

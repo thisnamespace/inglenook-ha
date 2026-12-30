@@ -24,7 +24,7 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.util import dt as dt_util
 
-from . import board, picture
+from . import board, link_shared, picture
 from .const import CONF_SCREEN, CONF_SCREEN_SEND, CONF_SCREEN_SEND_TV
 from .sending import Sender
 
@@ -80,6 +80,7 @@ class WeekPicture(ImageEntity):
         now = await board.async_board(self.hass, self._entry)
         unread = now["unread"] or any(each["items"] is None for each in (*now["chores"], *now["shopping"]))
         now = {key: now[key] for key in _SHOWN}
+        now |= {kind: link_shared.as_one(now[kind]) for kind in ("chores", "shopping")}
         for each in (*now["chores"], *now["shopping"]):
             each["items"] = each["items"] or []
         # If something couldn't be read, the last picture is better than one with gaps. Not

@@ -99,10 +99,13 @@ def _day(wall: "Image.Image", pen: Any, day: Mapping[str, Any], mark: Mapping[st
     foot = bottom - 20
     if meals:
         dish = picture._lines(", ".join(day["meals"]) or "Not planned", _font(50), wide, 2)
-        foot -= 58 * len(dish) + 56
+        uses = picture.uses_up(day)
+        foot -= 58 * len(dish) + 56 + (46 if uses else 0)
         pen.text((left, foot + 48), "Dinner", _SOFT, _font(42), "ls")
         for number, line in enumerate(dish):
             pen.text((left, foot + 104 + 58 * number), line, _INK, _font(50), "ls")
+        if uses:
+            pen.text((left, foot + 94 + 58 * len(dish)), picture._lines(uses, _font(36), wide, 1)[0], _SOFT, _font(36), "ls")
     words, small = _font(48), _font(44)
     for number, event in enumerate(events):
         title = picture._lines(event["title"], words, wide, 2)

@@ -56,7 +56,7 @@ from .day import parse_events
 from .household import async_skies
 from .household import ask
 from .persona import DEFAULT_NAME
-from . import playing, timers
+from . import link_fridge, link_shared, playing, timers
 from .links import PAGE_URL, Links, ScreenConnection, ScreenPage, ScreenSocket
 from .pins import CannotPin, Pins
 from .detectors import SOUNDING, sounding
@@ -282,17 +282,24 @@ async def async_board(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]
     for entity_id, events in zip(theirs, read, strict=False):
         unread = unread or events is None
         calendars[_name(hass, entity_id)] = [*calendars.get(_name(hass, entity_id), []), *(events or [])]
-    meals = [meal for found in read[len(theirs):] for meal in found or []]
+    shared = link_shared.shared(hass, today)  # and what the family's phones have put on the fridge
+    for name, event in shared.events:
+        calendars.setdefault(name, []).append(event)
+    meals = shared.with_meals([meal for found in read[len(theirs):] for meal in found or []])
     days, skies = week(today, calendars, meals), await async_skies(hass, kept.get(CONF_SCREEN_WEATHER))
     for day in days:
         day["sky"] = skies.get(day["date"])
+    link_fridge.with_uses(days, shared.meals)
     return {
         "name": entry.options.get(CONF_NAME, DEFAULT_NAME),
         "days": days,
         "unread": unread,
-        "has_meals": bool(kept.get(CONF_SCREEN_MEALS)),
-        "chores": await asyncio.gather(*(_list(hass, each) for each in kept.get(CONF_SCREEN_CHORES, []))),
-        "shopping": await asyncio.gather(*(_list(hass, each) for each in kept.get(CONF_SCREEN_SHOPPING, []))),
+        "has_meals": bool(kept.get(CONF_SCREEN_MEALS)) or shared.has_meals,
+        "chores": shared.with_lists("chores", await asyncio.gather(*(_list(hass, each) for each in kept.get(CONF_SCREEN_CHORES, [])))),
+        "shopping": shared.with_lists("shopping", await asyncio.gather(*(_list(hass, each) for each in kept.get(CONF_SCREEN_SHOPPING, [])))),
+        # Somebody's phone hasn't sent anything for two days. The page only says that some of
+        # this may be out of date, because a quiet phone could say who's away
+        "quiet": shared.quiet,
         "pins": await hass.data[_PINS].showing(today) if kept.get(CONF_SCREEN_PINS) else None,
         # A picture along the top that goes with the week, in place of the corkboard
         "look": _look(hass, kept, today, calendars),
@@ -361,6 +368,12 @@ async def _tick(
     """Tick something off, or put it back. Only on a list the owner picked."""
     found = _settings(hass)
     kept = found[1] if found else {}
+    if (ticked := await link_shared.async_tick(hass, msg["list"], msg["uid"], msg["done"]) if found else None) is not None:
+        if ticked:
+            connection.send_result(msg["id"])
+        else:
+            connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, "That didn't work")
+        return
     if msg["list"] not in [*kept.get(CONF_SCREEN_CHORES, []), *kept.get(CONF_SCREEN_SHOPPING, [])]:
         connection.send_error(msg["id"], websocket_api.ERR_NOT_ALLOWED, "That list isn't on the screen")
         return
@@ -379,6 +392,11 @@ async def _tick(
         connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, "That didn't work")
         return
     connection.send_result(msg["id"])
+    if link_shared.shared(hass, dt_util.now().date()).lists:  # it may be on somebody's phone as well
+        there = await ask(hass, "todo", "get_items", msg["list"], status=["needs_action", "completed"])
+        if same := next((each for each in (there or {}).get("items", ()) if each.get("uid") == msg["uid"]), None):
+            kind = "chores" if msg["list"] in kept.get(CONF_SCREEN_CHORES, []) else "shopping"
+            await link_shared.async_tick_alike(hass, kind, same["summary"], msg["done"])
 
 
 @websocket_api.websocket_command(

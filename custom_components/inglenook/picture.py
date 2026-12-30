@@ -133,6 +133,11 @@ def sky_on(paper: "Image.Image", pen: Any, day: Mapping[str, Any], right: int, b
     paper.paste(sticker, (round(right - font.getlength(words) - side - 4), base - round(side * 0.8)), sticker)
 
 
+def uses_up(day: Mapping[str, Any]) -> str:
+    """"Uses Sunday's roast", to go small under a meal."""
+    return f"Uses {' and '.join(day['uses'])}" if day.get("uses") else ""
+
+
 def _menu(days: Sequence[Mapping[str, Any]]) -> "Image.Image":
     """Opened out: tonight on one page, and the days after it on the other."""
     wide, high = 1222, 590
@@ -144,9 +149,12 @@ def _menu(days: Sequence[Mapping[str, Any]]) -> "Image.Image":
     pen.line((left + 22, 246, left + 80, 246), _GOLD, 3)
     pen.ellipse((left - 6, 240, left + 6, 252), _GOLD)
     pen.text((left, 304), "TONIGHT", _GOLD, _font(_PRINT, 28), "ms")
-    dish = _font(_DISH, 58)
-    for number, line in enumerate(_lines(", ".join(days[0]["meals"]) or "Not planned", dish, page - 170, 3)):
+    dish, uses = _font(_DISH, 58), uses_up(days[0])
+    tonight = _lines(", ".join(days[0]["meals"]) or "Not planned", dish, page - 170, 2 if uses else 3)
+    for number, line in enumerate(tonight):
         pen.text((left, 372 + 62 * number), line, dark, dish, "ms")
+    if uses:
+        pen.text((left, 372 + 62 * len(tonight) - 12), _lines(uses, _font(_PRINT, 28), page - 170, 1)[0], "#6B5B4C", _font(_PRINT, 28), "ms")
     dish, when = _font(_DISH, 42), _font(_PRINT, 28)
     start, end = page + 88, wide - 88
     for number, day in enumerate(days[1:]):

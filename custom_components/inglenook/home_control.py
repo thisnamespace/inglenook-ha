@@ -41,7 +41,7 @@ from homeassistant.helpers.sun import get_astral_event_date
 from homeassistant.util import dt as dt_util
 
 from . import home_acts as acts, home_automations as rules
-from .const import CONF_CLIMATE_MAX, CONF_CLIMATE_MIN, CONF_LINK, CONF_LINK_PEOPLE
+from .const import CONF_CLIMATE_MAX, CONF_CLIMATE_MIN, CONF_PHONES, CONF_PHONES_WHO_COUNTS
 from .groups import parts_of, room_of
 from .home_link import ALARM, AUTOMATIONS, BLIND, GARAGE, GUARDED, HEATING, LIGHT, LOCK, MUSIC, PLAIN, SCENE, Phone, Refused
 from .home_passes import LIFE, Passes
@@ -577,7 +577,7 @@ class Control:
 
     def _people(self) -> list[str]:
         """The ones an administrator has picked. None, until they do."""
-        return [each for each in self._entry.options.get(CONF_LINK, {}).get(CONF_LINK_PEOPLE, []) if each.startswith("person.")]
+        return [each for each in self._entry.options.get(CONF_PHONES, {}).get(CONF_PHONES_WHO_COUNTS, []) if each.startswith("person.")]
 
     def _knows_whos_in(self) -> bool:
         """Every one of them has something that says where they are."""

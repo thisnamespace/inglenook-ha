@@ -102,10 +102,6 @@ CONF_GUEST_PORT = "port"
 CONF_GUEST_HOST = "address"
 CONF_GUEST_CERTIFICATE = "certificate"
 CONF_GUEST_CERTIFICATE_KEY = "certificate_key"
-
-# The family's own phones, linked to the home (home_control.py)
-CONF_LINK = "home_link"
-CONF_LINK_PEOPLE = "people_who_count"  # for "when the first of us comes in". None to start with
 DEFAULT_GUEST_PORT = 8140
 
 # A starting point for the boxes (levels.py). It's applied, not stored
@@ -129,3 +125,14 @@ SEARCH_TIMEOUT_SECONDS = 40.0
 def count_store_key(entry_id: str) -> str:
     """Where Home Assistant keeps the day's count of questions."""
     return f"{DOMAIN}.{entry_id}"
+
+# Phones linked to home (home_link_door.py). Each is a part of the settings of its own, like a child
+PHONE = "phone"
+CONF_PHONE_PERSON = "person"
+CONF_PHONE_ADULT = "adult"
+CONF_PHONE_NAME = "name"
+CONF_PHONE_KINDS = "kinds"
+CONF_PHONE_THINGS = "things"
+CONF_PHONES = "phone_link"
+CONF_PHONES_ON = "on"
+CONF_PHONES_WHO_COUNTS = "who_counts"
