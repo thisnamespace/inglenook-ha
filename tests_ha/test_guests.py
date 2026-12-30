@@ -596,6 +596,11 @@ async def test_a_babysitters_page(hass, visit):
     assert page["call"] == [{"name": "Jo", "number": "07700 900123", "note": "Next door", "dial": "07700900123"}]
     assert page["bedtimes"] == [{"name": "Pip", "time": "19:00", "note": "One story"}, {"name": "Ella", "time": "20:15", "note": ""}]
     assert page["allergies"] == ALLERGIES  # to the letter
+    assert page["children"] == [
+        {"name": "Pip", "routine": "Bath, then two stories.\nLeave the door open.", "likes": "Trains", "dislikes": "The dark"},
+        {"name": "Ella", "routine": "", "likes": "Drawing", "dislikes": ""},
+    ]
+    assert page["food"] == [{"time": "15:00", "what": "Snack", "note": ""}, {"time": "17:30", "what": "Tea", "note": "Cut grapes lengthways"}]
     assert [each["title"] for each in page["today"]] == ["Swimming lesson"] and page["meals"] == ["Fish pie"]
     assert page["wifi"] == {"name": "Larkfield guests", "password": "blue-kettle-42"}
     ((room,), (sounds,)) = page["lights"], page["music"]
@@ -655,9 +660,9 @@ async def test_allergies_ticked_and_left_blank_are_not_said_to_be_none(hass, vis
 
 
 async def test_a_grandparent_and_a_friend_have_what_was_ticked(visit):
-    house = await visit(friend=["wifi", "lights", "bedtimes", "allergies", "today", "call"], grandparent=["today", "allergies"])
+    house = await visit(friend=["wifi", "lights", "bedtimes", "allergies", "children", "food", "today", "call"], grandparent=["today", "allergies"])
     seen = set(await (await house.let_in("friend")).visit())
-    assert {"wifi", "lights"} <= seen and not seen & {"music", "heating", "bedtimes", "allergies", "today", "meals", "call", "emergency"}
+    assert {"wifi", "lights"} <= seen and not seen & {"music", "heating", "bedtimes", "allergies", "children", "food", "today", "meals", "call", "emergency"}
     seen = set(await (await house.let_in("grandparent", "127.0.0.2")).visit())
     assert {"today", "allergies"} <= seen and not seen & {"lights", "wifi", "meals"}
 
@@ -1007,18 +1012,28 @@ async def test_the_settings(hass, visit):
     assert await save() == {"base": "guests_need_number"}
     assert await save(rest={"safety": {"emergency_number": "15 or 112"}}) == {"base": "guests_need_number"}
     hass.config.country = "GB"
+    await settle(hass, guests={"grandparent": SETTINGS["babysitter"]})
+    for left_out in ("babysitter", "grandparent"):
+        assert await save(allergies="Peanuts", **{left_out: ["today"]}) == {"base": "guests_allergies_not_shown"}
     # Typed, and nobody would see them. It's said once, and then it's up to the owner
     form = await hass.config_entries.options.async_init(entry.entry_id)
     typed = {"screen": PICKED, "guests": {"on": True, "port": 8140, "babysitter": ["today"], "grandparent": [], "friend": [], "allergies": "Peanuts", "bedtimes": []}}
     warned = await hass.config_entries.options.async_configure(form["flow_id"], typed)
     assert warned["errors"] == {"base": "guests_allergies_not_shown"}
-    for left_out in ("babysitter", "grandparent"):
-        assert await save(allergies="Peanuts", **{left_out: ["today"]}) == {"base": "guests_allergies_not_shown"}
+    # One thing at a time, each once, and then it's kept as they left it
+    also = await hass.config_entries.options.async_configure(form["flow_id"], typed)
+    assert also["errors"] == {"base": "guests_children_not_shown"}
+    kept = await hass.config_entries.options.async_configure(form["flow_id"], typed)
+    assert kept["type"] == "create_entry", kept["errors"]
+    await hass.async_block_till_done()
+    assert await save() == "create_entry"  # and isn't brought up every time
     kitchen = ar.async_get(hass).async_get_area_by_name("Kitchen").id
     assert await save(shared_rooms=[kitchen], rest={"children": {"older_rooms": [kitchen]}}) == {"base": "guests_childs_room"}
     assert await save(address="http://guests.example.com") == {"base": "guests_address"}
     assert await save(certificate="/ssl/a.pem") == {"base": "guests_certificate"}
     assert await save(allergies="x" * 2001) == {"base": "guests_allergies"}
+    assert await save(children=[{"name": "Pip", "routine": "x" * 1001}]) == {"base": "guests_too_long"}
+    assert await save(food=[{"time": "10:00:00", "what": "Snack"}] * 21) == {"base": "guests_too_long"}
     assert await save(port=hass.http.server_port) == {"base": "guests_port"} or hass.http.server_port < 1024
     assert await save(on=False, bedtimes=[{"name": "Pip", "time": "19:00:00"}]) == "create_entry"
     assert entry.options["guests"]["bedtimes"] == [{"name": "Pip", "time": "19:00:00"}]

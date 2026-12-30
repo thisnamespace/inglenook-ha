@@ -27,17 +27,18 @@ BABYSITTER, GRANDPARENT, FRIEND = "babysitter", "grandparent", "friend"
 KINDS = (BABYSITTER, GRANDPARENT, FRIEND)
 
 TODAY, WEEK, MEALS, BEDTIMES, CALL, ALLERGIES = "today", "week", "meals", "bedtimes", "call", "allergies"
+CHILDREN, FOOD = "children", "food"  # bedtime routines, likes and dislikes; and when they eat
 WIFI, LIGHTS, MUSIC, HEATING = "wifi", "lights", "music", "heating"
 
 # What the owner can tick for each. A friend can't be given anything about the children
 MAY_HAVE: Mapping[str, tuple[str, ...]] = {
-    BABYSITTER: (TODAY, WEEK, MEALS, BEDTIMES, CALL, ALLERGIES, WIFI, LIGHTS, MUSIC, HEATING),
-    GRANDPARENT: (TODAY, WEEK, MEALS, BEDTIMES, CALL, ALLERGIES, WIFI, LIGHTS, MUSIC, HEATING),
+    BABYSITTER: (TODAY, WEEK, MEALS, FOOD, BEDTIMES, CHILDREN, CALL, ALLERGIES, WIFI, LIGHTS, MUSIC, HEATING),
+    GRANDPARENT: (TODAY, WEEK, MEALS, FOOD, BEDTIMES, CHILDREN, CALL, ALLERGIES, WIFI, LIGHTS, MUSIC, HEATING),
     FRIEND: (WIFI, LIGHTS, MUSIC, HEATING),
 }
 STARTS_WITH: Mapping[str, tuple[str, ...]] = {
-    BABYSITTER: (TODAY, MEALS, BEDTIMES, CALL, ALLERGIES, LIGHTS, MUSIC),
-    GRANDPARENT: (TODAY, MEALS, BEDTIMES, CALL, ALLERGIES, LIGHTS, MUSIC),
+    BABYSITTER: (TODAY, MEALS, FOOD, BEDTIMES, CHILDREN, CALL, ALLERGIES, LIGHTS, MUSIC),
+    GRANDPARENT: (TODAY, MEALS, FOOD, BEDTIMES, CHILDREN, CALL, ALLERGIES, LIGHTS, MUSIC),
     FRIEND: (WIFI, LIGHTS, MUSIC),  # only in the shared rooms the owner has picked
 }
 
@@ -300,6 +301,16 @@ def rows(typed: Any, *keys: str) -> list[dict[str, str]]:
         if isinstance(each, Mapping) and str(each.get(keys[0]) or "").strip():
             out.append({key: str(each.get(key) or "").strip() for key in keys})
     return out
+
+
+# What the owner types about the children, and the words that have to be there for it to count
+_TYPED = {ALLERGIES: "", CHILDREN: "name", FOOD: "what"}
+
+
+def unseen(settings: Mapping[str, Any]) -> list[str]:
+    """What's been typed that a babysitter or a grandparent won't see, most important first."""
+    typed = [each for each, first in _TYPED.items() if (rows(settings.get(each), first) if first else str(settings.get(each) or "").strip())]
+    return [each for each in typed if any(each not in parts(kind, settings.get(kind)) for kind in (BABYSITTER, GRANDPARENT))]
 
 
 _ONE_NUMBER = re.compile(r"\+\d{1,3}[ .-]?\(0\)[\d .-]+|\+[\d .-]+|\+\d{1,3}[ .-]?\([1-9]\d{1,4}\)[\d .-]+|\(\d{2,5}\)[\d .-]+|\d[\d .-]*", re.ASCII)

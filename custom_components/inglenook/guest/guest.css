@@ -22,6 +22,7 @@ li + li > .row.row { border-top: 1px solid var(--line); }
 .row > .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .row > .when { flex: none; width: 82px; font-variant-numeric: tabular-nums; color: var(--quiet); }
 .words { padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.about + .about { border-top: 1px solid var(--line); }
 .small { display: block; color: var(--quiet); font-size: 16px; }
 
 button, .button { display: inline-block; min-height: 50px; padding: 12px 20px; border: 0; border-radius: 14px; background: var(--sunk); color: var(--ink); font: inherit; font-weight: 600; line-height: 26px; text-align: center; text-decoration: none; cursor: pointer; -webkit-appearance: none; appearance: none; }

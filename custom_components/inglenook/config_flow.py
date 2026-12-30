@@ -116,7 +116,7 @@ from .alerts import phones
 from .brain import key_problem
 from .controls import ALARMS, ANNOUNCE, CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
 from .finding import every_app
-from .guest_form import guests_form, problem as guests_problem, worry as guests_worry
+from .guest_form import guests_form, problem as guests_problem, worries as guests_worries
 from .levels import BALANCED, LEVELS
 from .link_flow import PhoneFlow, phones_form
 from .names import guessed
@@ -521,13 +521,16 @@ class ChildFrameFlow(config_entries.ConfigSubentryFlow):
 class InglenookOptionsFlow(config_entries.OptionsFlow):
     """What a room may use, and the limits on it."""
 
-    _worried: str | None = None
+    def __init__(self) -> None:
+        self._worried: set[str] | None = None
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
         errors: dict[str, str] = {}
         refused: list[str] = []
+        if self._worried is None:  # what they left like that last time isn't brought up again
+            self._worried = set(guests_worries(self.config_entry.options))
         level = user_input.pop(CONF_LEVEL, None) if user_input else None
         if level:
             # Tick the boxes and show them, so nothing is saved unseen
@@ -548,8 +551,9 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 errors["base"] = "bad_action"
             elif wrong := guests_problem(self.hass, user_input):
                 errors["base"] = wrong
-            elif (wrong := guests_worry(user_input)) and wrong != self._worried:
-                errors["base"] = self._worried = wrong  # said once, and then it's up to them
+            elif wrong := next((each for each in guests_worries(user_input) if each not in self._worried), None):
+                errors["base"] = wrong  # said once, and then it's up to them
+                self._worried.add(wrong)
             elif refused:
                 errors[CONF_SCENES] = "bad_scene"
             elif not all(_SITE.fullmatch(_site(s)) for s in user_input.get(CONF_BLOCKED_SITES, [])):

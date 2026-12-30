@@ -27,7 +27,9 @@ from .const import (
     CONF_GUEST_ALLERGIES,
     CONF_GUEST_BEDTIMES,
     CONF_GUEST_CALENDARS,
+    CONF_GUEST_CHILDREN,
     CONF_GUEST_CONTACTS,
+    CONF_GUEST_FOOD,
     CONF_GUEST_ROOMS,
     CONF_GUEST_SHARED_ROOMS,
     CONF_GUEST_WIFI,
@@ -148,6 +150,11 @@ def typed(hass: HomeAssistant, options: Mapping[str, Any], kind: str) -> dict[st
         out["call"] = [{**each, "dial": rules.to_dial(each["number"])} for each in rules.rows(settings.get(CONF_GUEST_CONTACTS), "name", "number", "note")]
     if rules.BEDTIMES in has:
         out["bedtimes"] = [{**each, "time": each["time"][:5]} for each in rules.rows(settings.get(CONF_GUEST_BEDTIMES), "name", "time", "note")]
+    if rules.CHILDREN in has:
+        out["children"] = rules.rows(settings.get(CONF_GUEST_CHILDREN), "name", "routine", "likes", "dislikes")
+    if rules.FOOD in has:
+        eats = [{**each, "time": each["time"][:5]} for each in rules.rows(settings.get(CONF_GUEST_FOOD), "what", "time", "note")]
+        out["food"] = sorted(eats, key=lambda each: each["time"])
     if rules.ALLERGIES in has:
         out["allergies"] = settings.get(CONF_GUEST_ALLERGIES) or ""  # and nothing written isn't the same as none
     if rules.WIFI in has and settings.get(CONF_GUEST_WIFI):

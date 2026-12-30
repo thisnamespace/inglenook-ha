@@ -4,8 +4,8 @@
 (function () {
   "use strict";
   var ENDED = 4001, NOT_KNOWN = 4003, FULL = 4008, REFUSED = 4010, BAD_CODE = 4011, OFF = 4013;
-  // Away from home this long, and what's no use there goes. Who to call, allergies and bedtimes
-  // stay for an evening when the power's off
+  // Away from home this long, and what's no use there goes. What was typed about the
+  // children, and who to call, stay for an evening when the power's off
   var CLEAR_AFTER = 10 * 60000;
   var KEEP_FOR = 24 * 3600000; // and never longer than a day, since nobody can take it back from here
   var LET_GO = 1500; // after sliding something, before the page draws over it
@@ -116,11 +116,19 @@
     ]);
   }
 
-  function bedtimes() {
-    if (!hello.bedtimes || !hello.bedtimes.length) return null;
-    return part("Bedtimes", [card([el("ul", {}, hello.bedtimes.map(function (each) {
-      return el("li", { "class": "row" }, [el("span", { "class": "when" }, each.time), el("span", { "class": "grow" }, [each.name, each.note ? el("span", { "class": "small" }, each.note) : null])]);
+  function times(title, rows, what) {
+    if (!rows || !rows.length) return null;
+    return part(title, [card([el("ul", {}, rows.map(function (each) {
+      return el("li", { "class": "row" }, [el("span", { "class": "when" }, each.time), el("span", { "class": "grow" }, [each[what], each.note ? el("span", { "class": "small" }, each.note) : null])]);
     }))])]);
+  }
+
+  // Only what somebody typed. A blank one isn't mentioned
+  function aboutEach() {
+    return (hello.children || []).map(function (child) {
+      var rows = [["At bedtime", child.routine], ["Likes", child.likes], ["Doesn’t like", child.dislikes]].filter(function (row) { return row[1]; });
+      return rows.length ? part("About " + child.name, [card(rows.map(function (row) { return el("div", { "class": "words about" }, [el("span", { "class": "small" }, row[0]), row[1]]); }))]) : null;
+    });
   }
 
   function slider(key, label, value, low, send) {
@@ -203,8 +211,10 @@
       el("header", { "class": "first" }, [el("h1", {}, "Hello, " + hello.label), el("p", { "class": "quiet" }, today ? theDay(today.date) : ""), el("p", { "class": "quiet" }, "This page is yours until " + clock(hello.until) + " on " + at(hello.until, { weekday: "long", day: "numeric", month: "long" }) + ".")]),
       hello.allergies !== undefined ? part("Allergies", [el("div", { "class": "card care" }, el("p", { "class": "words" }, hello.allergies || "Nothing has been written here. Ask " + host() + "."))]) : null,
       calling(),
-      bedtimes(),
       today && today.meals !== undefined ? part("Tonight’s meal", [card([el("p", { "class": "words" }, today.meals === null ? "The meal plan can’t be read just now." : today.meals.join(", ") || "Nothing to show.")])]) : null,
+      times("Meals and snacks", hello.food, "what"),
+      times("Bedtimes", hello.bedtimes, "name"),
+    ].concat(aboutEach(), [
       today && today.today !== undefined ? part("Today", [events(today.today)]) : null,
       now ? inRooms("Lights", now.lights, light) : null,
       now ? inRooms("Music", now.music, player) : null,
@@ -212,7 +222,7 @@
       hello.wifi && !cleared ? part("Wi-Fi", [card([el("div", { "class": "words" }, [el("span", { "class": "small" }, "Network"), el("span", { "class": "password" }, hello.wifi.name)]), hello.wifi.password ? el("div", { "class": "words" }, [el("span", { "class": "small" }, "Password"), el("span", { "class": "password" }, hello.wifi.password)]) : null])]) : null,
       today && today.week !== undefined ? part("The rest of the week", today.week === null ? [events(null)] : today.week.filter(function (each) { return each.events.length; }).map(function (each) { return el("div", { "class": "card" }, [el("h3", {}, theDay(each.date)), el("ul", {}, each.events.map(event))]); })) : null,
       nothing() ? el("p", { "class": "quiet after" }, "There’s nothing on here for you yet. Ask " + host() + ".") : null,
-    ]);
+    ]));
   }
 
   // The router has given the phone a new address. What matters stays up while somebody says yes
@@ -233,7 +243,7 @@
   }
 
   function nothing() {
-    return live && day && !cleared && hello.allergies === undefined && !hello.call && !hello.emergency && !(hello.bedtimes || []).length && !hello.wifi && day.meals === undefined && day.today === undefined && day.week === undefined
+    return live && day && !cleared && hello.allergies === undefined && !hello.call && !hello.emergency && !(hello.bedtimes || []).length && !(hello.food || []).length && !(hello.children || []).length && !hello.wifi && day.meals === undefined && day.today === undefined && day.week === undefined
       && !(live.lights || []).length && !(live.music || []).length && !(live.heating || []).length;
   }
 
