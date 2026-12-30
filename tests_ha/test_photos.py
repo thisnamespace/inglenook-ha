@@ -16,6 +16,7 @@ from aiohttp.test_utils import TestServer
 from PIL import Image
 from pretend import linked  # noqa: F401  (a fixture)
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from settings import boxes, opened as page
 from test_day import home  # noqa: F401  (a fixture)
 from test_screen import screen  # noqa: F401  (a fixture)
 
@@ -189,10 +190,7 @@ def test_every_one_may_be_offered():
 
 async def test_the_owner_picks_whose_albums(hass, shared):
     assert await connector.Photos.found(hass) == {f"{shared.library.entry_id}/{GRAN}": "Our photos: albums shared with Gran", f"{shared.library.entry_id}/{JO}": "Our photos: albums shared with Jo"}
-    form = await hass.config_entries.options.async_init(shared.entry.entry_id)
-    (box,) = [each for each in form["data_schema"].schema if each == "services"]
-    (photos,) = [each for each in form["data_schema"].schema[box].schema.schema if each == "photos"]
-    assert photos.default() == [f"{shared.library.entry_id}/{JO}"]
+    assert boxes(await page(hass, shared.entry, "connections"))["photos"] == [f"{shared.library.entry_id}/{JO}"]
 
 
 async def test_the_list(hass, shared):
@@ -461,9 +459,7 @@ async def test_a_library_that_is_away(hass, shared):
     assert (await shared.do("photos.search", words="Ella"))["result"]["why"] == "not_reached"
     await hass.config_entries.async_unload(shared.library.entry_id)
     assert (await shared.do("photos.search", words="Ella"))["result"]["why"] == "not_reached"
-    form = await hass.config_entries.options.async_init(shared.entry.entry_id)  # and the settings still open, with who was picked
-    (box,) = [each for each in form["data_schema"].schema if each == "services"]
-    assert "photos" in form["data_schema"].schema[box].schema.schema
+    assert "photos" in boxes(await page(hass, shared.entry, "connections"))  # and the settings still open, with who was picked
 
 
 async def test_nothing_private_is_logged(shared, caplog):

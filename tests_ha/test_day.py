@@ -12,6 +12,7 @@ from homeassistant.core import Context
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
+from settings import box, boxes, opened, save  # noqa: F401
 from test_entity import _add, _none_called, _speaker_in
 from test_questions import _setup_hidden
 
@@ -258,8 +259,7 @@ async def test_the_homes_own_things_stay_at_home(hass, home, provider):
 async def test_choosing_a_name(hass, home, no_provider, name, error):
     await home()
     entry = hass.config_entries.async_entries(DOMAIN)[0]
-    form = await hass.config_entries.options.async_init(entry.entry_id)
-    done = await hass.config_entries.options.async_configure(form["flow_id"], {CONF_NAME: name})
+    done = await save(hass, entry, {CONF_NAME: name})
     if error:
         assert done["errors"] == {CONF_NAME: error}
     else:

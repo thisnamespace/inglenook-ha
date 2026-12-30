@@ -15,6 +15,7 @@ from homeassistant.helpers import area_registry as ar, entity_registry as er, is
 from homeassistant.helpers.group import GenericGroup
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from settings import box, boxes, opened, save  # noqa: F401
 from test_day import home  # noqa: F401  (a fixture)
 from test_frames import Lamp
 from test_links import _make as make_wall_link, _open as open_wall
@@ -996,44 +997,40 @@ async def test_the_settings(hass, visit):
     await visit()
     entry = entry_of(hass)
 
-    async def save(**more):
-        form = await hass.config_entries.options.async_init(entry.entry_id)
-        section = next(value for key, value in form["data_schema"].schema.items() if key == "guests")
-        typed = section.schema({"port": 8140})
-        done = await hass.config_entries.options.async_configure(form["flow_id"], {"screen": PICKED, "climate_min": 16, "climate_max": 21, **more.pop("rest", {}), "guests": {**typed, **more}})
-        await hass.async_block_till_done()
+    async def put(**more):
+        done = await save(hass, entry, {"screen": PICKED, "climate_min": 16, "climate_max": 21, **more.pop("rest", {}), "guests": {"on": True, "port": 8140, **more}})
         return done.get("errors") or done["type"]
 
-    assert await save(rest={"screen": {**PICKED, "on": False}}) == {"base": "guests_need_screen"}
-    form = await hass.config_entries.options.async_init(entry.entry_id)
-    no_limits = await hass.config_entries.options.async_configure(form["flow_id"], {"screen": PICKED, "guests": {"on": True, "port": 8140, **{kind: ["heating"] for kind in ("babysitter", "grandparent", "friend")}}})
+    assert await put(rest={"screen": {**PICKED, "on": False}}) == {"base": "guests_need_screen"}
+    hass.config_entries.async_update_entry(entry, options={key: value for key, value in entry.options.items() if key not in ("climate_min", "climate_max")})
+    no_limits = await save(hass, entry, {"guests": {"on": True, "port": 8140, **{kind: ["heating"] for kind in ("babysitter", "grandparent", "friend")}}})
     assert no_limits["errors"] == {"base": "guests_need_limits"}
     hass.config.country = "FR"  # no number is known there, and it isn't guessed
-    assert await save() == {"base": "guests_need_number"}
-    assert await save(rest={"safety": {"emergency_number": "15 or 112"}}) == {"base": "guests_need_number"}
+    assert await put() == {"base": "guests_need_number"}
+    assert await put(rest={"safety": {"emergency_number": "15 or 112"}}) == {"base": "guests_need_number"}
     hass.config.country = "GB"
     await settle(hass, guests={"grandparent": SETTINGS["babysitter"]})
     for left_out in ("babysitter", "grandparent"):
-        assert await save(allergies="Peanuts", **{left_out: ["today"]}) == {"base": "guests_allergies_not_shown"}
+        assert await put(allergies="Peanuts", **{left_out: ["today"]}) == {"base": "guests_allergies_not_shown"}
     # Typed, and nobody would see them. It's said once, and then it's up to the owner
-    form = await hass.config_entries.options.async_init(entry.entry_id)
-    typed = {"screen": PICKED, "guests": {"on": True, "port": 8140, "babysitter": ["today"], "grandparent": [], "friend": [], "allergies": "Peanuts", "bedtimes": []}}
+    form = await opened(hass, entry, "guests")
+    typed = {"on": True, "babysitter": ["today"], "grandparent": [], "friend": [], "told": {"allergies": "Peanuts", "bedtimes": []}}
     warned = await hass.config_entries.options.async_configure(form["flow_id"], typed)
     assert warned["errors"] == {"base": "guests_allergies_not_shown"}
     # One thing at a time, each once, and then it's kept as they left it
     also = await hass.config_entries.options.async_configure(form["flow_id"], typed)
     assert also["errors"] == {"base": "guests_children_not_shown"}
     kept = await hass.config_entries.options.async_configure(form["flow_id"], typed)
-    assert kept["type"] == "create_entry", kept["errors"]
+    assert kept["type"] == "menu", kept.get("errors")
     await hass.async_block_till_done()
-    assert await save() == "create_entry"  # and isn't brought up every time
+    assert await put() == "menu"  # and isn't brought up every time
     kitchen = ar.async_get(hass).async_get_area_by_name("Kitchen").id
-    assert await save(shared_rooms=[kitchen], rest={"children": {"older_rooms": [kitchen]}}) == {"base": "guests_childs_room"}
-    assert await save(address="http://guests.example.com") == {"base": "guests_address"}
-    assert await save(certificate="/ssl/a.pem") == {"base": "guests_certificate"}
-    assert await save(allergies="x" * 2001) == {"base": "guests_allergies"}
-    assert await save(children=[{"name": "Pip", "routine": "x" * 1001}]) == {"base": "guests_too_long"}
-    assert await save(food=[{"time": "10:00:00", "what": "Snack"}] * 21) == {"base": "guests_too_long"}
-    assert await save(port=hass.http.server_port) == {"base": "guests_port"} or hass.http.server_port < 1024
-    assert await save(on=False, bedtimes=[{"name": "Pip", "time": "19:00:00"}]) == "create_entry"
+    assert await put(shared_rooms=[kitchen], rest={"children": {"older_rooms": [kitchen]}}) == {"base": "guests_childs_room"}
+    assert await put(address="http://guests.example.com") == {"base": "guests_address"}
+    assert await put(certificate="/ssl/a.pem") == {"base": "guests_certificate"}
+    assert await put(allergies="x" * 2001) == {"base": "guests_allergies"}
+    assert await put(children=[{"name": "Pip", "routine": "x" * 1001}]) == {"base": "guests_too_long"}
+    assert await put(food=[{"time": "10:00:00", "what": "Snack"}] * 21) == {"base": "guests_too_long"}
+    assert await put(port=hass.http.server_port) == {"base": "guests_port"} or hass.http.server_port < 1024
+    assert await put(on=False, bedtimes=[{"name": "Pip", "time": "19:00:00"}]) == "menu"
     assert entry.options["guests"]["bedtimes"] == [{"name": "Pip", "time": "19:00:00"}]

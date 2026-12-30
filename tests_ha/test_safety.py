@@ -8,6 +8,7 @@ from homeassistant.components import conversation
 from homeassistant.core import Context
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar
+from settings import box, boxes, opened, save  # noqa: F401
 from test_day import _voice_assistant
 from test_entity import _speaker_in
 from test_detectors import until
@@ -221,8 +222,7 @@ async def test_nothing_private_is_said_in_another_room(hass, home):
 
 async def _options(hass, typed):
     entry = hass.config_entries.async_entries(DOMAIN)[0]
-    form = await hass.config_entries.options.async_init(entry.entry_id)
-    done = await hass.config_entries.options.async_configure(form["flow_id"], typed)
+    done = await save(hass, entry, typed)
     await hass.async_block_till_done()
     return done, entry
 
@@ -234,7 +234,7 @@ async def test_the_home_sets_its_own_numbers(hass, home):
         {CONF_SAFETY: {"phones": PARENTS[:1], "alert_emergency": True, "alert_crisis": False,
                        "emergency_number": "112", "listener": " Aunt Jo on 555 "}},
     )
-    assert done["type"] == "create_entry"
+    assert done["type"] == "menu"
     # Left blank means none, so the UK's isn't put back
     assert entry.options[CONF_SAFETY]["child_listener"] == ""
     said = await say("I want to die")

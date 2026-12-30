@@ -8,6 +8,7 @@ import pytest
 from homeassistant.helpers import area_registry as ar, entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import async_mock_service
+from settings import box, boxes, opened, save  # noqa: F401
 from test_entity import _add, _setup, _speaker_in
 
 from custom_components.inglenook import guard_check, manner
@@ -339,10 +340,8 @@ async def test_it_is_off_in_the_settings_and_can_be_ticked(hass, home):
     say, moved, _ = await home({})
     _cover(hass, "Kitchen blind", "blind", "Kitchen")
     entry = hass.config_entries.async_entries(DOMAIN)[0]
-    form = await hass.config_entries.options.async_init(entry.entry_id)
-    boxes = next(box for key, box in form["data_schema"].schema.items() if key == CONF_CONTROLS)
-    assert {"blinds", "fans"} <= set(boxes.config["options"])
-    await hass.config_entries.options.async_configure(form["flow_id"], {CONF_CONTROLS: ["blinds"]})
+    assert {"blinds", "fans"} <= set(box(await opened(hass, entry, "rooms"), CONF_CONTROLS).config["options"])
+    await save(hass, entry, {CONF_CONTROLS: ["blinds"]})
     await hass.async_block_till_done()
     assert await say("open the blinds") == "Opening the blinds"
     assert await say("open the garage door") == ROOM_REFUSAL

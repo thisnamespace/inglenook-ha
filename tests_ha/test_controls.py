@@ -10,6 +10,7 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import async_mock_service
 from test_entity import _add, _heating, _none_called, _setup, _speaker_in
 
+from settings import opened
 from custom_components.inglenook.brain import OFF
 from custom_components.inglenook.const import (
     CONF_ASKING,
@@ -112,14 +113,14 @@ async def test_a_picked_scene_edited_later_is_refused(hass, no_provider, members
 
 async def _form(hass):
     entry = hass.config_entries.async_entries(DOMAIN)[0]
-    return entry, await hass.config_entries.options.async_init(entry.entry_id)
+    return entry, await opened(hass, entry, "rooms")
 
 
 async def test_the_form_starts_with_todays_defaults(hass, no_provider):
     await _setup(hass)
     entry, form = await _form(hass)
     done = await hass.config_entries.options.async_configure(form["flow_id"], {})
-    assert done["type"] == "create_entry"
+    assert done["type"] == "menu"
     assert set(entry.options[CONF_CONTROLS]) == DEFAULT_CONTROLS
     assert entry.options[CONF_SCENES] == []
 
@@ -129,7 +130,7 @@ async def test_the_form_has_no_box_for_a_lock(hass, no_provider):
     _, form = await _form(hass)
     with pytest.raises(InvalidData):
         await hass.config_entries.options.async_configure(
-            form["flow_id"], {CONF_CONTROLS: ["locks"], CONF_DAILY_LIMIT: 5}
+            form["flow_id"], {CONF_CONTROLS: ["locks"]}
         )
 
 

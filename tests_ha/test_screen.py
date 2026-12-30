@@ -3,6 +3,7 @@ Invented people and events only."""
 import pytest
 from homeassistant.components.frontend import DATA_PANELS
 from homeassistant.components.todo import TodoItem, TodoItemStatus, TodoListEntityFeature
+from settings import box, boxes, opened, save  # noqa: F401
 from test_day import MARY, FakeCalendar, FakeList, home  # noqa: F401  (a fixture)
 
 from custom_components.inglenook import board as board_module
@@ -122,8 +123,7 @@ async def test_off_until_it_is_switched_on(hass, home, no_provider, picked):  # 
 async def test_switching_it_off_takes_the_page_and_the_data_away(hass, screen, no_provider):
     ask, _, _ = await screen()
     entry = hass.config_entries.async_entries(DOMAIN)[0]
-    form = await hass.config_entries.options.async_init(entry.entry_id)
-    await hass.config_entries.options.async_configure(form["flow_id"], {CONF_SCREEN: {**PICKED, "on": False}})
+    await save(hass, entry, {CONF_SCREEN: {**PICKED, "on": False}})
     await hass.async_block_till_done()
     assert PAGE not in hass.data[DATA_PANELS]
     assert (await ask())["error"]["code"] == "not_found"

@@ -7,6 +7,7 @@ the repo: Home Assistant stores the entry on the machine.
 from __future__ import annotations
 
 import re
+from collections import defaultdict
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlsplit
@@ -24,9 +25,6 @@ from homeassistant.helpers.selector import (
     BooleanSelector,
     EntitySelector,
     EntitySelectorConfig,
-    NumberSelector,
-    NumberSelectorConfig,
-    NumberSelectorMode,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -64,6 +62,7 @@ from .const import (
     CONF_DAILY_LIMIT,
     CONF_FAMILY,
     CONF_GUESTS,
+    CONF_GUESTS_ON,
     CONF_LEVEL,
     CONF_LISTS,
     CONF_MODEL,
@@ -78,6 +77,7 @@ from .const import (
     CONF_SAFETY,
     CONF_SCENES,
     CONF_PHONES,
+    CONF_PHONES_ON,
     CONF_PHONES_SPOKEN,
     CONF_PHONES_TAKE_DOWN,
     CONF_SERVICES,
@@ -113,7 +113,7 @@ from .const import (
     MODELS,
     PHONE,
 )
-from . import safety
+from . import safety, settings_menu as menu
 from .alerts import phones
 from .brain import key_problem
 from .controls import ALARMS, ANNOUNCE, CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_UPS, LISTEN, QUESTIONS, WATCH, WEB_SEARCH
@@ -123,7 +123,7 @@ from .levels import BALANCED, LEVELS
 from .link_flow import PhoneFlow, phones_form
 from .services_form import services_form, services_problem
 from .names import guessed
-from .permission import LEARN, MODES, TOPICS
+from .permission import DONT_ASK, EACH_TIME, LEARN, MODES, TOPICS
 from .persona import DEFAULT_NAME, valid_name
 from .phone_pins import async_take_down
 from .place_rule import valid_band
@@ -178,8 +178,10 @@ def _typed(user_input: dict[str, Any]) -> dict[str, str]:
     return {CONF_API_KEY: user_input.get(CONF_API_KEY, "").strip()}
 
 
-def _children_form(hass: HomeAssistant, kept: dict[str, Any]) -> section:
-    """The children's rooms. Everywhere else, it speaks so as to suit anyone."""
+def _children_form(hass: HomeAssistant, options: Mapping[str, Any]) -> section:
+    """The children's rooms. Everywhere else, it speaks so as to suit anyone. Their names are picked
+    from everyone at home, so nobody types one twice, and another can be added."""
+    kept = options.get(CONF_CHILDREN, {})
     return section(
         vol.Schema(
             {
@@ -193,8 +195,10 @@ def _children_form(hass: HomeAssistant, kept: dict[str, Any]) -> section:
                     CONF_VOICE_SENSORS, default=kept.get(CONF_VOICE_SENSORS, [])
                 ): EntitySelector(EntitySelectorConfig(domain="sensor", multiple=True)),
                 **{
-                    vol.Optional(key, default=kept.get(key, [])): TextSelector(
-                        TextSelectorConfig(multiple=True)
+                    vol.Optional(key, default=kept.get(key, [])): SelectSelector(
+                        SelectSelectorConfig(
+                            options=list(dict.fromkeys([*kept.get(key, []), *options.get(CONF_FAMILY, [])])), multiple=True, custom_value=True, mode=SelectSelectorMode.DROPDOWN
+                        )
                     )
                     for key in (CONF_YOUNGER_NAMES, CONF_OLDER_NAMES)
                 },
@@ -440,6 +444,11 @@ class InglenookConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         options = {**self._options, **({CONF_SAFETY: {safety.PHONES: chosen}} if chosen else {})}
         return self.async_create_entry(title="Inglenook", data=self._data, options=options)
 
+    async def async_on_create_entry(self, result: config_entries.ConfigFlowResult) -> config_entries.ConfigFlowResult:
+        """Straight on to the rest of the settings, so nobody has to go looking for them."""
+        more = await self.hass.config_entries.options.async_init(result["result"].entry_id)
+        return {**result, "next_flow": (config_entries.FlowType.OPTIONS_FLOW, more["flow_id"])}
+
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
@@ -523,157 +532,196 @@ class ChildFrameFlow(config_entries.ConfigSubentryFlow):
 
 
 class InglenookOptionsFlow(config_entries.OptionsFlow):
-    """What a room may use, and the limits on it."""
+    """A short menu, and a page for each row of it (settings_menu.py). A page is saved as it's
+    submitted, and the menu comes back, so nothing's lost by closing it and nothing has to be
+    done in one go."""
 
     def __init__(self) -> None:
         self._worried: set[str] | None = None
+        self._said = ""
+        self._opened: set[str] = set()  # pages just switched on, with the rest of their boxes to fill in
+        self._held: dict[str, Any] = {}  # what's been typed while a privacy level is looked over
 
-    async def async_step_init(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.ConfigFlowResult:
-        errors: dict[str, str] = {}
-        refused: list[str] = []
-        placeholders: dict[str, str] = {}
-        if self._worried is None:  # what they left like that last time isn't brought up again
-            self._worried = set(guests_worries(self.config_entry.options))
+    async def async_step_init(self, _input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
+        said, self._said = self._said, ""
+        return self.async_show_menu(step_id="init", menu_options=list(menu.PAGES), description_placeholders={"said": said, **_now(self.hass, self.config_entry)})
+
+    async def async_step_people(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
+        return await self._page(menu.PEOPLE, user_input)
+
+    async def async_step_rooms(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
+        return await self._page(menu.ROOMS, user_input)
+
+    async def async_step_connections(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
+        return await self._page(menu.CONNECTIONS, user_input)
+
+    async def async_step_screens(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
+        return await self._page(menu.SCREENS, user_input)
+
+    async def async_step_phones(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
+        return await self._page(menu.PHONES, user_input)
+
+    async def async_step_guests(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
+        return await self._page(menu.GUESTS, user_input)
+
+    async def async_step_ai(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
         level = user_input.pop(CONF_LEVEL, None) if user_input else None
-        if level:
-            # Tick the boxes and show them, so nothing is saved unseen
-            user_input = {**user_input, **_at_level(level)}
-        elif user_input is not None:
-            low, high = user_input.get(CONF_CLIMATE_MIN), user_input.get(CONF_CLIMATE_MAX)
-            refused = unsafe_scenes(self.hass, user_input.get(CONF_SCENES, []))
-            name = _tidy_name(self.hass, user_input.get(CONF_NAME, DEFAULT_NAME))
-            if name is None:
-                errors[CONF_NAME] = "bad_name"
-            elif not ((low is None and high is None) or valid_band(low, high)):
-                errors["base"] = "bad_band"
-            elif childrens_rooms(user_input) & set(user_input.get(CONF_SHARED, [])):
-                errors[CONF_SHARED] = "childs_room"
-            elif childrens_rooms(user_input) & set(user_input.get(CONF_PHONES, {}).get(CONF_PHONES_SPOKEN, [])):
-                errors["base"] = "childs_room_kept"
-            elif (send := user_input.get(CONF_SCREEN, {}).get(CONF_SCREEN_SEND)) and await async_valid(self.hass, send) is None:
-                errors["base"] = "bad_action"
-            elif wrong := guests_problem(self.hass, user_input):
-                errors["base"] = wrong
-            elif wrong := next((each for each in guests_worries(user_input) if each not in self._worried), None):
-                errors["base"] = wrong  # said once, and then it's up to them
-                self._worried.add(wrong)
-            elif refused:
-                errors[CONF_SCENES] = "bad_scene"
-            elif said := await services_problem(self.hass, user_input, self.config_entry.options):
-                errors["base"], placeholders = "services_script", said
-            elif not all(_SITE.fullmatch(_site(s)) for s in user_input.get(CONF_BLOCKED_SITES, [])):
-                errors[CONF_BLOCKED_SITES] = "bad_site"
+        if level:  # shown before it's kept, since it ticks boxes that are on another page
+            errors, _ = await self._wrong(menu.AI, self.config_entry.options, menu.merged(menu.AI, self.config_entry.options, user_input))
+            if not errors:
+                self._held = {**user_input, **_at_level(level)}
+                return await self.async_step_level()
+        return await self._page(menu.AI, user_input)
+
+    async def async_step_level(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
+        """What a privacy level would tick, to look over and change."""
+        if user_input is None:
+            boxes = _top_boxes(self.hass, self._held)
+            return self.async_show_form(step_id="level", data_schema=vol.Schema({marker: box for marker, box in boxes.items() if marker in (CONF_CONTROLS, CONF_ASKING)}))
+        page = {key: value for key, value in self._held.items() if key != CONF_CONTROLS} | {CONF_ASKING: user_input[CONF_ASKING]}
+        options = {**self.config_entry.options, CONF_CONTROLS: user_input[CONF_CONTROLS]}
+        return await self._page(menu.AI, page, options)
+
+    async def async_step_safety(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
+        return await self._page(menu.SAFETY, user_input)
+
+    async def _page(self, page: str, user_input: dict[str, Any] | None, options: Mapping[str, Any] | None = None) -> config_entries.ConfigFlowResult:
+        was = self.config_entry.options
+        options = was if options is None else options
+        on, errors, about = menu.is_on(page, was) or page in self._opened, {}, {}
+        if user_input is not None:
+            options = menu.merged(page, options, user_input, on=on)
+            if menu.is_on(page, options) and not on:
+                self._opened.add(page)  # now it's on, there's more to ask
+                on = True
             else:
-                user_input[CONF_NAME] = name
-                if CONF_SAFETY in user_input:  # cleared means none, not the default
-                    lines = (safety.NUMBER, safety.GAS_LINE, safety.LISTENER, safety.CHILD_LISTENER, safety.HARM_HELPLINE)
-                    given = user_input[CONF_SAFETY]
-                    user_input[CONF_SAFETY] = {
-                        **given, **{line: given.get(line, "").strip() for line in lines}
-                    }
-                user_input[CONF_BLOCKED_SITES] = [
-                    _site(s) for s in user_input.get(CONF_BLOCKED_SITES, [])
-                ]
-                await async_take_down(self.hass, user_input.get(CONF_PHONES, {}).pop(CONF_PHONES_TAKE_DOWN, []))
-                return self.async_create_entry(title="", data=user_input)
-        current = user_input or self.config_entry.options
-        schema = vol.Schema(
-            {
-                vol.Required(
-                    CONF_NAME, default=current.get(CONF_NAME, DEFAULT_NAME)
-                ): TextSelector(),
-                vol.Optional(CONF_LEVEL): _level_box(),
-                vol.Required(
-                    CONF_CONTROLS,
-                    default=[c for c in BOXES if c in current.get(CONF_CONTROLS, DEFAULT_CONTROLS)],
-                ): SelectSelector(
-                    SelectSelectorConfig(
-                        options=BOXES,
-                        multiple=True,
-                        mode=SelectSelectorMode.LIST,
-                        translation_key=CONF_CONTROLS,
-                    )
-                ),
-                vol.Required(
-                    CONF_ASKING, default=current.get(CONF_ASKING, LEARN)
-                ): SelectSelector(
-                    SelectSelectorConfig(
-                        options=list(MODES),
-                        mode=SelectSelectorMode.DROPDOWN,
-                        translation_key=CONF_ASKING,
-                    )
-                ),
-                **{
-                    vol.Optional(key, default=current.get(key, [])): SelectSelector(
-                        SelectSelectorConfig(
-                            options=list(TOPICS),
-                            multiple=True,
-                            mode=SelectSelectorMode.DROPDOWN,
-                            translation_key="topics",
-                        )
-                    )
-                    for key in (CONF_ALWAYS, CONF_NEVER)
-                },
-                vol.Optional(
-                    CONF_CALENDARS, default=current.get(CONF_CALENDARS, [])
-                ): EntitySelector(EntitySelectorConfig(domain="calendar", multiple=True)),
-                vol.Optional(
-                    CONF_LISTS, default=current.get(CONF_LISTS, [])
-                ): EntitySelector(EntitySelectorConfig(domain="todo", multiple=True)),
-                vol.Optional(
-                    CONF_SCENES, default=current.get(CONF_SCENES, [])
-                ): EntitySelector(EntitySelectorConfig(domain="scene", multiple=True)),
-                vol.Optional(
-                    CONF_CLIMATE_MIN,
-                    description={"suggested_value": current.get(CONF_CLIMATE_MIN)},
-                ): vol.Coerce(float),
-                vol.Optional(
-                    CONF_CLIMATE_MAX,
-                    description={"suggested_value": current.get(CONF_CLIMATE_MAX)},
-                ): vol.Coerce(float),
-                vol.Required(
-                    CONF_MODEL,
-                    default=model if (model := current.get(CONF_MODEL)) in MODELS else DEFAULT_MODEL,
-                ): SelectSelector(
-                    SelectSelectorConfig(
-                        options=list(MODELS),
-                        mode=SelectSelectorMode.DROPDOWN,
-                        translation_key=CONF_MODEL,
-                    )
-                ),
-                vol.Required(
-                    CONF_DAILY_LIMIT,
-                    default=current.get(CONF_DAILY_LIMIT, DEFAULT_DAILY_LIMIT),
-                ): vol.All(vol.Coerce(int), vol.Range(min=0, max=500)),
-                vol.Optional(
-                    CONF_FAMILY, default=current.get(CONF_FAMILY, guessed(self.hass))
-                ): TextSelector(TextSelectorConfig(multiple=True)),
-                vol.Optional(
-                    CONF_PRIVATE_WORDS, default=current.get(CONF_PRIVATE_WORDS, [])
-                ): TextSelector(TextSelectorConfig(multiple=True)),
-                vol.Optional(
-                    CONF_BLOCKED_SITES, default=current.get(CONF_BLOCKED_SITES, [])
-                ): TextSelector(TextSelectorConfig(multiple=True)),
-                vol.Optional(
-                    CONF_SHARED, default=current.get(CONF_SHARED, [])
-                ): AreaSelector(AreaSelectorConfig(multiple=True)),
-                vol.Optional(CONF_SCREEN): _screen_form(current.get(CONF_SCREEN, {})),
-                vol.Optional(CONF_ALOUD): _aloud_form(current),
-                vol.Optional(CONF_CAMERAS): _cameras_form(current.get(CONF_CAMERAS, {})),
-                vol.Optional(CONF_CHILDREN): _children_form(
-                    self.hass, current.get(CONF_CHILDREN, {})
-                ),
-                vol.Optional(CONF_SAFETY): _safety_form(self.hass, current.get(CONF_SAFETY, {})),
-                vol.Optional(CONF_GUESTS): guests_form(current),
-                vol.Optional(CONF_PHONES): phones_form(self.hass, current.get(CONF_PHONES, {})),
-                vol.Optional(CONF_SERVICES): await services_form(self.hass, current.get(CONF_SERVICES, {})),
-            }
-        )
-        return self.async_show_form(
-            step_id="init",
-            data_schema=schema,
-            errors=errors,
-            description_placeholders={"scenes": ", ".join(refused), **placeholders},
-        )
+                errors, about = await self._wrong(page, was, options)
+                if not errors:
+                    self._keep(options)
+                    self._opened.discard(page)
+                    return await self.async_step_init()
+        return self.async_show_form(step_id=page, data_schema=menu.form(page, await self._every_box(options), on), errors=errors, description_placeholders=about)
+
+    def _keep(self, options: dict[str, Any]) -> None:
+        down = options.get(CONF_PHONES, {}).pop(CONF_PHONES_TAKE_DOWN, [])
+        if down:
+            self.hass.async_create_task(async_take_down(self.hass, down), "Taking down pictures that phones pinned")
+        self.hass.config_entries.async_update_entry(self.config_entry, options=options)
+        self._said = "**Saved.** "
+
+    async def _every_box(self, options: Mapping[str, Any]) -> dict[str | None, vol.Schema]:
+        """All the boxes there are, by the part of the options they're kept in."""
+        return {
+            None: vol.Schema(_top_boxes(self.hass, options)),
+            CONF_SCREEN: _screen_form(options.get(CONF_SCREEN, {})).schema,
+            CONF_ALOUD: _aloud_form(options).schema,
+            CONF_CAMERAS: _cameras_form(options.get(CONF_CAMERAS, {})).schema,
+            CONF_CHILDREN: _children_form(self.hass, options).schema,
+            CONF_SAFETY: _safety_form(self.hass, options.get(CONF_SAFETY, {})).schema,
+            CONF_GUESTS: guests_form(options).schema,
+            CONF_PHONES: phones_form(self.hass, options.get(CONF_PHONES, {})).schema,
+            CONF_SERVICES: (await services_form(self.hass, options.get(CONF_SERVICES, {}))).schema,
+        }
+
+    async def _wrong(self, page: str, was: Mapping[str, Any], options: dict[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
+        """What's wrong with these, each with the boxes to look at. Something that was wrong before,
+        and has nothing to do with this page, doesn't stop this one being saved."""
+        if self._worried is None:  # what they left like that last time isn't brought up again
+            self._worried = set(guests_worries(was))
+        if page == menu.ROOMS:
+            name = _tidy_name(self.hass, options.get(CONF_NAME, DEFAULT_NAME))
+            if name is None:
+                return {CONF_NAME: "bad_name"}, {}
+            options[CONF_NAME] = name
+            if refused := unsafe_scenes(self.hass, options.get(CONF_SCENES, [])):
+                return {CONF_SCENES: "bad_scene"}, {"scenes": ", ".join(refused)}
+        if page == menu.AI:
+            if not all(_SITE.fullmatch(_site(each)) for each in options.get(CONF_BLOCKED_SITES, [])):
+                return {"base": "bad_site"}, {}
+            options[CONF_BLOCKED_SITES] = [_site(each) for each in options.get(CONF_BLOCKED_SITES, [])]
+        if page == menu.SAFETY:  # cleared means none, not the default
+            lines = (safety.NUMBER, safety.GAS_LINE, safety.LISTENER, safety.CHILD_LISTENER, safety.HARM_HELPLINE)
+            kept = options.setdefault(CONF_SAFETY, {})
+            kept.update({line: (kept.get(line) or "").strip() for line in lines})
+        if page == menu.SCREENS and (send := options.get(CONF_SCREEN, {}).get(CONF_SCREEN_SEND)) and await async_valid(self.hass, send) is None:
+            return {"base": "bad_action"}, {}
+        if page == menu.CONNECTIONS and (said := await services_problem(self.hass, options, was)):
+            return {"base": "services_script"}, said
+        # The rest is about two pages at once, so whichever is changed last hears of it
+        now, before = (self._between_pages(each) for each in (options, was))
+        for wrong in now:
+            if wrong not in before or page == _ABOUT[wrong]:
+                return {"base": wrong}, {}
+        if page == menu.GUESTS and (worry := next((each for each in guests_worries(options) if each not in self._worried), None)):
+            self._worried.add(worry)  # said once, and then it's up to them
+            return {"base": worry}, {}
+        return {}, {}
+
+    def _between_pages(self, options: Mapping[str, Any]) -> list[str]:
+        low, high = options.get(CONF_CLIMATE_MIN), options.get(CONF_CLIMATE_MAX)
+        found = [] if (low is None and high is None) or valid_band(low, high) else ["bad_band"]
+        if childrens_rooms(options) & set(options.get(CONF_SHARED, [])):
+            found.append("childs_room")
+        if childrens_rooms(options) & set(options.get(CONF_PHONES, {}).get(CONF_PHONES_SPOKEN, [])):
+            found.append("childs_room_kept")
+        return [*found, *([wrong] if (wrong := guests_problem(self.hass, options)) else [])]
+
+
+# The page that each of these is most about. All the rest are about the guests'
+_ABOUT = defaultdict(lambda: menu.GUESTS, bad_band=menu.ROOMS, childs_room=menu.ROOMS, childs_room_kept=menu.PHONES)
+
+
+def _many(number: int, one: str, more: str | None = None) -> str:
+    return f"{number or 'No'} {one if number == 1 else more or one + 's'}"
+
+
+def _now(hass: HomeAssistant, entry: config_entries.ConfigEntry) -> dict[str, str]:
+    """A few words for each row of the menu, so it says how things are without opening it."""
+    options = entry.options
+    screen, phones, guests, safe, services = (options.get(each, {}) for each in (CONF_SCREEN, CONF_PHONES, CONF_GUESTS, CONF_SAFETY, CONF_SERVICES))
+    children, linked = childrens_rooms(options), [each for each in entry.subentries.values() if each.subentry_type == PHONE]
+    calendars = {*options.get(CONF_CALENDARS, []), *(each for key in (CONF_SCREEN_CALENDARS, CONF_SCREEN_MEALS) for each in screen.get(key, []))}
+    lists = {*options.get(CONF_LISTS, []), *(each for key in (CONF_SCREEN_CHORES, CONF_SCREEN_SHOPPING) for each in screen.get(key, []))}
+    asks, look = {EACH_TIME: "Asks every time", DONT_ASK: "Looks things up without asking"}, {"cork": "Corkboard", "framed": "Framed board"}
+    limit, offered = options.get(CONF_DAILY_LIMIT, DEFAULT_DAILY_LIMIT), sum(1 for each in services.values() if each)
+    return {
+        "people": ", ".join([_many(len(options.get(CONF_FAMILY, [])), "person", "people"), *([_many(len(children), "child's room", "children's rooms")] if children else [])]),
+        "rooms": f"Called {options.get(CONF_NAME, DEFAULT_NAME)}. {_many(len(options.get(CONF_CONTROLS, DEFAULT_CONTROLS)), 'thing')} a room may do",
+        "connections": ", ".join([_many(len(calendars), "calendar"), _many(len(lists), "list").lower(), *([_many(offered, "kind of service", "kinds of service")] if offered else [])]),
+        "screens": look.get(screen.get(CONF_SCREEN_LOOK, "cork"), "A picture for the season") if screen.get(CONF_SCREEN_ON) else "Off",
+        "phones": (_many(len(linked), "phone") + " linked") if phones.get(CONF_PHONES_ON) else "Off",
+        "guests": "Can be let in" if guests.get(CONF_GUESTS_ON) else "Off",
+        "ai": "No AI" if not entry.data.get(CONF_API_KEY) or not limit else f"{asks.get(options.get(CONF_ASKING), 'Asks first')}, up to {limit} a day",
+        "safety": _many(len(safe.get(safety.PHONES, [])), "phone") + " to alert",
+    }
+
+
+def _top_boxes(hass: HomeAssistant, current: Mapping[str, Any]) -> dict[Any, Any]:
+    """The settings that aren't in a part of their own."""
+    return {
+        vol.Required(CONF_NAME, default=current.get(CONF_NAME, DEFAULT_NAME)): TextSelector(),
+        vol.Optional(CONF_LEVEL): _level_box(),
+        vol.Required(CONF_CONTROLS, default=[c for c in BOXES if c in current.get(CONF_CONTROLS, DEFAULT_CONTROLS)]): SelectSelector(
+            SelectSelectorConfig(options=BOXES, multiple=True, mode=SelectSelectorMode.LIST, translation_key=CONF_CONTROLS)
+        ),
+        vol.Required(CONF_ASKING, default=current.get(CONF_ASKING, LEARN)): SelectSelector(
+            SelectSelectorConfig(options=list(MODES), mode=SelectSelectorMode.DROPDOWN, translation_key=CONF_ASKING)
+        ),
+        **{
+            vol.Optional(key, default=current.get(key, [])): SelectSelector(
+                SelectSelectorConfig(options=list(TOPICS), multiple=True, mode=SelectSelectorMode.DROPDOWN, translation_key="topics")
+            )
+            for key in (CONF_ALWAYS, CONF_NEVER)
+        },
+        vol.Optional(CONF_CALENDARS, default=current.get(CONF_CALENDARS, [])): EntitySelector(EntitySelectorConfig(domain="calendar", multiple=True)),
+        vol.Optional(CONF_LISTS, default=current.get(CONF_LISTS, [])): EntitySelector(EntitySelectorConfig(domain="todo", multiple=True)),
+        vol.Optional(CONF_SCENES, default=current.get(CONF_SCENES, [])): EntitySelector(EntitySelectorConfig(domain="scene", multiple=True)),
+        **{vol.Optional(key, description={"suggested_value": current.get(key)}): vol.Coerce(float) for key in (CONF_CLIMATE_MIN, CONF_CLIMATE_MAX)},
+        vol.Required(CONF_MODEL, default=model if (model := current.get(CONF_MODEL)) in MODELS else DEFAULT_MODEL): SelectSelector(
+            SelectSelectorConfig(options=list(MODELS), mode=SelectSelectorMode.DROPDOWN, translation_key=CONF_MODEL)
+        ),
+        vol.Required(CONF_DAILY_LIMIT, default=current.get(CONF_DAILY_LIMIT, DEFAULT_DAILY_LIMIT)): vol.All(vol.Coerce(int), vol.Range(min=0, max=500)),
+        vol.Optional(CONF_FAMILY, default=current.get(CONF_FAMILY, guessed(hass))): TextSelector(TextSelectorConfig(multiple=True)),
+        **{vol.Optional(key, default=current.get(key, [])): TextSelector(TextSelectorConfig(multiple=True)) for key in (CONF_PRIVATE_WORDS, CONF_BLOCKED_SITES)},
+        vol.Optional(CONF_SHARED, default=current.get(CONF_SHARED, [])): AreaSelector(AreaSelectorConfig(multiple=True)),
+    }
