@@ -112,11 +112,14 @@ async def test_a_blind_that_becomes_a_door_stops_moving(hass, home):
     assert len(moved) == 2
 
 
-async def test_a_group_with_a_door_in_it(hass, home):
+@pytest.mark.parametrize("says", ["entity_id", "group_entities"])  # by who made the group
+async def test_a_group_with_a_door_in_it(hass, home, says):
     say, moved, _ = await home()
     blind = _cover(hass, "Kitchen blind", "blind", "Kitchen")
     garage = _cover(hass, "Big door", "garage", "Garage")
     _cover(hass, "All blinds", "blind", "Kitchen", holds=[blind, garage])
+    state = hass.states.get("cover.all_blinds")
+    hass.states.async_set(state.entity_id, state.state, {**{key: value for key, value in state.attributes.items() if key != "entity_id"}, says: [blind, garage]})
     for text in ("open the all blinds", "open the blinds", "open all blinds"):
         assert await say(text) == ROOM_REFUSAL
     assert moved == []

@@ -36,7 +36,9 @@ def async_may_move(hass: HomeAssistant, entity_id: str, _inside: frozenset[str] 
     state, entry = hass.states.get(entity_id), er.async_get(hass).async_get(entity_id)
     if state is None or state.domain != "cover" or entity_id in _inside:
         return False
-    parts = state.attributes.get(ATTR_ENTITY_ID)  # it's a group
+    # A group says what's in it in one of two ways, by who made it
+    inside = [state.attributes[key] for key in (ATTR_ENTITY_ID, "group_entities") if key in state.attributes]
+    parts = None if not inside else [each for found in inside for each in ([found] if isinstance(found, str) else found or [])]
     names = intent.async_get_entity_aliases(hass, entry, state=state)
     return may_move(
         state.attributes.get(ATTR_DEVICE_CLASS),
