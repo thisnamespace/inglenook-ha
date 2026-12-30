@@ -3,6 +3,7 @@ acme==5.7.0
 aiodhcpwatcher==1.2.7
 aiodiscover==3.3.2
 aiodns==4.0.4
+aiofiles==25.1.0
 aiogithubapi==26.0.0
 aiohappyeyeballs==2.7.1
 aiohasupervisor==0.11.0
