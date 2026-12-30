@@ -22,20 +22,24 @@ STICKERS = {
     "Food": "cupcake ice-cream soft-ice-cream birthday-cake doughnut cookie lollipop candy chocolate-bar popcorn pizza strawberry watermelon pineapple banana cherries red-apple grapes pancakes waffle bubble-tea",
     "Things": "crown gem-stone magic-wand balloon party-popper wrapped-gift teddy-bear trophy sports-medal guitar drum trumpet maracas musical-notes artist-palette crayon kite yo-yo puzzle-piece soccer-ball basketball tennis skateboard roller-skate bicycle racing-car fire-engine tractor steam-locomotive airplane helicopter hot-air-balloon castle ferris-wheel carousel-horse circus-tent tent snowman snowflake umbrella-with-rain-drops red-heart sparkling-heart ballet-shoes top-hat sunglasses",
 }
-# Chores to pick from, and the picture for each. A child of three can't read yet, so no two
-# little ones share a picture
+# Chores to pick from by rough age, and the picture for each. The first six of each are what a
+# new chart can start with, so none of those needs a pet or an instrument. Many of the youngest
+# can't read yet, so no two chores in a group share a picture
 IDEAS = {
-    "For little ones": {
-        "Brush teeth": "toothbrush", "Bath time": "bathtub", "Get dressed": "t-shirt", "Big toilet": "toilet", "Wash hands": "soap", "Brush hair": "hair-pick",
-        "Pyjamas on": "last-quarter-moon-face", "Socks on": "socks", "Shoes on": "running-shoe", "Coat on": "coat", "Tidy toys": "teddy-bear", "Story time": "open-book",
-        "Into bed": "bed", "Stay in bed": "sleeping-face", "Sit at the table": "chair", "Drink water": "cup-with-straw", "Blow nose": "nose", "Good listening": "ear",
-        "Share toys": "handshake", "Gentle hands": "waving-hand", "Be kind": "red-heart", "Say please": "speech-balloon", "Hold hands outside": "children-crossing", "Into the car seat": "automobile",
-        "Clothes in the basket": "basket", "Help with shopping": "shopping-bags", "Water plants": "potted-plant", "Feed the cat": "cat-face", "Feed the dog": "dog-face",
+    "About 2 to 4": {
+        "Brush teeth": "toothbrush", "Bath time": "bathtub", "Big toilet": "toilet", "Get dressed": "t-shirt", "Eat breakfast": "bowl-with-spoon", "Tidy toys": "teddy-bear",
+        "Wash hands": "soap", "Brush hair": "hair-pick", "Pyjamas on": "last-quarter-moon-face", "Socks on": "socks", "Shoes on": "running-shoe", "Coat on": "coat",
+        "Story time": "open-book", "Into bed": "bed", "Stay in bed": "sleeping-face", "Sit at the table": "chair", "Drink water": "cup-with-straw", "Blow nose": "nose",
+        "Good listening": "ear", "Share toys": "handshake", "Gentle hands": "waving-hand", "Be kind": "red-heart", "Say please": "speech-balloon", "Hold hands outside": "children-crossing",
+        "Into the car seat": "automobile", "Clothes in the basket": "basket", "Help with shopping": "shopping-bags", "Water plants": "potted-plant",
     },
-    "For bigger ones": {
-        "Make bed": "bed", "Reading": "open-book", "Homework": "pencil", "Shower": "shower", "Pack school bag": "backpack", "Hang up coat": "coat", "Lay the table": "fork-and-knife-with-plate",
-        "Eat breakfast": "bowl-with-spoon", "Lunch box": "sandwich", "Wash up": "sponge", "Empty the bin": "wastebasket", "Sweep up": "broom", "Feed the rabbit": "rabbit-face", "Feed the fish": "fish",
-        "Piano": "musical-keyboard", "Guitar": "guitar", "Violin": "violin", "Bed on time": "crescent-moon",
+    "About 5 to 7": {
+        "Make bed": "bed", "Reading": "open-book", "Pack school bag": "backpack", "Hang up coat": "coat", "Lay the table": "fork-and-knife-with-plate", "Bed on time": "crescent-moon",
+        "Feed the cat": "cat-face", "Feed the dog": "dog-face", "Feed the rabbit": "rabbit-face", "Feed the fish": "fish",
+    },
+    "About 8 to 11": {
+        "Homework": "pencil", "Shower": "shower", "Wash up": "sponge", "Empty the bin": "wastebasket", "Sweep up": "broom", "Lunch box": "sandwich",
+        "Piano": "musical-keyboard", "Guitar": "guitar", "Violin": "violin",
     },
 }
 # The words that bring a picture up when somebody types a chore of their own. The first that
@@ -132,8 +136,7 @@ def main():
     assert len(set(every)) == len(every)
     things = list(dict.fromkeys([*CHORES, *REWARDS]))
     assert all(picture in CHORES for ideas in IDEAS.values() for picture in ideas.values())
-    little = list(IDEAS["For little ones"].values())
-    assert len(set(little)) == len(little)
+    assert all(len(set(ideas.values())) == len(ideas) for ideas in IDEAS.values())
     for kind, names in (("stickers", every), ("things", things)):
         shutil.rmtree(OUT / kind, ignore_errors=True)
         (OUT / kind).mkdir(parents=True)

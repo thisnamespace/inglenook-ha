@@ -106,6 +106,41 @@ test("chores are swapped with a tap, never more than six", async () => {
   assert.ok(!made.busy);
 });
 
+const AGES = { "About 2 to 4": ["Teeth", "Bath", "Toilet", "Dressed", "Breakfast", "Toys", "Socks"], "About 5 to 7": ["Bed", "Reading", "Bag", "Coat", "Table", "Lights", "Fish"] };
+const byAge = (made) => { made.ideas = Object.fromEntries(Object.entries(AGES).map(([age, some]) => [age, some.map((text) => ({ text, picture: "bed" }))])); };
+
+test("ideas are by age, one list at a time, and a chore from another stays chosen", async () => {
+  const { press, keyed, made } = await sheet({ children: [child({ chores: [{ text: "Reading", week: [], picture: "bed" }] })] });
+  byAge(made);
+  press("swap");
+  assert.equal(keyed("age About 5 to 7").getAttribute("aria-pressed"), "true"); // where most of theirs are
+  assert.equal(keyed("choice Bath"), undefined);
+  assert.equal(keyed("start"), undefined); // they've a chart already
+  press("choice Fish");
+  press("age About 2 to 4");
+  assert.ok(keyed("choice Bath"));
+  assert.equal(keyed("choice Coat"), undefined);
+  assert.deepEqual(made.swapping.chosen, ["Reading", "Fish"]);
+  assert.equal(keyed("choice Fish").getAttribute("aria-pressed"), "true");
+});
+
+test("a new chart can start with six, which are only a start", async () => {
+  const { press, did, wait, made } = await sheet({ children: [child({ chores: [], known: [] })] });
+  byAge(made);
+  press("swap");
+  press("choice Socks"); // tapped first, so it stays
+  press("start");
+  assert.deepEqual(made.swapping.chosen, ["Socks", "Teeth", "Bath", "Toilet", "Dressed", "Breakfast"]);
+  press("age About 5 to 7");
+  press("start"); // these take the place of the other age's
+  assert.deepEqual(made.swapping.chosen, ["Socks", "Bed", "Reading", "Bag", "Coat", "Table"]);
+  press("choice Bag");
+  assert.equal(did().length, 0); // nothing until it's saved
+  press("save");
+  await wait(1);
+  assert.deepEqual(did(), [["/chores", { child: "e", chores: ["Socks", "Bed", "Reading", "Coat", "Table"] }]]);
+});
+
 test("changing nothing after all", async () => {
   const { press, did, made } = await sheet();
   for (const each of ["swap", "presents"]) {

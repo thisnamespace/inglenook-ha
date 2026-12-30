@@ -253,18 +253,19 @@
   "wrapped-gift"
  ],
  "ideas": {
-  "For little ones": {
+  "About 2 to 4": {
    "Brush teeth": "toothbrush",
    "Bath time": "bathtub",
-   "Get dressed": "t-shirt",
    "Big toilet": "toilet",
+   "Get dressed": "t-shirt",
+   "Eat breakfast": "bowl-with-spoon",
+   "Tidy toys": "teddy-bear",
    "Wash hands": "soap",
    "Brush hair": "hair-pick",
    "Pyjamas on": "last-quarter-moon-face",
    "Socks on": "socks",
    "Shoes on": "running-shoe",
    "Coat on": "coat",
-   "Tidy toys": "teddy-bear",
    "Story time": "open-book",
    "Into bed": "bed",
    "Stay in bed": "sleeping-face",
@@ -280,29 +281,30 @@
    "Into the car seat": "automobile",
    "Clothes in the basket": "basket",
    "Help with shopping": "shopping-bags",
-   "Water plants": "potted-plant",
-   "Feed the cat": "cat-face",
-   "Feed the dog": "dog-face"
+   "Water plants": "potted-plant"
   },
-  "For bigger ones": {
+  "About 5 to 7": {
    "Make bed": "bed",
    "Reading": "open-book",
-   "Homework": "pencil",
-   "Shower": "shower",
    "Pack school bag": "backpack",
    "Hang up coat": "coat",
    "Lay the table": "fork-and-knife-with-plate",
-   "Eat breakfast": "bowl-with-spoon",
-   "Lunch box": "sandwich",
+   "Bed on time": "crescent-moon",
+   "Feed the cat": "cat-face",
+   "Feed the dog": "dog-face",
+   "Feed the rabbit": "rabbit-face",
+   "Feed the fish": "fish"
+  },
+  "About 8 to 11": {
+   "Homework": "pencil",
+   "Shower": "shower",
    "Wash up": "sponge",
    "Empty the bin": "wastebasket",
    "Sweep up": "broom",
-   "Feed the rabbit": "rabbit-face",
-   "Feed the fish": "fish",
+   "Lunch box": "sandwich",
    "Piano": "musical-keyboard",
    "Guitar": "guitar",
-   "Violin": "violin",
-   "Bed on time": "crescent-moon"
+   "Violin": "violin"
   }
  },
  "often": [

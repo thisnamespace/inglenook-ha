@@ -35,3 +35,15 @@ def test_the_frames_own_settings_ask_for_nothing_but_the_picture_and_lamps():
     assert not re.search(r"^api:", settings, re.M) and "!secret frame_address" in settings
     assert set(re.findall(r"what: (\w+)\}", settings)) == {"toggle", "brighter", "dimmer"}
     assert json.loads((FOLDER / "frame/stickers.json").read_text())
+
+
+def test_there_are_chores_for_each_age_and_six_to_start_with():
+    ideas = json.loads((FOLDER / "frame/stickers.json").read_text())["ideas"]
+    assert list(ideas) == ["About 2 to 4", "About 5 to 7", "About 8 to 11"]
+    every = [text.casefold() for some in ideas.values() for text in some]
+    assert len(every) == len(set(every)) == 47
+    for some in ideas.values():
+        first = list(some)[:6]
+        assert len(first) == 6
+        # Not every home has a pet or a piano
+        assert not re.search(r"\bfeed\b|piano|guitar|violin", " ".join(first), re.I)

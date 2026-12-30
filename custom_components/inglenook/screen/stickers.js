@@ -223,7 +223,28 @@ export class StickerSheet {
   _swap() {
     const { child } = this;
     this.trouble = null;
-    this.swapping = { chosen: child.chores.map(({ text }) => text), typed: "" };
+    this.swapping = { chosen: child.chores.map(({ text }) => text), typed: "", started: [], age: this._age() };
+    this.changed();
+    this.using();
+  }
+
+  /** The ages to open at: whichever has most of the chores they've got now. Nobody is asked how
+   * old a child is, and every age is there for every child. */
+  _age() {
+    const now = new Set(this.child.chores.map(({ text }) => text.toLowerCase()));
+    const fits = ([, some]) => some.filter(({ text }) => now.has(text.toLowerCase())).length;
+    return Object.entries(this.ideas).reduce((best, each) => (best && fits(best) >= fits(each) ? best : each), null)?.[0];
+  }
+
+  /** The first six for that age, on a chart with nothing on it yet. What's been tapped already
+   * stays, and another age's six take the place of these. */
+  _start() {
+    const { swapping } = this;
+    const six = this.ideas[swapping.age].slice(0, MOST_CHORES).map(({ text }) => text);
+    const tapped = swapping.chosen.filter((each) => !swapping.started.includes(each));
+    swapping.chosen = [...new Set([...tapped, ...six])].slice(0, MOST_CHORES);
+    swapping.started = swapping.chosen.filter((each) => !tapped.includes(each));
+    this.trouble = null;
     this.changed();
     this.using();
   }
@@ -262,14 +283,20 @@ export class StickerSheet {
     const save = async () => {
       if (await this._do("/chores", { chores: swapping.chosen })) { this.swapping = null; this.changed(); }
     };
+    const choices = ([kind, some]) => el("section", { class: "group" }, el("h2", {}, kind), el("div", { class: "choices" }, some.map(({ text, picture }) => el("div", { class: "choice" },
+      el("button", { type: "button", "data-key": `choice ${text}`, "aria-pressed": String(swapping.chosen.includes(text)), onclick: tap(text) }, this._thing(picture), text),
+      own.has(text) && !ideas.has(text.toLowerCase()) ? el("button", { type: "button", class: "drop", "data-key": `drop ${text}`, "aria-label": `Forget ${text}`, onclick: () => { swapping.chosen = swapping.chosen.filter((each) => each !== text); this._do("/forget_chore", { chore: text }); } }, "×") : null))));
+    const all = this._choices(), ages = Object.keys(this.ideas);
     return el("div", { class: "over change", role: "dialog", "aria-label": "Swap chores" },
       el("h1", {}, `${child.name}’s chores`),
       el("div", { class: "adding" },
         valued(el("input", { type: "text", maxlength: "40", placeholder: "One of your own", "aria-label": "One of your own", "data-key": "own", oninput: (event) => { swapping.typed = event.target.value; this.using(); }, onkeydown: (event) => { if (event.key === "Enter") add(); } }), swapping.typed),
         el("button", { type: "button", class: "plain", "data-key": "add", onclick: add }, "Add")),
-      this._choices().map(([kind, some]) => el("section", { class: "group" }, el("h2", {}, kind), el("div", { class: "choices" }, some.map(({ text, picture }) => el("div", { class: "choice" },
-        el("button", { type: "button", "data-key": `choice ${text}`, "aria-pressed": String(swapping.chosen.includes(text)), onclick: tap(text) }, this._thing(picture), text),
-        own.has(text) && !ideas.has(text.toLowerCase()) ? el("button", { type: "button", class: "drop", "data-key": `drop ${text}`, "aria-label": `Forget ${text}`, onclick: () => { swapping.chosen = swapping.chosen.filter((each) => each !== text); this._do("/forget_chore", { chore: text }); } }, "×") : null))))),
+      all.filter(([kind]) => !(kind in this.ideas)).map(choices),
+      ages.length ? el("section", { class: "group" }, el("h2", {}, "Ideas by age"), el("p", { style: { margin: "0 4px 12px" } }, "The ages are only a guide. Mix them however suits your child."),
+        el("div", { class: "themes" }, ages.map((age) => el("button", { type: "button", class: "plain", "data-key": `age ${age}`, "aria-pressed": String(age === swapping.age), onclick: () => { swapping.age = age; this.changed(); this.using(); } }, age))),
+        child.chores.length ? null : el("div", { class: "under" }, el("button", { type: "button", class: "plain", "data-key": "start", onclick: () => this._start() }, "Start with six for this age"))) : null,
+      all.filter(([kind]) => kind === swapping.age).map(choices),
       el("div", { class: "foot" }, el("p", { role: "status" }, this.trouble ?? counted(swapping.chosen.length)), el("div", { class: "buttons" },
         el("button", { type: "button", class: "plain", "data-key": "not", onclick: () => { this.close(); this.changed(); } }, "Cancel"),
         el("button", { type: "button", class: "strong", "data-key": "save", onclick: save }, "Save"))));
