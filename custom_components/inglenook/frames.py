@@ -34,7 +34,6 @@ from homeassistant.components import websocket_api
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.core import HomeAssistant, State, callback
-from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -48,6 +47,7 @@ from .const import (
     CONF_CHILD_ROOM,
     DOMAIN,
 )
+from .groups import all_here, room_of
 from .links import at_home, fingerprint
 from .pins import CannotPin, tidied
 from .planner import shown
@@ -344,13 +344,15 @@ class Frames:
     # --- lamps ----------------------------------------------------------------
 
     def _lamps(self, child: ConfigSubentry) -> list[State]:
-        """The lamps picked, that are lights, and that are in this child's own room now. A
-        plug or a lock can't be here, whatever was picked."""
+        """The lamps picked, that are lights, and that are in this child's own room now, with
+        everything in them if they're a group. A plug or a lock can't be here, whatever was
+        picked."""
         room = child.data.get(CONF_CHILD_ROOM)
         return [
             state
             for each in child.data.get(CONF_CHILD_LAMPS, [])
-            if each.startswith("light.") and room and _room_of(self._hass, each) == room and (state := self._hass.states.get(each))
+            if each.startswith("light.") and room and room_of(self._hass, each) == room and (state := self._hass.states.get(each))
+            and all_here(self._hass, "light", state, (room,))
         ]
 
     async def press(self, child: str, do: str) -> bool:
@@ -375,15 +377,6 @@ class Frames:
             _LOGGER.warning("A lamp didn't do what a child's frame asked")
             return False
         return True
-
-
-def _room_of(hass: HomeAssistant, entity_id: str) -> str | None:
-    if (entry := er.async_get(hass).async_get(entity_id)) is None:
-        return None
-    if entry.area_id or not entry.device_id:
-        return entry.area_id
-    device = dr.async_get(hass).async_get(entry.device_id)
-    return device.area_id if device else None
 
 
 def _all(stuck: Any) -> list[str]:

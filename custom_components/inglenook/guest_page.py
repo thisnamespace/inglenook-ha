@@ -19,7 +19,7 @@ from homeassistant.components.light import DOMAIN as LIGHT, brightness_supported
 from homeassistant.components.media_player import DOMAIN as MEDIA_PLAYER, MediaPlayerEntityFeature as Can
 from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant, State
-from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
+from homeassistant.helpers import area_registry as ar, entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from . import guest_rules as rules, safety
@@ -38,6 +38,7 @@ from .const import (
     CONF_SCREEN_MEALS,
 )
 from .guest_heat import Heat
+from .groups import all_here, room_of
 from .household import async_events
 from .planner import DAYS, shown, week
 from .spaces import childrens_rooms
@@ -64,15 +65,6 @@ def _rooms(options: Mapping[str, Any], kind: str) -> list[str]:
     return list(settings.get(CONF_GUEST_ROOMS, []))
 
 
-def _room_of(hass: HomeAssistant, entity_id: str) -> str | None:
-    if (entry := er.async_get(hass).async_get(entity_id)) is None:
-        return None
-    if entry.area_id or not entry.device_id:
-        return entry.area_id
-    device = dr.async_get(hass).async_get(entry.device_id)
-    return device.area_id if device else None
-
-
 def _usable(hass: HomeAssistant, options: Mapping[str, Any], kind: str, domain: str, entity_id: str) -> State | None:
     """The one check for a light or a player, for showing it and for working it."""
     rooms = _rooms(options, kind)
@@ -81,37 +73,20 @@ def _usable(hass: HomeAssistant, options: Mapping[str, Any], kind: str, domain: 
         return None
     if entry.hidden_by or entry.entity_category or not async_should_expose(hass, conversation.DOMAIN, entity_id):
         return None
-    if _room_of(hass, entity_id) not in rooms:
+    if room_of(hass, entity_id) not in rooms:
         return None
     if domain == MEDIA_PLAYER and state.attributes.get("device_class") not in (None, "speaker", "receiver"):
         return None  # a TV says what somebody was watching
-    if not _all_here(hass, domain, state, rooms):
+    if not all_here(hass, domain, state, rooms):
         return None
     return state
-
-
-def _all_here(hass: HomeAssistant, domain: str, state: State, rooms: list[str], deep: int = 5) -> bool:
-    """A group works everything in it, and in the groups in it, so all of that has to be the
-    right kind of thing in the right rooms too."""
-    members: list[Any] = []
-    for name in (ATTR_ENTITY_ID, "group_entities"):  # an older way of saying what's in it, and Home Assistant's own
-        if (found := state.attributes.get(name)) is None:
-            continue
-        if not isinstance(found, list | tuple | set | frozenset):
-            return False
-        members += found
-    for each in members:
-        inside = hass.states.get(str(each))
-        if inside is None or inside.domain != domain or _room_of(hass, inside.entity_id) not in rooms or not deep or not _all_here(hass, domain, inside, rooms, deep - 1):
-            return False
-    return True
 
 
 def _by_room(hass: HomeAssistant, options: Mapping[str, Any], kind: str, domain: str, tell: Any) -> list[dict[str, Any]]:
     areas = ar.async_get(hass)
     out = []
     for room in _rooms(options, kind):
-        found = [state for state in hass.states.async_all(domain) if _room_of(hass, state.entity_id) == room and _usable(hass, options, kind, domain, state.entity_id)]
+        found = [state for state in hass.states.async_all(domain) if room_of(hass, state.entity_id) == room and _usable(hass, options, kind, domain, state.entity_id)]
         if found and (area := areas.async_get_area(room)):
             out.append({"room": area.name, "things": [tell(state) for state in sorted(found, key=lambda each: each.name)]})
     return out
@@ -141,7 +116,7 @@ def _player(state: State) -> dict[str, Any]:
 
 def _warms_here(hass: HomeAssistant, options: Mapping[str, Any], kind: str, entity_id: str) -> bool:
     """A visiting friend has only the ones in their own rooms, whatever has been picked."""
-    return kind != rules.FRIEND or _room_of(hass, entity_id) in _rooms(options, kind)
+    return kind != rules.FRIEND or room_of(hass, entity_id) in _rooms(options, kind)
 
 
 def live(hass: HomeAssistant, options: Mapping[str, Any], kind: str, heat: Heat) -> dict[str, Any]:
