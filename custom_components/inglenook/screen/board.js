@@ -461,8 +461,8 @@ const FRAMED = `
 .prints { flex: 1; min-height: 0; margin: .4em 0 0; display: flex; justify-content: space-evenly; align-items: center; gap: .6em; }
 .print-of { margin: 0; min-width: 0; max-height: 100%; display: flex; flex-direction: column; padding: .35em .35em .15em; background: #FFFFFF; box-shadow: .12em .28em .45em rgba(40, 20, 5, .45); position: relative; }
 .print-of img { min-height: 0; max-width: 100%; height: 6.6em; object-fit: cover; } .print-of p { font-size: .95em; text-align: center; padding: .2em 0 .1em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-/* As wide as the picture and not as its title, or a long title makes a letter lose its top */
-.print-of[data-pin] p { width: 0; min-width: 100%; white-space: normal; line-height: 1.1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } .print-of[data-pin] p:empty { display: none; }
+/* As wide as the picture and not as its title, or a long title makes a tall one lose its top */
+.print-of p { width: 0; min-width: 100%; white-space: normal; line-height: 1.1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } .print-of p:empty { display: none; }
 .bay .on { margin: auto; font: 400 1.35em/1.2 "Inglenook Pen", "Inglenook Hand", cursive; }
 .framed .lost { position: absolute; z-index: 2; left: 50%; top: 5.2em; transform: translateX(-50%); padding: .5em .9em; background: #FFE3DC; color: #7A2A12; font-weight: 600; box-shadow: 0 .2em .6em rgba(30, 15, 0, .5); }
 .pegs { flex: none; display: flex; justify-content: space-evenly; height: 10.6em; padding: 0 1em env(safe-area-inset-bottom, 0px); background: #EDE3CE center / cover; }
