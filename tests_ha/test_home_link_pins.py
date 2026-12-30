@@ -20,6 +20,7 @@ from homeassistant.util import dt as dt_util
 from PIL import Image, JpegImagePlugin
 from pretend import linked, pretend, why  # noqa: F401  (a fixture)
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from settings import box, boxes, opened, save
 from test_day import home  # noqa: F401  (a fixture)
 from test_links import SOCKET, Wall, _make
 from test_screen import PICKED, screen  # noqa: F401  (a fixture)
@@ -636,19 +637,15 @@ async def test_nothing_is_written_once_it_is_closed(hass, pinning, no_provider):
 
 async def test_an_administrator_can_take_any_down(hass, pinning, no_provider, hass_storage):
     it, sam = await pinning()
-    flows = hass.config_entries.options
-    form = await flows.async_init(it.entry.entry_id)
-    assert "take_down" not in str(form["data_schema"].schema[CONF_PHONES].schema.schema)
+    assert "take_down" not in boxes(await opened(hass, it.entry, "phones"))
     bodies = [_put(), _put(title=..., until=...)]
     for body in bodies:
         await sam.ask("pin", body)
-    form = await flows.async_init(it.entry.entry_id)
-    (box,) = [box for key, box in form["data_schema"].schema[CONF_PHONES].schema.schema.items() if key == "take_down"]
+    up = box(await opened(hass, it.entry, "phones"), "take_down")
     last = dt_util.now().date() + 3 * DAY
-    assert [each["label"] for each in box.config["options"]] == [f"Swimming gala, until {last.day} {last:%B}, from A pretend phone", "A picture with no title, until it's taken down, from A pretend phone"]
-    done = await flows.async_configure(form["flow_id"], {**it.entry.options, CONF_PHONES: {"on": True, "take_down": [bodies[0]["id"]]}})
-    assert done["type"] == "create_entry", done
-    await hass.async_block_till_done()
+    assert [each["label"] for each in up.config["options"]] == [f"Swimming gala, until {last.day} {last:%B}, from A pretend phone", "A picture with no title, until it's taken down, from A pretend phone"]
+    done = await save(hass, it.entry, {CONF_PHONES: {"on": True, "take_down": [bodies[0]["id"]]}})
+    assert done["type"] == "menu", done
     assert [each["id"] for each in (await sam.ask("pin"))["pins"]] == [bodies[1]["id"]] and len(_files(hass)) == 1
     assert "take_down" not in str(it.entry.options) and "gala" not in str(it.entry.options) + str(hass_storage)
 
