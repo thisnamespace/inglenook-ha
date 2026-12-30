@@ -23,7 +23,8 @@ your own calendars and lists, at home. When something has to be looked up, it as
 - **Stickers for chores.** A grown-up says it's done, the child picks the sticker, and enough
   of them earn a present you chose. A frame in their room shows it, and works their lamps.
 - **A page for guests,** on their own phone and only while they're in the house: bedtimes and
-  who to call for a babysitter, the Wi-Fi for a friend. You say yes to each phone, and until when.
+  who to call for a babysitter, the Wi-Fi and the living room lights for a friend. You say
+  yes to each phone, and until when.
 - **Your phones, linked to home.** The family's app puts events, meals, chores and shopping on the
   screen, and works only what you tick for each phone. Locks, garage doors and alarms need a tap
   and Face ID or Touch ID every time.

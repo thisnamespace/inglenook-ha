@@ -659,7 +659,20 @@ async def test_a_grandparent_and_a_friend_have_what_was_ticked(visit):
     seen = set(await (await house.let_in("friend")).visit())
     assert {"wifi", "lights"} <= seen and not seen & {"music", "heating", "bedtimes", "allergies", "today", "meals", "call", "emergency"}
     seen = set(await (await house.let_in("grandparent", "127.0.0.2")).visit())
-    assert "today" in seen and not seen & {"allergies", "lights", "wifi", "meals"}
+    assert {"today", "allergies"} <= seen and not seen & {"lights", "wifi", "meals"}
+
+
+async def test_a_friend_has_lights_and_music_in_the_shared_rooms_and_no_others(hass, visit):
+    house = await visit(friend=None)  # as it starts, with nothing chosen
+    friend = await house.let_in("friend")
+    page = await friend.visit()
+    assert {"wifi", "lights", "music"} <= set(page) and not set(page) & {"heating", "allergies", "today", "call", "bedtimes", "meals"}
+    assert page["lights"] and await friend.ask("light", "light.kitchen_lamp", on=False) is True
+    await settle(hass, guests={**entry_of(hass).options["guests"], "shared_rooms": []})
+    friend = await house.let_in("friend", "127.0.0.2")
+    page = await friend.visit()
+    assert page["lights"] == page["music"] == []  # until some are picked, and never the whole house
+    assert await friend.ask("light", "light.kitchen_lamp", on=True) is False
 
 
 async def test_a_friend_never_has_a_childs_room(hass, visit):
@@ -999,6 +1012,8 @@ async def test_the_settings(hass, visit):
     typed = {"screen": PICKED, "guests": {"on": True, "port": 8140, "babysitter": ["today"], "grandparent": [], "friend": [], "allergies": "Peanuts", "bedtimes": []}}
     warned = await hass.config_entries.options.async_configure(form["flow_id"], typed)
     assert warned["errors"] == {"base": "guests_allergies_not_shown"}
+    for left_out in ("babysitter", "grandparent"):
+        assert await save(allergies="Peanuts", **{left_out: ["today"]}) == {"base": "guests_allergies_not_shown"}
     kitchen = ar.async_get(hass).async_get_area_by_name("Kitchen").id
     assert await save(shared_rooms=[kitchen], rest={"children": {"older_rooms": [kitchen]}}) == {"base": "guests_childs_room"}
     assert await save(address="http://guests.example.com") == {"base": "guests_address"}
