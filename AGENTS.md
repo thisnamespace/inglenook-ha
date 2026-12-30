@@ -14,6 +14,12 @@ These rules do not bend.
    One exception, the owner's to make: a camera they have picked may go on a
    screen they have picked, in the same room. Never for a child, and the
    picture never goes to a model.
+   A linked phone isn't a room. An adult's may work what an administrator ticked
+   for that phone, and nothing until then. A lock, a garage door or an alarm is
+   ticked by name, and goes only through `ready` and then `secure`: one phone,
+   one thing, one act, 15 seconds, once. Never from a child's phone, a guest's
+   page, a screen or a voice, and never in an automation or a scene.
+   Nothing for a room, a guest or a screen may import home_control.py.
 3. **Code enforces this, never a prompt.** Never give the model a tool or fact
    it must not use. If you can't tell where a request came from, treat it as a
    room.

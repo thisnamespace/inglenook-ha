@@ -76,6 +76,7 @@ from .const import (
     CONF_QUIET_TO,
     CONF_SAFETY,
     CONF_SCENES,
+    CONF_PHONES,
     CONF_SCREEN,
     CONF_SCREEN_CALENDARS,
     CONF_SCREEN_CHORES,
@@ -106,6 +107,7 @@ from .const import (
     DOMAIN,
     LOOKS,
     MODELS,
+    PHONE,
 )
 from . import safety
 from .alerts import phones
@@ -114,6 +116,7 @@ from .controls import ALARMS, ANNOUNCE, CONTROLS, DAY, DEFAULT_CONTROLS, FOLLOW_
 from .finding import every_app
 from .guest_form import guests_form, problem as guests_problem, worry as guests_worry
 from .levels import BALANCED, LEVELS
+from .link_flow import PhoneFlow, phones_form
 from .names import guessed
 from .permission import LEARN, MODES, TOPICS
 from .persona import DEFAULT_NAME, valid_name
@@ -467,7 +470,7 @@ class InglenookConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     def async_get_supported_subentry_types(
         cls, config_entry: config_entries.ConfigEntry
     ) -> dict[str, type[config_entries.ConfigSubentryFlow]]:
-        return {CHILD: ChildFrameFlow}
+        return {CHILD: ChildFrameFlow, PHONE: PhoneFlow}
 
 
 class ChildFrameFlow(config_entries.ConfigSubentryFlow):
@@ -645,6 +648,7 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 ),
                 vol.Optional(CONF_SAFETY): _safety_form(self.hass, current.get(CONF_SAFETY, {})),
                 vol.Optional(CONF_GUESTS): guests_form(current),
+                vol.Optional(CONF_PHONES): phones_form(current.get(CONF_PHONES, {})),
             }
         )
         return self.async_show_form(

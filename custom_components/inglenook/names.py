@@ -30,10 +30,13 @@ def guessed(hass: HomeAssistant) -> list[str]:
 
 def everyone(hass: HomeAssistant, options: Mapping[str, Any]) -> list[str]:
     """Every name to hide."""
+    from .link_shared import people
+
     kept = options.get(CONF_CHILDREN, {})
     return _once(
         [
             *(state.name for state in hass.states.async_all("person")),
+            *people(hass),
             *options.get(CONF_FAMILY, _in_rooms(hass)),
             *kept.get(CONF_YOUNGER_NAMES, ()),
             *kept.get(CONF_OLDER_NAMES, ()),

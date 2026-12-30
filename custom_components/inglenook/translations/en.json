@@ -254,6 +254,17 @@
               "certificate": "Without one the page isn't encrypted, so somebody else on the same network could read it. For one, give the full path of a certificate file on this machine that phones already trust, and its key below.",
               "certificate_key": "The full path. Restart Inglenook after a certificate is renewed."
             }
+          },
+          "phone_link": {
+            "name": "Phones linked to home",
+            "description": "Lets the family's app put things on the family screen, with no sign-in to Home Assistant. Switch this on and save, then choose \"Link a phone\" on Inglenook's own page. A linked phone works only on your home network or your own private one, never over the internet. It can put events, meals, chores and shopping on the screen, where anyone in the room can see them. Trips are left out. What each adult's phone may control is chosen for that phone, and is nothing until you do. Nothing from a phone goes to an AI. Switching this off deletes what phones have put on the screen and keeps the links.",
+            "data": {
+              "on": "Allow linked phones",
+              "who_counts": "Who counts as being in"
+            },
+            "data_description": {
+              "who_counts": "For automations that wait for the first of you to come in or the last to go out. Pick everyone who should count. Each needs something that tells Home Assistant where they are. If one of them can't be reached, the home isn't taken to be empty. Left empty, no phone can make one like that. Where anyone is never goes to the phones."
+            }
           }
         }
       }
@@ -390,6 +401,16 @@
         "time": {"name": "Time"},
         "note": {"name": "Note", "description": "One story, then the night light."}
       }
+    },
+    "phone_kinds": {
+      "options": {
+        "light": "Lights",
+        "music": "Music and speakers",
+        "heating": "Heating",
+        "blind": "Blinds and curtains",
+        "scene": "Scenes",
+        "automations": "Making automations"
+      }
     }
   },
   "issues": {
@@ -455,6 +476,10 @@
     "cloud_voice": {
       "title": "What's said would leave your home",
       "description": "These voice assistants hear or speak through a cloud service: {names}. Inglenook will only answer in an emergency until both run at home. Change them under Settings, Voice assistants."
+    },
+    "phones_after_a_backup": {
+      "title": "Look through your linked phones",
+      "description": "Home Assistant looks as if it's been put back from a backup. That can link a phone again that you'd taken back since. So no phone can control anything until you've looked. Open Inglenook, delete any phone that shouldn't be there, then choose \"What it may control\" for the others."
     }
   },
   "config_subentries": {
@@ -502,6 +527,76 @@
       },
       "abort": {
         "reconfigure_successful": "Saved."
+      }
+    },
+    "phone": {
+      "initiate_flow": {
+        "user": "Link a phone",
+        "reconfigure": "What it may control"
+      },
+      "entry_type": "A linked phone",
+      "step": {
+        "user": {
+          "title": "Link a phone",
+          "description": "One code links one device. If somebody has a phone and a tablet, link each of them with the same name.\n\nAt the end you'll be asked whether the phone in your hand says it's linked. That way somebody who only sees the code can't get in with it. If this page's address starts with http and not https, somebody on your network who could change the page, as well as read it, could still fool you. If that worries you, do this over https, or on the computer Home Assistant runs on.",
+          "data": {
+            "person": "Whose is it?",
+            "adult": "This person is an adult",
+            "address": "Where the phone will find home"
+          },
+          "data_description": {
+            "person": "Pick a name or type one. It's how their two devices are known to be one person's.",
+            "adult": "Only an adult's phone can hear about changes at home, or be allowed to control anything.",
+            "address": "Pick the ordinary one if in doubt. One that starts with 100 is your private network. It works while they're out as well, but only while that's switched on, on the phone."
+          }
+        },
+        "scan": {
+          "title": "Scan this with {person}'s phone",
+          "description": "Open the family's app on that phone and scan this code there. It works once, for five minutes.\n\nIf the device has no camera, copy this into the app instead:\n\n`{code}`\n\nPress Submit when the phone says it's linked.",
+          "data": {
+            "code": "Code"
+          }
+        },
+        "asked": {
+          "title": "Does {person}'s phone say it's linked?",
+          "description": "**{name}** has asked to link. Look at the phone itself: it should say that it's linked to **{home}**.\n\nUntil you answer, it can't see or do anything.",
+          "menu_options": {
+            "yes": "Yes, it says it's linked",
+            "no": "No, or it says the code has ended"
+          },
+          "menu_option_descriptions": {
+            "yes": "Link it.",
+            "no": "Don't link it. Somebody else may have used the code."
+          }
+        },
+        "reconfigure": {
+          "title": "What may {name} control?",
+          "description": "{person}'s phone can control only what you tick, and nothing until you do. Each thing is checked again every time.\n\nLocks, garage doors and alarms need a tap and Face ID or Touch ID on the phone every time. Home can't see that check itself. It trusts the phone to ask. A room speaker, a guest and the family screen still can't touch them.",
+          "data": {
+            "kinds": "Straight away",
+            "things": "With a tap and Face ID each time"
+          },
+          "data_description": {
+            "kinds": "Only what's shown to Assist is included. Heating keeps to your limits. A scene is included only if it says what it changes, and that's all lights, speakers and window blinds.",
+            "things": "These needn't be shown to Assist. A door or a gate counts as a garage door here. A group works only if everything in it is ticked too. An alarm that needs a code uses the one kept in Home Assistant's own settings for that alarm."
+          }
+        }
+      },
+      "error": {
+        "no_name": "Give a first name.",
+        "a_child": "That's the name of a child here, so it can't be an adult's phone.",
+        "not_yet": "No phone has used this code yet. If the phone says the code has ended, close this and start again."
+      },
+      "abort": {
+        "phones_off": "Linked phones are switched off. Press Configure on Inglenook, open \"Phones linked to home\", and allow them first.",
+        "too_late": "That code has run out. Start again for a new one.",
+        "too_many": "There are 20 linked phones already. Delete one first.",
+        "no_address": "Home Assistant doesn't know its own address on your network. Set it in Settings, System, Network.",
+        "linked": "{name} is linked, for {person}. It can put things on the family screen, and can't control anything yet. To let it, choose \"What it may control\" beside its name. Delete it there to take it back, and what it sent goes with it.",
+        "linked_child": "{name} is linked, for {person}. It can put things on the family screen and nothing else. Delete it from this page to take it back, and what it sent goes with it.",
+        "not_linked": "Nothing was linked. If you did scan the code, another device may have read it from your network and used it first. Try again, over https or on the computer Home Assistant runs on if you can.",
+        "a_childs": "{person} is a child here, so {name} can't control anything.",
+        "reconfigure_successful": "Saved. The phone hears about it when the app is next opened."
       }
     }
   }

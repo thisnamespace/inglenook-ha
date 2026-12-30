@@ -191,9 +191,13 @@ def _menu(wall: "Image.Image", pen: Any, days: Sequence[Mapping[str, Any]], box:
         if number:
             pen.line((left + 152, at, right, at), "#DCD8CF", 3)
         pen.text((left + 76, (at + foot) // 2), f"{on:%a}".upper(), _INK, _font(_PRINT, 42), "mm")
-        lines = picture._lines(", ".join(day["meals"]) or "Not planned", dish, right - left - 200, 2 if tall > 116 else 1)
+        uses = picture.uses_up(day)
+        lines = picture._lines(", ".join(day["meals"]) or "Not planned", dish, right - left - 200, 2 if tall > 116 and not uses else 1)
+        up = 16 if uses else 0
         for row, line in enumerate(lines):
-            pen.text((left + 182, (at + foot) // 2 + 20 + 56 * row - 28 * (len(lines) - 1)), line, _INK if day["meals"] else _SOFT, dish, "ls")
+            pen.text((left + 182, (at + foot) // 2 + 20 - up + 56 * row - 28 * (len(lines) - 1)), line, _INK if day["meals"] else _SOFT, dish, "ls")
+        if uses:
+            pen.text((left + 182, (at + foot) // 2 + 44), picture._lines(uses, _font(_PRINT, 34), right - left - 200, 1)[0], _SOFT, _font(_PRINT, 34), "ls")
     _finish(wall, paper, ("red",), "hibiscus")
 
 

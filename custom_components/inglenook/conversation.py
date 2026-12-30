@@ -90,7 +90,7 @@ from .const import (
     MODELS,
     count_store_key,
 )
-from . import announce_words, board, cameras, covers, family, guard_check, manner, message_words, music_words, pages, permission as ask_first, recipes, reminder_words, reminders, safety, watch
+from . import announce_words, board, cameras, covers, family, guard_check, link_shared, manner, message_words, music_words, pages, permission as ask_first, recipes, reminder_words, reminders, safety, watch
 from .alerts import PLAIN, async_alert, async_keep_telling
 from .aloud import ALARM_SOUND, LIFE_AND_LIMB, async_say, is_there, quiet_times, speakers
 from .aloud_words import NOT_ALOUD, fit_to_say, wakes_nobody
@@ -1314,9 +1314,11 @@ class InglenookConversationEntity(MoreByVoice, ConversationEntity):
                 self._entry.options.get(CONF_LISTS, ()),
                 tomorrow=asked.tomorrow,
             )
+            shared = link_shared.shared(self.hass, today.date())
+            shared.into_the_day(household, today.date() + timedelta(days=asked.tomorrow))
             if origin:
                 self._asked_the_day[origin] = now
-            report = day_report(household, today, tomorrow=asked.tomorrow, greeting=asked.greeting, child=child)
+            report = day_report(household, today, tomorrow=asked.tomorrow, greeting=asked.greeting, child=child) + shared.words(child)
             return self._speak(user_input, report, ask=anything_else(today.date(), child=child))
         if asked and not asked.greeting:
             return self._speak(user_input, DAY_OFF)
@@ -1347,7 +1349,8 @@ class InglenookConversationEntity(MoreByVoice, ConversationEntity):
         lists = list(dict.fromkeys([*options.get(CONF_LISTS, ()), *chores, *shopping]))
         calendars = self._calendars()
         called = {each: state.name for each in lists if (state := self.hass.states.get(each))}
-        names = everyone(self.hass, options)
+        names, shared = everyone(self.hass, options), link_shared.shared(self.hass, today)
+        quiet = shared.words(bool(self._listener(user_input)))
         asked = family.asked(user_input.text, today, names=names, lists=called.values(), just_asked=just_asked)
         if asked is None:
             return None
@@ -1365,24 +1368,27 @@ class InglenookConversationEntity(MoreByVoice, ConversationEntity):
             return self._speak(user_input, DAY_OFF) if asked.sure else None
         if asked.what == family.LIST:
             groups = {"chores": [called.get(c) for c in chores], "shopping": [called.get(s) for s in shopping]}
-            return self._speak(user_input, family.say_list(asked, await async_lists(self.hass, lists), groups))
+            there = await async_lists(self.hass, lists)
+            shared.into_lists(there, groups)
+            return self._speak(user_input, family.say_list(asked, there, groups) + quiet)
         if asked.what == family.MEALS:
-            if not (menus := screen.get(CONF_SCREEN_MEALS, [])):
+            if not (menus := screen.get(CONF_SCREEN_MEALS, [])) and not shared.has_meals:
                 return self._speak(user_input, NO_MEALS)
             meals = await async_events(self.hass, menus, asked.days.first, asked.days.last)
-            return self._speak(user_input, family.say_meals(asked, meals and [m for _, m in meals]))
-        if not calendars:
+            return self._speak(user_input, family.say_meals(asked, None if meals is None else shared.with_meals([m for _, m in meals])) + quiet)
+        if not calendars and not shared.any:
             return self._speak(user_input, DAY_OFF) if asked.sure else None
         if asked.what == family.DAYS:
             if origin := _origin(user_input):
                 self._asked_the_day[origin] = self.hass.loop.time()
-            events = await async_events(self.hass, calendars, asked.days.first, asked.days.last)
-            return self._speak(user_input, family.say_days(asked, events))
+            events = shared.with_events(await async_events(self.hass, calendars, asked.days.first, asked.days.last), asked.days.first, asked.days.last)
+            return self._speak(user_input, family.say_days(asked, events) + quiet)
         if asked.what == family.WHO:
-            found = family.say_who(asked, await async_events(self.hass, calendars, asked.days.first, asked.days.last), names)
+            events = shared.with_events(await async_events(self.hass, calendars, asked.days.first, asked.days.last), asked.days.first, asked.days.last)
+            found = family.say_who(asked, events, names)
             return self._speak(user_input, found) if found else None
         ahead = family.LOOK_FAR if asked.what == family.COUNT else family.LOOK_AHEAD
-        events = await async_events(self.hass, calendars, today, today + timedelta(days=ahead))
+        events = shared.with_events(await async_events(self.hass, calendars, today, today + timedelta(days=ahead)), today, today + timedelta(days=ahead))
         said = family.say_when(asked, events, now)
         if said is family.GIVES_AWAY:
             return self._speak(user_input, ROOM_REFUSAL)

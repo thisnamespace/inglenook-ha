@@ -43,7 +43,7 @@ def week(
                 same = found.setdefault(
                     (title.casefold(), str(event.start)), {"time": time, "title": title, "who": [], "ends": None if event.all_day else event.end.isoformat()}
                 )
-                if name not in same["who"]:  # one event in two people's calendars
+                if name and name not in same["who"]:  # one event in two people's calendars
                     same["who"].append(name)
         days.append(
             {

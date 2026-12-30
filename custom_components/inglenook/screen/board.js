@@ -163,6 +163,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .film.long { font-size: .8em; } .film.longer { font-size: .64em; -webkit-line-clamp: 3; }
 .lost { position: absolute !important; z-index: 2; bottom: -.9em; left: 1.5em; min-height: 0; padding: .45em 1.2em .6em; }
 .lost p { font-size: 1.3em; }
+.uses { display: block; font-size: .72em; line-height: 1.1; font-weight: 400; opacity: .78; }
 .cork.showing .board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .8fr); }
 .cork.showing .sticky { min-height: 0; padding-bottom: .9em; }
 .showing .lines { min-height: 0; }
@@ -1559,13 +1560,13 @@ class InglenookBoard extends HTMLElement {
         el("h2", {}, this._sky(each), said(dayOf(each.date), { weekday: "short", day: "numeric" })),
         mark ? el("p", { class: "special" }, mark.name) : null,
         el("div", { class: "fit" }, this._few(events, 5, (event) => el("div", {}, el("time", {}, event.time ?? "All day"), " ", event.who.length ? el("b", { style: { color: WHO[same(event.who[0]) % WHO.length] } }, event.who.join(" and ")) : null, " ", el("br"), event.title))),
-        meals ? el("p", { class: "dinner", "data-page": 2 }, el("span", {}, "Dinner"), el("b", {}, each.meals.join(", ") || "Not planned")) : null);
+        meals ? el("p", { class: "dinner", "data-page": 2 }, el("span", {}, "Dinner"), el("b", {}, each.meals.join(", ") || "Not planned"), this._uses(each)) : null);
     };
     return el("div", { class: `scene ${scene}${party ? " partying" : ""}`, onclick: (event) => this._open(this._touched(event)) },
       picture(el("header", { class: "view" }, party ? picture(el("div", { class: "party", "aria-hidden": "true" }), "birthday") : null,
         el("h1", {}, title), el("p", { class: "dates" }, el("span", {}, covers(days)), el("time", { class: "clock" })),
         this._lost ? el("p", { class: "lost", role: "status" }, "Can’t reach home, so this may be out of date") : null,
-        this._board.unread ? el("p", { class: "lost" }, "A calendar couldn’t be read, so something may be missing.") : null), scene),
+        this._gap() ? el("p", { class: "lost" }, this._gap()) : null), scene),
       el("div", { class: "seven" }, days.map(day)),
       el("div", { class: "under" }, list("Chores", 3, chores, true), list("Shopping", 4, shopping), pins.length ? this._shown(pins) : null, this._nowOn()),
       this._running(true),
@@ -1603,7 +1604,7 @@ class InglenookBoard extends HTMLElement {
     const week = bay("This week", 1, 3.3, el("div", { class: "leaf diary" }, this._pin(0, "left"), this._pin(2, "right"), days.map(day)), dressing("flower"));
     const list = shopping.length ? bay("Shopping", 4, 1, el("div", { class: "leaf items" }, this._pin(1, "left"), this._pin(3, "right"), el("div", { class: "fit pen" }, this._glance(shopping, 14))), dressing("heart")) : null;
     const menu = meals ? bay("Meals", 2, 1.15, el("div", { class: "leaf meals" }, this._pin(0, "right"), days.map((each, number) => {
-      const row = el("p", { class: number ? null : "now" }, el("b", {}, said(dayOf(each.date), { weekday: "short" })), " ", pen(each.meals.join(", ") || "Not planned", each.meals.length ? {} : { class: "none" }));
+      const row = el("p", { class: number ? null : "now" }, el("b", {}, said(dayOf(each.date), { weekday: "short" })), " ", pen([each.meals.join(", ") || "Not planned", this._uses(each)].filter(Boolean), each.meals.length ? {} : { class: "none" }));
       row.style.setProperty?.("--day", MEAL_DAYS[dayOf(each.date).getDay()]);
       return row;
     })), dressing("hibiscus")) : null;
@@ -1638,7 +1639,7 @@ class InglenookBoard extends HTMLElement {
       }),
       wooden("rail"),
       hooks.length ? this._pegs(hooks, colour, file) : null,
-      this._lost ? el("p", { class: "lost", role: "status" }, "Can’t reach home, so this may be out of date") : this._board.unread ? el("p", { class: "lost" }, "A calendar couldn’t be read, so something may be missing.") : null,
+      this._lost ? el("p", { class: "lost", role: "status" }, "Can’t reach home, so this may be out of date") : this._gap() ? el("p", { class: "lost" }, this._gap()) : null,
       this._running(true),
       el("button", { type: "button", class: "wake", "data-key": "wake", "aria-label": "Use the family screen" }));
     board.style.backgroundImage = `url(${this._files}/cork.webp${NEW})`;
@@ -1693,9 +1694,9 @@ class InglenookBoard extends HTMLElement {
     const [today, ...later] = days;
     const tonight = today.meals.join(", ") || "Not planned";
     const menu = this._real("section", "menu", "menu", { "data-page": 2 }, el("div", { class: "pages" },
-      el("div", { class: "front" }, el("h2", {}, "Menu"), el("div", { class: "rule" }), el("p", { class: "label" }, "Tonight"), " ", el("p", { class: tonight.length > 22 ? "tonight long" : "tonight" }, tonight)),
+      el("div", { class: "front" }, el("h2", {}, "Menu"), el("div", { class: "rule" }), el("p", { class: "label" }, "Tonight"), " ", el("p", { class: tonight.length > 22 ? "tonight long" : "tonight" }, tonight, this._uses(today))),
       el("div", { class: "rest fit" }, later.map((day) => el("div", { class: "course one" },
-        el("span", { class: day.meals.length ? "dish" : "dish none" }, day.meals.join(", ") || "Not planned"), el("span", { class: "dots" }), " ", el("span", { class: "day" }, said(dayOf(day.date), { weekday: "short" })))))));
+        el("span", { class: day.meals.length ? "dish" : "dish none" }, day.meals.join(", ") || "Not planned", this._uses(day)), el("span", { class: "dots" }), " ", el("span", { class: "day" }, said(dayOf(day.date), { weekday: "short" })))))));
     menu.style.setProperty?.("--opened", `url(${this._files}/real/menu-open.webp${NEW})`);
     return menu;
   }
@@ -1743,14 +1744,26 @@ class InglenookBoard extends HTMLElement {
     }
   }
 
+  /** Why something may be missing. A phone that's gone quiet isn't mentioned: that could say who's away. */
+  _gap() {
+    return this._board?.unread ? "A calendar couldn’t be read, so something may be missing."
+      : this._board?.quiet ? "Some of this may be out of date." : null;
+  }
+
+  /** What a meal uses up, written small under it. */
+  _uses(day) {
+    return day.uses?.length ? el("small", { class: "uses" }, `Uses ${day.uses.join(" and ")}`) : null;
+  }
+
+
   _today(day, most) {
     const out = [];
-    if (this._board.unread) out.push(el("p", { class: "quiet" }, "A calendar couldn’t be read, so something may be missing."));
+    if (this._gap()) out.push(el("p", { class: "quiet" }, this._gap()));
     // What's over makes room for what's still to come
     const now = Date.now();
     const events = this._eventsOn(day).filter((event) => !event.ends || Date.parse(event.ends) > now);
     out.push(events.length || !day.events.length ? el("ul", {}, this._few(events, most, (event) => this._jotted(event))) : el("p", { class: "quiet" }, "Nothing more today"));
-    if (!day.events.length && !events.length && !this._board.unread) return el("p", { class: "quiet" }, "Nothing on today");
+    if (!day.events.length && !events.length && !this._gap()) return el("p", { class: "quiet" }, "Nothing on today");
     return out;
   }
 
@@ -1790,7 +1803,7 @@ class InglenookBoard extends HTMLElement {
       el("main", { class: "body" },
         this._trouble ? el("p", { class: "notice", role: "alert" }, this._trouble) : null,
         this._lost ? el("p", { class: "notice" }, "Can’t reach home just now, so this may be out of date.") : null,
-        board?.unread && this._page < 2 ? el("p", { class: "notice" }, "A calendar couldn’t be read, so something may be missing.") : null,
+        (this._page < 2 || board?.quiet && this._page < PINNED) && this._gap() ? el("p", { class: "notice" }, this._gap()) : null,
         board ? el("div", { class: "cols" }, this._groups(board)) : null),
       el("nav", { "aria-label": "Pages" }, has.map((page) => el("button", { type: "button", "data-key": `page${page}`, "aria-current": page === this._page ? "page" : null, onclick: go(page) }, PAGES[page]))),
       this._form ? this._pinForm() : this._looking ? this._look() : this._settings ? this._thisScreen() : this._setting ? this._timerForm() : this._page === STICKERS ? this._sheet?.dialog() : this._page === GUESTS ? this._desk?.dialog() : null);
@@ -1833,7 +1846,7 @@ class InglenookBoard extends HTMLElement {
       : this._group(empty, [], "Pick a list in Inglenook’s settings in Home Assistant");
     if (this._page === 0) return [events(board.days[0], 0), ...(board.chores.length ? [lists(board.chores, "Chores")].flat() : []), events(board.days[1], 1)];
     if (this._page === 1) return board.days.map(events);
-    if (this._page === 2) return this._group("Meal plan", board.has_meals ? board.days.map((day, number) => el("li", {}, el("span", {}, day.meals.join(", ") || "Nothing planned", el("span", { class: "who" }, long(day, number))))) : [], "Pick a meal calendar in Inglenook’s settings in Home Assistant");
+    if (this._page === 2) return this._group("Meal plan", board.has_meals ? board.days.map((day, number) => el("li", {}, el("span", {}, day.meals.join(", ") || "Nothing planned", this._uses(day), el("span", { class: "who" }, long(day, number))))) : [], "Pick a meal calendar in Inglenook’s settings in Home Assistant");
     if (this._page === 3) return lists(board.chores, "Chores");
     if (this._page === 4) return lists(board.shopping, "Shopping");
     if (this._page === PLAYING) return this._players();

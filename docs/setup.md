@@ -338,7 +338,8 @@ coming". It comes with the box for announcements, and has the same limits.
 
 Copy `tools/pretend_home` into `custom_components`, add `pretend_home:` to
 `configuration.yaml` and restart. That's an invented home with blinds, a garage door, a gate, a
-shutter and a cover that doesn't say what it is, fans, music, and a TV with a series on. Each
+shutter and a cover that doesn't say what it is, two locks, an alarm whose code is 1234, fans,
+music, and a TV with a series on. Each
 room has a "Say in" box: type there, and the answer shows under "Heard in". For messages between
 rooms, choose "Pretend voice" as the text-to-speech of the assistant that uses Inglenook.
 
@@ -1027,3 +1028,83 @@ with the new one. `follow_ups.py` holds them.
 count towards the daily limit. Pints, gallons and fluid ounces are the UK's, so those
 are left to the model if Home Assistant's country is the United States. Cups are
 always left to it.
+
+### Linked phones
+
+The family's app can put events, meals, chores and shopping on the family screen, hear what was
+ticked off at home, and work what you tick for each phone. It needs no sign-in to Home Assistant,
+which matters because any sign-in can work every lock. It's off until you turn it on.
+
+**Linking one**
+
+1. Press Configure on Inglenook, open "Phones linked to home", allow them, and save.
+2. On Inglenook's own page choose "Link a phone". Say whose it is and whether they're an adult.
+   Give two devices of one person the same name.
+3. Scan the code in the app on that phone. It works once, for five minutes. A device with no camera
+   can have the text beside it instead.
+4. Look at the phone. **If it says it's linked, press Submit and then Yes.** If it says the code has
+   ended, choose No: another device may have read the code from your network and used it first.
+
+Until you say yes it shows nothing, hears nothing and works nothing.
+
+**What it may control**
+
+Nothing, until you choose "What it may control" beside its name. Lights, music, heating, blinds,
+scenes and automations are ticked by kind, and only what's shown to Assist is included. Each lock,
+garage door and alarm is ticked by name, and **needn't be shown to Assist, so don't show it just for
+this.** A child's phone can't be given any of it. A room, a guest and a
+wall screen still never reach a door, whoever is there.
+
+- **What a thing is gets looked up every time,** and so is everything in a group. A blind that
+  turns out to be a door stops being a blind that minute. A door or a gate counts as a garage door.
+- **A tick stays with that lock,** even if it's renamed. A different lock given the old one's name
+  isn't ticked. A group of locks works only if every lock in it is ticked as well.
+- **A lock, a garage door or an alarm** needs a tap and Face ID or Touch ID on the phone each time,
+  and then a pass from the home for that phone, that door and that one act. The pass lasts 15
+  seconds and works once. Each try is in Home Assistant's log and on its Activity page, with the
+  phone's name. Home can't see the face check itself. It trusts the phone to ask, so link only
+  phones that lock.
+- **A code stays at home.** If a lock or an alarm needs one, type it into Home Assistant's own
+  settings for it. Without it, a phone isn't offered what needs the code.
+- **Never listed:** switches, relays and valves, cameras, ovens, sirens, scripts, Home
+  Assistant's own automations, TVs, shutters, window openers, and a cover that doesn't say what
+  it is. If the lights you want are plugs, show them as lights in Home Assistant.
+- **A scene** has to say what it changes, and all of it has to be lights, speakers and window
+  blinds. Some makers' scenes don't say, so those don't appear.
+- **Heating** keeps to the limits set for voice, and to 5 to 35 whatever they are.
+- **"Done" means it has happened.** A lock that's still turning after 8 seconds is said not to
+  have worked, and so is a garage door that takes longer than that to shut, or an alarm that's
+  counting down. Look again to see how it ended.
+
+**Automations** made on a phone are kept and run by Inglenook, and don't show in Home
+Assistant's list. They can change only what that phone may, and never a door. If something one
+uses is unticked, or stops being what it was, it's paused until somebody starts it again. One
+whose time passes while the home is off is missed. In the hour the clocks skip in spring it runs
+an hour later, and in the one that comes twice in autumn it runs once.
+
+"When the first of us comes in" and "when the last of us goes out" need somebody picked under
+"Phones linked to home" in the settings. The home isn't taken to be empty until everyone picked is
+known to be out.
+
+**Good to know**
+
+- It works only on your home network or your own private one, never over the internet or through
+  Home Assistant Cloud. To reach home while out you need a private network such as a VPN, and in the
+  list of addresses you can pick the one that starts with 100.
+- **If this page is plain http,** somebody on your network who can change it, and not only read it,
+  could still fool you while you link a phone. Link over https, or on the computer Home Assistant
+  runs on, if that worries you.
+- What a phone sends is on the screen for anyone in the room. Trips away and anything with an
+  address in it are left out, as far as a program can tell.
+- When a phone hasn't sent anything for two days the screen says that some of it may be out of date.
+  It doesn't say whose.
+- **To take one back,** delete it on Inglenook's page. What it sent, its automations and its keys go
+  at once. Do that first if a phone is lost.
+- **After you put back a backup** no phone can control anything until you've looked through them. It's
+  under Repairs. A copy of the whole disk or of a virtual machine can't be noticed, so look through
+  them yourself after putting back one of those.
+- It believes what Home Assistant says a thing is. A light that somebody has made out of a script is
+  a light, whatever the script does.
+- Home's keys are in Home Assistant's own storage and so in its backups. Look after those.
+
+[How it works](home-link.md) says exactly what's sent, and what's left to worry about.

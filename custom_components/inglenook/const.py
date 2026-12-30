@@ -125,3 +125,14 @@ SEARCH_TIMEOUT_SECONDS = 40.0
 def count_store_key(entry_id: str) -> str:
     """Where Home Assistant keeps the day's count of questions."""
     return f"{DOMAIN}.{entry_id}"
+
+# Phones linked to home (home_link_door.py). Each is a part of the settings of its own, like a child
+PHONE = "phone"
+CONF_PHONE_PERSON = "person"
+CONF_PHONE_ADULT = "adult"
+CONF_PHONE_NAME = "name"
+CONF_PHONE_KINDS = "kinds"
+CONF_PHONE_THINGS = "things"
+CONF_PHONES = "phone_link"
+CONF_PHONES_ON = "on"
+CONF_PHONES_WHO_COUNTS = "who_counts"
