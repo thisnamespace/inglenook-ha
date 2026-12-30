@@ -2,6 +2,7 @@
 machine that answers as Immich does, set up through Home Assistant's own integration for it. It
 behaves as version 3 or as version 2, since they differ. Every photo, place and person is invented.
 What only a real one can prove is how good its own search is, and how long a big library takes."""
+import asyncio
 import base64
 import io
 import json
@@ -18,6 +19,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_day import home  # noqa: F401  (a fixture)
 from test_screen import screen  # noqa: F401  (a fixture)
 
+from custom_components.inglenook import abilities
 from custom_components.inglenook.ability_rules import may_be_offered
 from custom_components.inglenook.connectors import photos as connector
 
@@ -37,6 +39,7 @@ class Service:
 
     def __init__(self, version=3):
         self.version, self.asked, self.assets, self.albums, self.smart = version, [], {}, {}, []
+        self.slow = None
         self.can, self.refuse_smart, self.thumb, self.preview = ["all"], False, _jpeg((250, 188)), _jpeg((1920, 1440))
         app = web.Application()
         app.router.add_route("*", "/api/{path:.*}", self.answer)
@@ -68,6 +71,8 @@ class Service:
         sent = await request.json() if request.can_read_body else None
         assert request.headers["x-api-key"] == "a-key"
         self.asked.append((how, path, sent))
+        if self.slow and path == "search/metadata":
+            await self.slow.wait()
         match (how, *path.split("/")):
             case ("GET", "server", "version"):
                 return web.json_response({"major": self.version, "minor": 1, "patch": 0, "prerelease": None})
@@ -221,6 +226,17 @@ async def test_one_that_stops_being_shared_is_gone_at_once(shared):
     shared.service.albums["a-family"]["users"] = []
     assert ids(await shared.do("photos.search", from_="2000-01-01")) == ["dog"]
     assert (await shared.do("photos.picture", photo="beach"))["result"]["why"] == "no_such_thing"
+
+
+async def test_a_big_library_is_ready_the_next_time(shared):
+    shared.service.slow = asyncio.Event()
+    with patch.object(abilities, "ANSWER_WITHIN", 0.3):
+        assert (await shared.do("photos.search", words="Ella"))["result"]["why"] == "not_reached"
+        read = len(shared.service.asked)
+        assert (await shared.do("photos.search", words="Ella"))["result"]["why"] == "not_reached"
+        assert [each[1] for each in shared.service.asked[read:]] == []  # it's still on the first reading, and hasn't begun another
+    shared.service.slow.set()
+    assert ids(await shared.do("photos.search", words="Ella")) == ["beach"]
 
 
 async def test_a_photo(shared):

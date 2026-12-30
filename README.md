@@ -52,6 +52,7 @@ time it starts.
 | A guest's page | Nothing. It goes from your machine to their phone, on your home's network. It isn't encrypted unless you give it a certificate |
 | A linked phone | Nothing. It's sealed, and goes between the phone and your home on your own network, never over the internet |
 | Company logos, if you tick them for a phone | A visit to each company's own website, as a browser would make, with no name of yours. It's the app's whole list. A place that isn't on it is asked for by itself, and home keeps no record of that |
+| Your own services, if you tick them for a phone | Nothing from Inglenook. It asks the services you already have in Home Assistant, such as your photo library, on your own network |
 | Speech | Nothing. It refuses to work through a cloud voice |
 | A general question you've said yes to | The words, to Anthropic, with your family's names swapped for aliases, and your country. A nickname, a friend or a street it hasn't been told goes as it is |
 | Trying your key when you type it in | The key, to Anthropic, and nothing about your home |

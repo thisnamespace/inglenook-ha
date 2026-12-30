@@ -1138,6 +1138,38 @@ known to be out.
   The company, and whoever looks up names for your router, can see that somebody at your address
   visited its site.
 
+**Your own services**
+
+These are off until you pick what's offered, under "Your own services, for linked phones", and then
+tick the phones that may ask. Each phone also shows an adult what a thing does before it's first
+used there. They're for adults' phones only.
+
+- **What's coming up.** Pick calendars of programmes and films, not the family's own.
+- **How downloads are doing.** Pick the sensors that say how far along they are, or how much space is
+  left.
+- **Anything you've made a script for,** such as asking for a film. Its name, description and boxes are
+  what the phone shows, and it always waits for a tap there. To give an answer, have the script hand
+  back `text`. It can only ask services on your own network. One that works something in the house,
+  runs another script, sends a message, or mentions a door, a lock, an alarm or a camera can't be
+  picked. If you change one so that it does, it goes from the list. It can't check what a service does
+  with what it's told, so pick only scripts whose work you'd be happy for any of those phones to ask for.
+- **Photos you share,** if Immich is set up in Home Assistant. Pick whose shared albums the phones may
+  see. **Everyone with a ticked phone sees all of them,** so an album you share with one person for a
+  surprise shouldn't be one of these. A phone can find photos, see the ones from this day in other
+  years, make an album, and be asked where or what a photo is and save the answer as its description.
+  It never deletes, moves or hides a photo. A new album is shared only with people you picked who
+  could see all of its photos already.
+  - It sees only what the key in Home Assistant can. For everything here the key needs `album.read`,
+    `asset.read` and `asset.view`, then `asset.update` for descriptions, and `album.create` and
+    `album.delete` for albums. Whatever it hasn't got is left off the list.
+  - Only photos of the person whose key it is can be described or put in a new album.
+  - Archived and locked photos, screenshots and scans are left out. A photograph of a letter or a bank
+    card can't be told from any other photograph.
+  - A big library can take a minute to read the first time, and the phone says it couldn't be
+    reached. Ask again.
+  - A photo or a person you've told it to leave alone can be brought back on the phone for a day. After
+    that, unpick everyone here, save, and pick them again, and all of them come back.
+
 **Good to know**
 
 - It works only on your home network or your own private one, never over the internet or through

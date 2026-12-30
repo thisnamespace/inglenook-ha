@@ -22,9 +22,12 @@ sign-in can work every lock.
   visitor.** Each is ticked for that phone too, and `things` says which in `also`.
 - **Collect company logos** to show beside bills, if that's ticked for it. Home gets them from the
   companies' own websites.
+- **Ask the family's own services,** if it's ticked for that: what's coming up, how downloads are
+  doing, scripts the owner has picked, and photos they share. Nothing changes until an adult has
+  read what it does on that phone, and then tapped.
 - **Pass on steps** between two adults' phones. Home holds a sealed envelope in memory and can't
   open it.
-- **Never:** cameras, ovens and hobs, sirens, scripts, switches or TVs. A scene may include a TV or a
+- **Never:** cameras, ovens and hobs, sirens, switches or TVs, or a script that works anything in the house. A scene may include a TV or a
   plug, but not a way into the house, an alarm or anything that cooks. A child's phone works nothing.
 
 A room speaker still can't touch a lock, a garage door or the alarm, whoever's speaking.
@@ -113,6 +116,8 @@ A refusal isn't sealed or signed, so a phone never deletes anything because of o
 | `spoken` | `got`, `forgot` | `spoken`, `more`, `forget` |
 | `visitors` | nothing, or `once` and `add` or `end` | `rooms`, `visitors`, and `result` |
 | `logos` | one of `list`, `from` or `find` | `logos`, `next`, and `ready` and `of` |
+| `abilities` | `from` | `list`, `people`, `next`, `of` |
+| `do` | `id`, `v`, `with`, `from`, and `once` and `undo` for a change | `show`, `next`, and `result` |
 
 **The fridge.** Events and meals are whole lists, and replace what that phone sent before. Chores and
 shopping are only what's changed, and the newest `at` wins. A part that isn't in `parts` is deleted.
@@ -161,6 +166,30 @@ That does say where somebody spends, so home answers and forgets.
   there's none.
 - The set is in Home Assistant's `.cache` folder, which backups leave out. It goes when no phone is
   ticked for it.
+
+**`abilities` and `do`.** An ability is something the home can do, described as data: a name, a line
+that says what it does, a few phrases that ask for it, and what it has to be told. So the app names no
+service and needs no update for a new one. The phone shows an adult the line, and keeps a yes for
+exactly what was shown. `v` goes up when what it does changes, and an older `v` does nothing.
+
+- `services` and `photos` are two ticks for a phone in Home Assistant, and either puts both kinds in
+  `also`. An ability that phone isn't ticked for is `not_allowed`, and none is offered to a child's
+  phone.
+- Anything that speaks of a lock, a door, a garage, a gate, an alarm or a camera is never offered,
+  whoever made it. `ability_rules.py` has the words.
+- A `once` is done once. A change that takes longer than the phone waits carries on, answers `doing`,
+  and the phone asks again with the same word.
+- `undo` puts back what a change did, for a day. What it needs for that is only in memory, since it can
+  hold somebody's words, so after a restart the answer is `too_late`. It's also `too_late` if somebody
+  has changed the same thing since.
+- `why` is one of `changed`, `no_such_thing`, `not_allowed`, `not_reached`, `needs`, `doing`,
+  `too_late` and `failed`. The log says only what kind of error there was.
+- **A script** is an ability only if every step asks a service on the home network, waits, chooses or
+  answers. `script_check.py` reads it each time, not only when it's picked. Its boxes are what it has
+  to be told. If it hands back `text`, or `items` with a `title` each, that's the answer.
+- **Photos** are only those in an album shared with somebody the owner picked. Each picture is drawn
+  again without where it was taken or what with. `child` is always left out of a question, since home
+  can't tell, and so it only ever asks where or what.
 
 ## Taking one back
 
