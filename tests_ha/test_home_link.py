@@ -636,3 +636,36 @@ async def test_the_moment_phones_are_switched_off(hass, linked, no_provider):
     raw = sam.write("changes", {}, t=ago())
     object.__setattr__(it.entry, "options", {**it.entry.options, CONF_PHONES: {"on": False}})
     assert (await link.async_handle("changes", raw)).status == 429
+
+
+@pytest.mark.parametrize("typed, first", [
+    ("192.168.50.7:8123", "http://192.168.50.7:8123"), ("homeassistant.local:8123", "http://homeassistant.local:8123"),
+    # Not ones the app would take, or that another phone could reach
+    ("localhost:8123", None), ("127.0.0.1:8123", None), ("home.example.com", None), ("8.8.8.8:8123", None),
+])
+async def test_the_code_has_the_address_the_administrator_is_using(hass, linked, hass_client, typed, first):  # noqa: F811
+    """In a container, home knows only the container's own address, and no phone can reach that."""
+    it = await linked()
+    hass.config.internal_url = None
+    hass.config.api.local_ip = "172.19.0.3"
+    where, asked = "/api/config/config_entries/subentries/flow", {"handler": [it.entry.entry_id, "phone"]}
+    web = await hass_client()
+    form = await (await web.post(where, json=asked, headers={"Host": typed})).json()
+    offered = next((each for each in form["data_schema"] if each["name"] == "address"), None)
+    inner = f"http://172.19.0.3:{hass.config.api.port}"
+    assert (offered or {}).get("default") == first and (offered is None or inner in offered["selector"]["select"]["options"])
+    made = await (await web.post(f"{where}/{form['flow_id']}", json={"person": "Sam", "adult": True, **({"address": first} if first else {})}, headers={"Host": typed})).json()
+    assert json.loads(made["description_placeholders"]["code"])["address"] == (first or inner)
+
+
+async def test_one_that_was_typed_in_settings_comes_first_and_a_passed_on_one_is_not_used(hass, linked, hass_client):  # noqa: F811
+    it = await linked()  # its address in the settings is 192.168.1.10
+    web, where = await hass_client(), "/api/config/config_entries/subentries/flow"
+
+    async def offered(**headers):
+        form = await (await web.post(where, json={"handler": [it.entry.entry_id, "phone"]}, headers=headers)).json()
+        return next(([each["default"], *each["selector"]["select"]["options"]] for each in form["data_schema"] if each["name"] == "address"), [])
+
+    said = await offered(Host="192.168.50.7:8123")
+    assert said[0] == "http://192.168.1.10:8123" and "http://192.168.50.7:8123" in said
+    assert "http://192.168.50.7:8123" not in await offered(Host="192.168.50.7:8123", Via="1.1 somewhere")
