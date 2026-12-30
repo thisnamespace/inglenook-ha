@@ -579,7 +579,7 @@
           "data_description": {
             "person": "Pick a name or type one. It's how their two devices are known to be one person's.",
             "adult": "Only an adult's phone can hear about changes at home, or be allowed to control anything.",
-            "address": "Pick the ordinary one if in doubt. One that starts with 100 is your private network. It works while they're out as well, but only while that's switched on, on the phone."
+            "address": "The first is best if in doubt. One that starts with 100 is your private network. It works while they're out as well, but only while that's switched on, on the phone."
           }
         },
         "scan": {

@@ -41,6 +41,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.http import current_request
 from homeassistant.helpers.network import NoURLAvailableError, get_url, is_cloud_connection
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -680,8 +681,14 @@ async def async_forget_link(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 async def async_addresses(hass: HomeAssistant) -> list[str]:
     """Where a phone can find home, the home network first and a private one after it. Only the
-    kinds of address the app will take, and that home itself won't turn away."""
-    found = []
+    kinds of address the app will take, and that home itself won't turn away.
+
+    One that was typed in the settings is best. After that it's the one the administrator is
+    using this minute, since another device has just reached home by it. What home believes its
+    own address to be is a guess: in a container it's the container's, and no phone can reach it."""
+    found = [hass.config.internal_url] if hass.config.internal_url else []
+    if (request := current_request.get()) is not None and from_home(hass, request):
+        found.append(str(request.url.origin()))
     with suppress(NoURLAvailableError):
         found.append(get_url(hass, allow_external=False, allow_cloud=False, allow_ip=True))
     if api := hass.config.api:
