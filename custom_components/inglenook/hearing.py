@@ -63,3 +63,9 @@ def heard_at(
         if (dt_util.utcnow() - state.last_reported).total_seconds() <= FRESH_SECONDS:
             return listener_heard(state.state, younger, older)
     return None
+
+
+def has_a_sensor(hass: HomeAssistant, device_id: str | None, sensors: Collection[str]) -> bool:
+    """Whether one of the chosen sensors is on this speaker, so not knowing means something."""
+    registry = er.async_get(hass)
+    return device_id is not None and any((entry := registry.async_get(each)) and entry.device_id == device_id for each in sensors)

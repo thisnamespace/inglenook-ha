@@ -9,13 +9,15 @@ LOCK, GARAGE, ALARM = "lock", "garage", "alarm"
 PLAIN = frozenset({LIGHT, MUSIC, HEATING, BLIND, SCENE})  # ticked by kind, and work straight away
 GUARDED = frozenset({LOCK, GARAGE, ALARM})  # ticked one by one, and need a pass each time
 AUTOMATIONS = "automations"
+CHARTS, SPOKEN, VISITORS = "charts", "spoken", "visitors"  # link_extras.py
+EXTRAS = (CHARTS, SPOKEN, VISITORS)
 
 
 @dataclass(frozen=True)
 class May:
     """What an administrator has ticked for one phone. Nothing, until they do."""
 
-    kinds: frozenset[str] = frozenset()  # from PLAIN, and AUTOMATIONS
+    kinds: frozenset[str] = frozenset()  # from PLAIN and EXTRAS, and AUTOMATIONS
     things: frozenset[str] = frozenset()  # each lock, garage door and alarm, by its entity id
 
 

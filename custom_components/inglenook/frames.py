@@ -33,7 +33,7 @@ from aiohttp import web
 from homeassistant.components import websocket_api
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
-from homeassistant.core import HomeAssistant, State, callback
+from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -49,6 +49,7 @@ from .const import (
 )
 from .groups import all_here, room_of
 from .links import at_home, fingerprint
+from .own_stickers import OwnStickers, async_forget_own_stickers, is_own
 from .pins import CannotPin, tidied
 from .planner import shown
 
@@ -85,10 +86,12 @@ class Frames:
         self._kept: dict[str, dict[str, Any]] = {}
         self._drawn: dict[tuple[str, str], tuple[str, bytes]] = {}
         self._drawing = asyncio.Lock()
+        self.own = OwnStickers(hass, entry.entry_id)  # sent from a grown-up's phone
 
     async def async_load(self) -> None:
         await self._hass.async_add_executor_job(frame_picture.pack)  # it's a file, and asked for often
         self._kept = await self._store.async_load() or {}
+        await self.own.async_load()
         await self.async_tidy()
 
     async def async_tidy(self) -> None:
@@ -149,7 +152,7 @@ class Frames:
             "path": kept.get("path", []),
             "lamps": bool(self._lamps(found)),
             # What they pick most comes first on the sheet
-            "liked": [name for name, _ in Counter(kept.get("liked", {})).most_common(12)],
+            "liked": [name for name, _ in Counter({name: many for name, many in kept.get("liked", {}).items() if frame_picture.is_sticker(name)}).most_common(12)],
             "framed": "key" in kept,
         }
 
@@ -255,7 +258,7 @@ class Frames:
         """The sticker they picked for a chore. Picking again changes it. It can be for a day
         earlier this week, if nobody had a phone to hand, and never for one still to come."""
         known, day = self.child(child), day or _now()
-        if known is None or chore not in [each["text"] for each in known["chores"]] or sticker not in frame_picture.stickers() or day not in _so_far():
+        if known is None or chore not in [each["text"] for each in known["chores"]] or not frame_picture.is_sticker(sticker) or day not in _so_far():
             return False
         kept, week = self._of(child), self._week(child)
         path, stuck = kept.setdefault("path", []), _all(week.get(day, {}).get(chore))
@@ -421,6 +424,7 @@ def _square(raw: bytes) -> bytes:
 
 async def async_forget_stickers(hass: HomeAssistant, entry_id: str) -> None:
     await _store(hass, entry_id).async_remove()
+    await async_forget_own_stickers(hass, entry_id)
     await hass.async_add_executor_job(lambda: shutil.rmtree(folder(hass), ignore_errors=True))
 
 
@@ -436,9 +440,9 @@ async def async_open_frames(hass: HomeAssistant, entry: ConfigEntry) -> None:
         hass.http.register_view(view)
 
 
-@callback
-def async_close_frames(hass: HomeAssistant) -> None:
-    hass.data.pop(FRAMES, None)
+async def async_close_frames(hass: HomeAssistant) -> None:
+    if frames := hass.data.pop(FRAMES, None):
+        await frames.own.close()
 
 
 # --- for a grown-up, signed in ------------------------------------------------
@@ -469,7 +473,7 @@ async def _read(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
             msg["id"],
             {
                 "children": [frames.child(each) for each in frames.every()],
-                "groups": pack["groups"], "across": pack["across"], "things": pack["things"], "themes": frame_picture.THEMES,
+                "groups": pack["groups"], "across": pack["across"], "own": frames.own.every(), "things": pack["things"], "themes": frame_picture.THEMES,
                 "ideas": {kind: [{"text": text, "picture": picture} for text, picture in ideas.items()] for kind, ideas in pack["ideas"].items()},
             },
         )
@@ -564,7 +568,7 @@ class PresentView(HomeAssistantView):
 
     async def get(self, request: web.Request, child: str, present: str) -> web.StreamResponse:
         hass = request.app["hass"]
-        path = frames.photo_of(child, present) if (frames := hass.data.get(FRAMES)) else None
+        path = (frames.own.path(present) if child == "own" else frames.photo_of(child, present)) if (frames := hass.data.get(FRAMES)) else None
         if path is None or not await hass.async_add_executor_job(path.is_file):
             return web.Response(status=404)
         return web.FileResponse(path, headers={"Cache-Control": "private, no-store"})
@@ -701,4 +705,6 @@ def _page() -> str:
 def mark_of(child: dict[str, Any]) -> str:
     """Changes only when something on the picture does."""
     drawn = [child[key] for key in ("name", "today", "chores", "before", "theme", "goal", "path", "lamps")]
-    return hashlib.sha256(repr([*drawn, child["presents"][:1]]).encode()).hexdigest()[:12]
+    stuck = {*child["path"], *(each for chore in (*child["chores"], *child["before"]) for each in chore["week"] if each)}
+    own = sorted((name, name in frame_picture._OWN) for name in stuck if is_own(name))  # one may have been taken away
+    return hashlib.sha256(repr([*drawn, child["presents"][:1], *own]).encode()).hexdigest()[:12]

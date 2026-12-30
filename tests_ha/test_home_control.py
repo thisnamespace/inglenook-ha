@@ -870,7 +870,7 @@ async def test_who_is_in_needs_somebody_picked(hass, house):
 
 # --- nobody else can reach it -----------------------------------------------
 
-MINE = {"home_control", "home_things", "home_acts", "home_passes", "home_automations", "home_link", "home_link_door", "link_flow"}
+MINE = {"home_control", "visitors", "link_extras", "home_things", "home_acts", "home_passes", "home_automations", "home_link", "home_link_door", "link_flow"}
 
 
 def _reaches(name, seen=None):
@@ -896,7 +896,7 @@ def test_nothing_for_a_room_a_guest_or_a_screen_brings_it_in(name):
 
 
 def test_the_test_would_notice():
-    assert MINE - {"home_link_door", "link_flow"} <= _reaches("home_control") and MINE - {"link_flow"} <= _reaches("home_link_door") and "routing" in _reaches("conversation")
+    assert MINE - {"home_link_door", "link_flow", "link_extras", "visitors"} <= _reaches("home_control") and MINE - {"link_flow"} <= _reaches("home_link_door") and "routing" in _reaches("conversation")
     for page in FOLDER.glob("*.py"):
         if page.stem not in MINE:  # only the settings, which are an administrator's, bring in the forms
             assert "home_control" not in page.read_text(), page.name

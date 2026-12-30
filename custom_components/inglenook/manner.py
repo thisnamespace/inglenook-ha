@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Collection
 
-from . import aloud_words, announce_words, brain, cameras, covers, message_words, music_words, pages, permission, persona, recipes, reminder_words
+from . import aloud_words, announce_words, brain, cameras, covers, message_words, music_words, pages, permission, persona, recipes, reminder_words, spoken_rule
 from .place_rule import ROOM_REFUSAL
 from .family import NOT_A_DAY
 from .voice_words import DAY_OFF, HALF_DONE, KEEP_ASKING, LIST_NOT_READ, LIST_NOT_SAVED, NO_MEALS, NO_TV, NOT_AT_HOME, NOT_FROM_HERE, NOT_GUARDED, NOT_ON_THE_LIST, TOO_LONG, WHAT_TO_DO
@@ -48,6 +48,8 @@ _CHILD: dict[str, str] = {
     pages.NO_SCREEN: "I can't see a family screen in here.",
     recipes.CLOSED: "Okay, the recipe's all put away!",
     KEEP_ASKING: "Okay, I'll keep asking.",
+    spoken_rule.FORGOTTEN: "Okay, all forgotten!",
+    spoken_rule.NOTHING_KEPT: "There's nothing to forget! I hadn't kept anything.",
     announce_words.ANNOUNCE_OFF: "I can't talk in the other rooms yet. A grown-up can switch it on.",
     announce_words.NOWHERE: "I can't find another speaker to say it on.",
     announce_words.NOT_HEARD: "That didn't work. Can you go and tell them?",

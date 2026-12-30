@@ -90,7 +90,7 @@ from .const import (
     MODELS,
     count_store_key,
 )
-from . import announce_words, board, cameras, covers, family, guard_check, link_shared, manner, message_words, music_words, pages, permission as ask_first, recipes, reminder_words, reminders, safety, watch
+from . import announce_words, board, cameras, covers, family, guard_check, link_shared, link_spoken, manner, message_words, music_words, pages, permission as ask_first, recipes, reminder_words, reminders, safety, spoken_rule, watch
 from .alerts import PLAIN, async_alert, async_keep_telling
 from .aloud import ALARM_SOUND, LIFE_AND_LIMB, async_say, is_there, quiet_times, speakers
 from .aloud_words import NOT_ALOUD, fit_to_say, wakes_nobody
@@ -101,7 +101,7 @@ from .day import anything_else, day_report
 from .everyday_words import a_scene, each_thing, off_a_list, two_things
 from .finding import App, Film, Finder, Player
 from .follow_ups import KEEP_SECONDS, FollowUps, Turn
-from .hearing import Hearing, heard_at
+from .hearing import Hearing, has_a_sensor, heard_at
 from .household import ask as read_from, async_events, async_lists, async_read
 from .little_things import little_thing, say_again
 from .more_by_voice import MoreByVoice
@@ -124,7 +124,7 @@ from .scenes import unsafe_scenes
 from .shield import Shield
 from .showing import SCREENS
 from .voice import async_speech_is_at_home
-from .spaces import within_reach
+from .spaces import childrens_rooms, within_reach
 from .timer_words import reworded
 from .wiring import async_check
 from .voice_words import DAY_OFF, HALF_DONE, KEEP_ASKING, LIST_NOT_READ, LIST_NOT_SAVED, NO_MEALS, NO_TV, NOT_AT_HOME, NOT_FROM_HERE, NOT_GUARDED, NOT_ON_THE_LIST, TOO_LONG, WHAT_TO_DO
@@ -152,6 +152,8 @@ ANNOUNCE_WAIT = 2
 
 # Who is speaking, worked out once for each request. A child, or None for anyone else.
 _LISTENER: ContextVar[str | None] = ContextVar("listener", default=None)
+# There's a voice sensor on that speaker, and it couldn't say who this is
+_UNSURE: ContextVar[bool] = ContextVar("unsure", default=True)
 
 
 def _origin(user_input: ConversationInput) -> str:
@@ -384,6 +386,8 @@ class InglenookConversationEntity(MoreByVoice, ConversationEntity):
             return self._turn_the_recipe(user_input) or last
         self._last_said.pop(origin, None)
         urgent = safety.spot(user_input.text) or self._urgent_in_a_message(user_input)
+        if urgent or spoken_rule.is_worrying(user_input.text):
+            link_spoken.hush(self.hass)  # nothing said in the next hour goes to anybody's phone
         if urgent:
             result = await self._handle_urgent(user_input, urgent)
         elif too_long:
@@ -428,6 +432,8 @@ class InglenookConversationEntity(MoreByVoice, ConversationEntity):
             return tv
         if remembered := await self._remind(user_input):
             return remembered
+        if forgotten := await self._forget_what_was_kept(user_input):
+            return forgotten
         if announced := await self._announce(user_input):
             return announced
         if cooking := self._turn_the_recipe(user_input):
@@ -486,6 +492,7 @@ class InglenookConversationEntity(MoreByVoice, ConversationEntity):
             return self._speak(user_input, covers.NO_BLINDS if none_here else ROOM_REFUSAL)
 
         if sum_done := convert(user_input.text, uk=self.hass.config.country != "US"):
+            await self._keep_for_phones(user_input, sum_done, spoken_rule.SUM)
             return self._speak(user_input, sum_done)
 
         if asks_for_forbidden(user_input.text):
@@ -679,6 +686,7 @@ class InglenookConversationEntity(MoreByVoice, ConversationEntity):
     def _who_is_speaking(self, user_input: ConversationInput) -> str | None:
         """The room says first, then the voice, which can only make it gentler."""
         kept, origin = self._entry.options.get(CONF_CHILDREN, {}), _origin(user_input)
+        _UNSURE.set(False)
         listener = manner.listener_in(
             self._area_id(user_input), kept.get(CONF_YOUNGER, ()), kept.get(CONF_OLDER, ())
         )
@@ -690,6 +698,7 @@ class InglenookConversationEntity(MoreByVoice, ConversationEntity):
                 kept.get(CONF_YOUNGER_NAMES, ()),
                 kept.get(CONF_OLDER_NAMES, ()),
             )
+            _UNSURE.set(heard is None and has_a_sensor(self.hass, user_input.device_id, kept.get(CONF_VOICE_SENSORS, ())))
             listener = self._hearing.listener(origin, heard, self.hass.loop.time())
         at = self._childs_commands.get((user_input.device_id, _as_heard(user_input.text)))
         if listener is None and at is not None and self.hass.loop.time() - at < A_DAY:
@@ -853,6 +862,8 @@ class InglenookConversationEntity(MoreByVoice, ConversationEntity):
             else:
                 reply = replace(reply, text=in_plain_words(reply.text))
         words = shield.reveal(reply.spoken)
+        if reply.answered:
+            await self._keep_for_phones(user_input, words, kind)
         # It listens on only for a question of its own. A web page could have put one in the
         # answer, and that would open the microphone with nobody having asked for it
         asks = offer and reply.answered and not words.endswith("?") and bool(kind)
@@ -862,6 +873,28 @@ class InglenookConversationEntity(MoreByVoice, ConversationEntity):
         if reply.bad_key:
             self._entry.async_start_reauth(self.hass)
         return self._speak(user_input, words, listen=asks and self._ticked(LISTEN))
+
+    async def _keep_for_phones(self, user_input: ConversationInput, words: str, kind: str | None) -> None:
+        """For the adults' phones, if the owner has picked this room and nothing says no. Only
+        what's looked up or worked out gets here: never a light, a timer, a refusal or anything
+        safety answered."""
+        if kind in ask_first.SENSITIVE:
+            link_spoken.hush(self.hass)
+        rooms, room = link_shared.rooms_kept(self.hass, self._entry.options), self._area_id(user_input)
+        if spoken_rule.may_be_kept(
+            user_input.text, words, kind, room=room, rooms=rooms, children=childrens_rooms(self._entry.options),
+            child=bool(self._listener(user_input)), unsure=_UNSURE.get(), hushed=link_spoken.is_hushed(self.hass),
+        ) and (area := ar.async_get(self.hass).async_get_area(room)):
+            await link_shared.async_keep_spoken(self.hass, user_input.text, words, area.id, area.name)
+
+    async def _forget_what_was_kept(self, user_input: ConversationInput) -> ConversationResult | None:
+        """"Forget that", in a room whose questions are kept."""
+        room = self._area_id(user_input)
+        if not spoken_rule.asks_to_forget(user_input.text) or room not in link_shared.rooms_kept(self.hass, self._entry.options):
+            return None
+        self._forget(self._speaker(user_input))
+        gone = await link_shared.async_forget_last_spoken(self.hass, room)
+        return self._speak(user_input, spoken_rule.FORGOTTEN if gone else spoken_rule.NOTHING_KEPT)
 
     def _ticked(self, box: str) -> bool:
         return box in self._entry.options.get(CONF_CONTROLS, DEFAULT_CONTROLS)

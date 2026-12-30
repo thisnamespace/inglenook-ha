@@ -86,6 +86,14 @@ class Phone:
         seal, sign = X25519PrivateKey.from_private_bytes(un64(self.kept["seal"])), Ed25519PrivateKey.from_private_bytes(un64(self.kept["sign"]))
         return {"code": self.kept["code"], "phone_name": name, "seal": b64(seal.public_key().public_bytes_raw()), "sign": b64(sign.public_key().public_bytes_raw())}
 
+    def key(self, which: str) -> Any:
+        return X25519PrivateKey.from_private_bytes(un64(self.kept["seal"])) if which == "seal" else Ed25519PrivateKey.from_private_bytes(un64(self.kept["sign"]))
+
+    def open_said(self, each: dict[str, Any]) -> dict[str, Any]:
+        """One question asked aloud, and its answer. It's sealed to this phone inside the answer."""
+        about = header("to-phone", "said", self.kept["phone"], each["id"], each["at"])
+        return {"at": each["at"], **json.loads(SUITE.decrypt(un64(each["box"]), self.key("seal"), info=about))}
+
     def write(self, kind: str, body: dict[str, Any], *, n: int | None = None, t: str | None = None) -> bytes:
         self.kept["n"] = self.kept["n"] + 1 if n is None else n
         self.save()  # before it's sent

@@ -1,4 +1,4 @@
-"""The five messages both sides agreed on, opened by the code that's going to open them.
+"""The messages both sides agreed on, opened by the code that's going to open them.
 
 They came from the app's side. Each is opened with the key it was sealed to, its signature is
 checked, and the same bytes are made again. Then the ways one could be altered or moved, each of
@@ -21,7 +21,7 @@ from custom_components.inglenook.link_seal import TO_HOME, TO_PHONE, HomeKeys, N
 KEPT = json.loads((Path(__file__).parent / "home_link_vectors.json").read_text())
 HOME, PHONE = (HomeKeys(*(bytes.fromhex(KEPT[whose][key]) for key in ("seal", "sign"))) for whose in ("home", "phone"))
 VECTORS = {each["envelope"]["kind"]: each for each in KEPT["vectors"]}
-SIZES = {"link": 169, "fridge": 701, "changes": 459, "control": 105, "secure": 148}
+SIZES = {"link": 169, "fridge": 701, "changes": 459, "control": 105, "secure": 148, "charts": 121, "spoken": 323, "visitors": 135}
 
 
 def _open(way, envelope, *, box=None, **more):
@@ -99,6 +99,19 @@ def test_what_must_not_open(kind):
         about = header(way, *(envelope[key] for key in ("kind", "phone", "n", "t")))
         with pytest.raises(NotOpened):
             (HOME if way == TO_HOME else PHONE).open(bytes(changed), about)
+
+
+def test_what_was_asked_aloud_is_sealed_again_inside():
+    """To that phone, for that question. Home's own key doesn't open it."""
+    its = KEPT["said"]
+    (one,) = json.loads(VECTORS["spoken"]["plain"])["spoken"]
+    phone, box = VECTORS["spoken"]["envelope"]["phone"], from_text(one["box"])
+    assert (one["id"], one["at"]) == (its["id"], its["at"])
+    about = header(TO_PHONE, "said", phone, its["id"], its["at"])
+    assert PHONE.open(box, about) == its["plain"].encode()
+    for keys, other in ((HOME, about), (PHONE, header(TO_PHONE, "said", phone, its["id"][:-1] + "0", its["at"])), (PHONE, header(TO_PHONE, "spoken", phone, 13, "2026-12-30T18:21:00Z"))):
+        with pytest.raises(NotOpened):
+            keys.open(box, other)
 
 
 def test_an_answer_to_message_seven_isnt_one_to_message_eight():

@@ -230,3 +230,34 @@ test("one a day, or one every time", async () => {
   assert.deepEqual(did(), [["/often", { child: "e", chore: "Teeth", often: true }]]);
   assert.ok(root);
 });
+
+test("the family's own stickers are on the sheet, and one that's gone is a star", async () => {
+  const page = browser();
+  await load("board.js", "7");
+  const { StickerSheet } = await load("stickers.js", "7");
+  const looked = [], gave = [];
+  const child = { id: "e", name: "Ella", today: 2, days: ["d0", "d1", "d2", "d3", "d4", "d5", "d6"], before: [], chores: [{ text: "Teeth", week: ["own-boat1234", "own-gone1234", null, null, null, null, null], picture: "x" }], known: [], theme: "space", presents: [], goal: 10, path: [], liked: [], framed: false };
+  const el = (tag, props = {}, ...inside) => {
+    const node = document.createElement(tag);
+    for (const [name, value] of Object.entries(props)) if (name.startsWith("on")) node.addEventListener(name.slice(2), value); else if (name !== "style" && value !== null && value !== undefined) node.setAttribute(name, value);
+    node.append(...inside.flat(Infinity).filter((each) => each !== null && each !== undefined));
+    return node;
+  };
+  const root = document.createElement("div");
+  const made = new StickerSheet({ el, files: "/f", stamp: "?7", using() {}, look: async (which) => { looked.push(which); return new Blob(["x"]); }, changed: () => root.replaceChildren(made.view(), ...[made.dialog()].filter(Boolean)),
+    async ask(what, more) { if (what === "/give") gave.push(more.sticker); return what === "" ? { children: [child], groups: { Animals: ["fox"], Space: ["glowing-star"] }, across: 16, own: [{ id: "own-boat1234", name: "Grandad's boat" }] } : what === "/picture" ? btoa("p") : child; } });
+  await made.read();
+  made.changed();
+  const keyed = (key) => root.querySelectorAll("[data-key]").find((each) => each.getAttribute("data-key") === key);
+  assert.equal(keyed("day 0 Teeth").getAttribute("aria-label"), "Teeth, Monday: Grandad's boat");
+  assert.equal(keyed("day 1 Teeth").querySelector(".st").getAttribute("aria-label"), "glowing star");
+  keyed("chore Teeth").press();
+  keyed("kind Our own").press();
+  assert.equal(keyed("st own-boat1234").getAttribute("aria-label"), "Grandad's boat");
+  keyed("st own-boat1234").press();
+  keyed("stick").press();
+  await page.wait(1);
+  assert.deepEqual(gave, ["own-boat1234"]);
+  assert.deepEqual([...new Set(looked)], ["own/own-boat1234"]);
+  assert.equal(looked.length, 1); // fetched once
+});
