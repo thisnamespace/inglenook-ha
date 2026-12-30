@@ -842,8 +842,9 @@ reaching the end time.
   off. If a thermostat doesn't do as it's told, it's asked again for about a day, and then
   Repairs says so. If anybody else changes it first, theirs is kept. The exception is a mode or
   a preset changed on the thermostat itself in the first minute, which looks like the
-  thermostat's own doing. One that's off stays off. Nobody can change a schedule from here: the
-  page says who to ask.
+  thermostat's own doing. With several presses close together, setting it by hand to one of
+  those same temperatures looks like a press that was heard late. One that's off stays off.
+  Nobody can change a schedule from here: the page says who to ask.
 - **Never:** locks, doors, alarms, cameras, switches, who's home, chores, stickers, photos or
   shopping. `guest_rules.py` lists the few things the page can ask for, and home refuses the rest.
 
@@ -886,13 +887,15 @@ nothing here for people who come to work on the house.
   is renewed.
 - A guest can photograph their screen, or hand their phone to somebody.
 - **If the home can't be reached,** after a power cut say, who to call, allergies and bedtimes
-  stay on an open page until the guest's time is up, marked as maybe out of date. The rest goes
-  after ten minutes. So a guest who takes their phone home with the page open can still read
-  those until then. After the end only the emergency number is left. Taking somebody off can
-  only reach a phone that's on the Wi-Fi. Loading the page again needs the home.
+  stay on an open page, marked as maybe out of date. The rest goes after ten minutes. **They
+  stay for a day at most,** or until the guest's time is up if that's sooner. So a guest who
+  takes their phone home with the page open can still read them until then, and taking somebody
+  off can only reach a phone that's on the Wi-Fi. After that only the emergency number is left.
+  Loading the page again needs the home.
 - **Anybody at a screen that's signed in as an administrator can let a guest in,** or as anybody
   you've picked. On a wall, use a link of its own (below), which can't.
-- A router can give a phone a new address, and some phones ask for one. Then it needs another yes.
+- A router can give a phone a new address, and some phones ask for one. Then it needs another
+  yes. Who to call, allergies and bedtimes stay up on an open page while it waits.
 - What you type is kept with Inglenook's settings, as it is, on this machine and in its backups.
   Anyone who runs your Home Assistant can read it.
 
