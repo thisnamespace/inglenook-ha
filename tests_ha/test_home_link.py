@@ -639,7 +639,7 @@ async def test_the_moment_phones_are_switched_off(hass, linked, no_provider):
 
 
 @pytest.mark.parametrize("typed, first", [
-    ("192.168.50.7:8123", "http://192.168.50.7:8123"), ("homeassistant.local:8123", "http://homeassistant.local:8123"),
+    ("192.168.1.7:8123", "http://192.168.1.7:8123"), ("homeassistant.local:8123", "http://homeassistant.local:8123"),
     # Not ones the app would take, or that another phone could reach
     ("localhost:8123", None), ("127.0.0.1:8123", None), ("home.example.com", None), ("8.8.8.8:8123", None),
 ])
@@ -666,6 +666,6 @@ async def test_one_that_was_typed_in_settings_comes_first_and_a_passed_on_one_is
         form = await (await web.post(where, json={"handler": [it.entry.entry_id, "phone"]}, headers=headers)).json()
         return next(([each["default"], *each["selector"]["select"]["options"]] for each in form["data_schema"] if each["name"] == "address"), [])
 
-    said = await offered(Host="192.168.50.7:8123")
-    assert said[0] == "http://192.168.1.10:8123" and "http://192.168.50.7:8123" in said
-    assert "http://192.168.50.7:8123" not in await offered(Host="192.168.50.7:8123", Via="1.1 somewhere")
+    said = await offered(Host="192.168.1.7:8123")
+    assert said[0] == "http://192.168.1.10:8123" and "http://192.168.1.7:8123" in said
+    assert "http://192.168.1.7:8123" not in await offered(Host="192.168.1.7:8123", Via="1.1 somewhere")
