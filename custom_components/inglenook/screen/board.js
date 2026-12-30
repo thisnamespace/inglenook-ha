@@ -146,7 +146,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .egg .row { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: space-between; gap: .5em; padding: 0 .3em; }
 .egg .row + .row { border-top: .06em solid rgba(27, 34, 29, .28); }
 .egg .name { min-width: 0; font-size: .72em; line-height: 1.1; font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.egg .left { flex: none; font: 400 1.35em/1 "Inglenook Digits", ui-monospace, monospace; }
+.egg .left { flex: none; font: 400 1.35em/1 "Inglenook Digits", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
 .egg.of1 .left { font-size: 1.75em; }
 .egg .ending { background: rgba(190, 50, 30, .3); }
 /* A record player, there while something's on. It lies under the menu, so no note moves to make
@@ -222,12 +222,12 @@ nav .line { width: 27px; height: 27px; } nav [aria-current="page"] .line { strok
 .line { flex: none; display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Home: what matters now, on the hill with the house on it */
-.now { position: relative; flex: none; min-height: 236px; padding: 24px 32px 74px; overflow: hidden; background: var(--day); }
-.now > svg { position: absolute; bottom: 0; } .now .hills { left: 0; width: 100%; height: 78px; } .now .house { right: 7%; bottom: 20px; width: 112px; height: 100px; }
-.now > .bar, .now > .most { position: relative; }
+.ahead { position: relative; flex: none; min-height: 236px; padding: 24px 32px 74px; overflow: hidden; background: var(--day); }
+.ahead > svg { position: absolute; bottom: 0; } .ahead .hills { left: 0; width: 100%; height: 78px; } .ahead .house { right: 7%; bottom: 20px; width: 112px; height: 100px; }
+.ahead > .bar, .ahead > .most { position: relative; }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
 .bar p { font-weight: 600; }
-.now .bar p { font-size: 17px; }
+.ahead .bar p { font-size: 17px; }
 .most { margin-top: 12px; max-width: min(720px, 74%); }
 .most h1 { font-size: 40px; line-height: 46px; font-weight: 700; letter-spacing: -.5px; overflow-wrap: anywhere; }
 .most p { margin-top: 6px; font-size: 20px; line-height: 26px; }
@@ -239,13 +239,13 @@ nav .line { width: 27px; height: 27px; } nav [aria-current="page"] .line { strok
 .today .body { padding-top: 20px; }
 .disc { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--ink); font-size: 15px; line-height: 1; font-weight: 600; }
 .discs { display: flex; margin-left: auto; } .discs .disc + .disc { margin-left: -8px; }
-.row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 54px; padding: 10px 16px; border: 0; background: transparent; color: inherit; font-size: 18px; line-height: 23px; text-align: left; }
-.group li.tap .row { min-height: 58px; }
-.row > .what { flex: 1; min-width: 0; overflow-wrap: anywhere; } .row .line { color: var(--tile); } .row .line.on { width: 18px; height: 18px; color: var(--quiet); }
-.row > .much { flex: 0 1 auto; max-width: 46%; min-width: 0; color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.group li.tap + li.tap { border-top: 0; } .group li.tap + li.tap .row, .group li.tap + li.tap .tick { box-shadow: inset 0 1px 0 var(--line); }
+.goes { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 54px; padding: 10px 16px; border: 0; background: transparent; color: inherit; font-size: 18px; line-height: 23px; text-align: left; }
+.group li.tap .goes { min-height: 58px; }
+.goes > .what { flex: 1; min-width: 0; overflow-wrap: anywhere; } .goes .line { color: var(--tile); } .goes .line.on { width: 18px; height: 18px; color: var(--quiet); }
+.goes > .much { flex: 0 1 auto; max-width: 46%; min-width: 0; color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group li.tap + li.tap { border-top: 0; } .group li.tap + li.tap .goes, .group li.tap + li.tap .tick { box-shadow: inset 0 1px 0 var(--line); }
 .told li > .words { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; } .told .who, .told .uses { font-weight: 400; }
-.more { display: block; width: 100%; min-height: 48px; border: 0; background: transparent; color: var(--tint); font-size: 17px; }
+.others { display: block; width: 100%; min-height: 48px; border: 0; background: transparent; color: var(--tint); font-size: 17px; }
 .people { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 22px; }
 .people button { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 64px; padding: 4px 0; border: 0; background: transparent; color: inherit; font-size: 15px; line-height: 20px; }
 .people .disc { width: 60px; height: 60px; font-size: 23px; }
@@ -255,9 +255,9 @@ nav .line { width: 27px; height: 27px; } nav [aria-current="page"] .line { strok
 .either [aria-pressed="true"] { background: var(--card); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .14); }
 .whose { display: flex; flex-wrap: wrap; gap: 8px; } .whose button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 0 5px; border: 1.5px solid transparent; border-radius: 999px; background: var(--card); color: inherit; font-size: 16px; }
 .whose button.all { padding: 0 16px; } .whose [aria-pressed="true"] { border-color: var(--tile); font-weight: 600; }
-.seven { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; width: 100%; max-width: 640px; } .seven button { display: grid; justify-items: center; gap: 2px; min-height: 60px; padding: 6px 0; border: 0; border-radius: 14px; background: transparent; color: var(--muted); font-size: 14px; line-height: 18px; }
-.seven b { font-size: 20px; line-height: 25px; color: var(--ink); } .seven [aria-pressed="true"] { background: var(--tile); color: var(--on-tile); } .seven [aria-pressed="true"] b { color: inherit; }
-.none { grid-column: 1 / -1; margin: 0 16px; color: var(--muted); }
+.which { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; width: 100%; max-width: 640px; } .which button { display: grid; justify-items: center; gap: 2px; min-height: 60px; padding: 6px 0; border: 0; border-radius: 14px; background: transparent; color: var(--muted); font-size: 14px; line-height: 18px; }
+.which b { font-size: 20px; line-height: 25px; color: var(--ink); } .which [aria-pressed="true"] { background: var(--tile); color: var(--on-tile); } .which [aria-pressed="true"] b { color: inherit; }
+.free { grid-column: 1 / -1; margin: 0 16px; color: var(--muted); }
 .photo { display: block; width: 100%; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: var(--card); color: var(--ink); text-align: left; }
 .photo img { display: block; width: 100%; height: 240px; object-fit: cover; object-position: 50% 0; background: var(--sunk); }
 .photo span { display: block; padding: 10px 16px 0; font-size: 20px; line-height: 25px; }
@@ -294,7 +294,7 @@ nav .line { width: 27px; height: 27px; } nav [aria-current="page"] .line { strok
 .form input, .form select { font: inherit; font-weight: 400; min-height: 48px; width: 100%; padding: 8px 14px; border: 1px solid #77777C; border-radius: 12px; background: var(--card); color: var(--ink); }
 .form img { max-height: 260px; object-fit: contain; }
 .form p { color: var(--muted); font-size: 15px; line-height: 20px; }
-.left { font-variant-numeric: tabular-nums; }
+.running .left { font-variant-numeric: tabular-nums; }
 .app .timers { display: flex; flex-wrap: wrap; gap: 12px; padding: 0 32px 8px; }
 .app .timers:empty { display: none; }
 .running { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px 10px 18px; border-radius: 16px; background: var(--card); }
@@ -395,7 +395,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .top > div:last-child { flex-wrap: wrap; }
   .foot button { min-width: 0; flex: 1; }
   nav { padding-left: 0; padding-right: 0; } nav button { min-height: 62px; font-size: 12px; line-height: 14px; }
-  .now { min-height: 224px; padding: 16px 20px 72px; } .now .house { right: 20px; bottom: 16px; width: 92px; height: 82px; }
+  .ahead { min-height: 224px; padding: 16px 20px 72px; } .ahead .house { right: 20px; bottom: 16px; width: 92px; height: 82px; }
   .most { max-width: 100%; margin-top: 8px; } .most h1 { font-size: 31px; line-height: 36px; } .most p { max-width: 68%; font-size: 17px; line-height: 22px; }
   .tool { width: 44px; justify-content: center; padding: 0; } .tool span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .top.places { align-items: stretch; } .views { padding: 4px 16px 12px; } .either { flex: 1 1 100%; } .places { padding-top: 12px; }
@@ -2007,7 +2007,7 @@ class InglenookBoard extends HTMLElement {
     }
     const sky = today?.sky;
     const under = [who.length ? `For ${who.join(" and ")}` : null, sky ? `${SKIES[sky.picture] ?? "Today"}, up to ${sky.high}°` : null].filter(Boolean).join(". ");
-    return el("header", { class: "now" }, hills(), house(),
+    return el("header", { class: "ahead" }, hills(), house(),
       el("div", { class: "bar" }, el("p", {}, today ? said(dayOf(today.date), { weekday: "long", day: "numeric", month: "long" }) : ""), this._tools()),
       el("div", { class: "most" }, el("h1", {}, words), under ? el("p", {}, under) : null));
   }
@@ -2020,7 +2020,7 @@ class InglenookBoard extends HTMLElement {
     return el("div", { class: "views" },
       el("div", { class: "either", role: "group", "aria-label": "Show" }, either(false, "Day"), either(true, "Week")),
       people.length > 1 ? el("div", { class: "whose", role: "group", "aria-label": "Whose" }, whose(null), people.map(whose)) : null,
-      this._week ? null : el("div", { class: "seven", role: "group", "aria-label": "Which day" }, this._board.days.map((day, number) => el("button", { type: "button", "data-key": `day${number}`, "aria-label": this._long(day, number), "aria-pressed": String(number === this._day), onclick: () => { this._day = number; this._draw(); } },
+      this._week ? null : el("div", { class: "which", role: "group", "aria-label": "Which day" }, this._board.days.map((day, number) => el("button", { type: "button", "data-key": `day${number}`, "aria-label": this._long(day, number), "aria-pressed": String(number === this._day), onclick: () => { this._day = number; this._draw(); } },
         said(dayOf(day.date), { weekday: "short" }), el("b", {}, String(dayOf(day.date).getDate()))))));
   }
 
@@ -2038,7 +2038,7 @@ class InglenookBoard extends HTMLElement {
     const days = board.days.map((day, number) => [this._long(day, number), this._events(day, name), day]);
     const free = days.filter(([, events]) => !events.length).map(([, , day]) => said(dayOf(day.date), { weekday: "long" }));
     return [...days.filter(([, events]) => events.length).map(([long, events, day]) => this._told(long, events, "", this._sky(day))),
-      free.length ? el("p", { class: "none" }, free.length === days.length ? "Nothing on this week" : `Nothing on ${free.length > 1 ? `${free.slice(0, -1).join(", ")} or ${free.at(-1)}` : free[0]}`) : null];
+      free.length ? el("p", { class: "free" }, free.length === days.length ? "Nothing on this week" : `Nothing on ${free.length > 1 ? `${free.slice(0, -1).join(", ")} or ${free.at(-1)}` : free[0]}`) : null];
   }
 
   _ticks(list, most = Infinity) {
@@ -2057,13 +2057,13 @@ class InglenookBoard extends HTMLElement {
     const few = board.chores.map((list, number) => (number ? this._ticks(list, Math.max(0, 3 - board.chores.slice(0, number).reduce((sum, each) => sum + this._items(each).length, 0))) : this._ticks(list, 3))).flat();
     const jobs = board.chores.some((list) => list.items === null) ? this._group("To do", [], "Couldn’t read this list") : !board.chores.length ? null
       : el("section", { class: "group" }, el("h2", {}, "To do"), few.length ? el("ul", {}, few) : el("p", { class: "empty" }, "All done"),
-        left.length > few.length ? el("button", { type: "button", class: "more", "data-key": "more", onclick: () => this._open(TO_DO) }, `${left.length - few.length} more`) : null);
+        left.length > few.length ? el("button", { type: "button", class: "others", "data-key": "more", onclick: () => this._open(TO_DO) }, `${left.length - few.length} more`) : null);
     const playing = this._playing[0] ? el("section", { class: "group" }, el("h2", {}, this._playing[0].on ? "Playing" : "Paused"), el("ul", {}, this._row(PLAYING, "playing", this._playing[0].title, this._whereabouts(this._playing[0]) || this._playing[0].name))) : null;
     return new Date(Date.now()).getHours() >= EVENING ? [day, next, jobs, playing] : [day, jobs, next, playing];
   }
 
   _row(page, icon, name, much, onclick = () => this._open(page)) {
-    return el("li", { class: "tap" }, el("button", { type: "button", class: "row", "data-key": `to ${name}`, onclick }, line(icon), el("span", { class: "what" }, name), much ? el("span", { class: "much" }, String(much)) : null, line("on", "on")));
+    return el("li", { class: "tap" }, el("button", { type: "button", class: "goes", "data-key": `to ${name}`, onclick }, line(icon), el("span", { class: "what" }, name), much ? el("span", { class: "much" }, String(much)) : null, line("on", "on")));
   }
 
   _family(board) {
