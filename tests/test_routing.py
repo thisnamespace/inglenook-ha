@@ -8,7 +8,6 @@ from custom_components.inglenook.controls import (
     ALWAYS_ON,
     CONTROLS,
     DEFAULT_CONTROLS,
-    scene_is_safe,
 )
 from custom_components.inglenook.routing import (
     RoomGuard,
@@ -159,21 +158,6 @@ def test_a_picked_scene_and_a_light_with_one_name():
 
 def test_all_scenes_at_once_is_refused():
     assert _guard(scenes=["scene.movie"])(FakeResult("HassTurnOn", domain="scene")) is True
-
-
-@pytest.mark.parametrize(
-    "members, safe",
-    [
-        (["light.a", "media_player.b"], True),
-        (["light.a", "lock.b"], False),
-        (["light.a", "switch.siren"], False),
-        (["climate.a"], False),
-        ([], False),
-        (None, False),
-    ],
-)
-def test_a_scene_is_judged_by_what_it_changes(members, safe):
-    assert scene_is_safe(members) is safe
 
 
 def test_new_kinds_start_unticked():

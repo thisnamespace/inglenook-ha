@@ -12,7 +12,7 @@ from homeassistant.components.conversation.agent_manager import get_agent_manage
 from homeassistant.helpers import area_registry as ar
 
 from . import covers, manner, moving, music_words, watch
-from .const import CONF_CHILD_MUSIC, CONF_CHILDREN
+from .const import CONF_CHILD_MUSIC, CONF_CHILD_RADIO, CONF_CHILDREN
 from .finding import App
 from .music import MusicFinder
 from .place_rule import ROOM_REFUSAL
@@ -107,13 +107,18 @@ class MoreByVoice:
             return self._speak(user_input, music_words.NO_SPEAKER if wanted.where or reach else music_words.WHERE)
         children = childrens_rooms(self._entry.options)
         gently = child or any(player.area_id in children for player in players)
-        if wanted.kind == music_words.RADIO and gently:
+        radio = not gently or bool(self._entry.options.get(CONF_CHILDREN, {}).get(CONF_CHILD_RADIO))
+        if wanted.kind == music_words.RADIO and not radio:
             return self._speak(user_input, manner.ASK_A_GROWN_UP if child else music_words.NOT_IN_A_CHILDS_ROOM)
+        # Each account that could play here, and not one that would start in another room
+        if not (ready := [each for each in players if self._music.is_ready(each) or not gently and each.area_id is None]):
+            return self._speak(user_input, music_words.NO_SPEAKER_FOR_IT)
+        players = ready
         if wanted.kind == music_words.SOMETHING and (paused := self._music.paused_music(players)):
             player, title = paused
             if not (gently and music_words.marked_explicit(title)) and await self._music.carry_on(player):
                 return self._speak(user_input, music_words.carrying_on(title, child=child))
-        found = await self._music.find(players, wanted, gently=gently)
+        found = await self._music.find(players, wanted, gently=gently, radio=radio)
         if found is None:
             return self._speak(user_input, manner.COULD_NOT if child and wanted.what else music_words.cannot_find(wanted))
         player, thing = found

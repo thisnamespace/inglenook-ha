@@ -64,6 +64,7 @@ _CHILD: dict[str, str] = {
     covers.IS_FASTER: "Whoosh! The fan's faster now.",
     covers.IS_SLOWER: "Okay, the fan's slower now!",
     music_words.NO_SPEAKER: "I can't find anything in here to play it on.",
+    music_words.NO_SPEAKER_FOR_IT: "I can't find your speaker just now. Can a grown-up help?",
     music_words.WHERE: "Which room shall I play it in?",
     music_words.NOTHING_TO_PLAY: "Hmm, I can't find any music on that!",
     music_words.NO_RADIO: "I can't find the radio. A grown-up might know!",

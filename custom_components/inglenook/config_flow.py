@@ -56,6 +56,7 @@ from .const import (
     CONF_CAMERAS,
     CONF_CHILD_APPS,
     CONF_CHILD_MUSIC,
+    CONF_CHILD_RADIO,
     CONF_CHILDREN,
     CONF_CLIMATE_MAX,
     CONF_CLIMATE_MIN,
@@ -210,6 +211,9 @@ def _children_form(hass: HomeAssistant, kept: dict[str, Any]) -> section:
                 ),
                 vol.Required(
                     CONF_CHILD_MUSIC, default=kept.get(CONF_CHILD_MUSIC, False)
+                ): BooleanSelector(),
+                vol.Required(
+                    CONF_CHILD_RADIO, default=kept.get(CONF_CHILD_RADIO, False)
                 ): BooleanSelector(),
             }
         ),

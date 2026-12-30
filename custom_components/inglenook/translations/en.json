@@ -82,7 +82,7 @@
         },
         "data_description": {
           "controls": "With follow-up questions ticked, you can say \"next step\" or \"what about tomorrow?\" to the same speaker. Each one sends up to 6 earlier questions and answers from that speaker to Anthropic again, with private words hidden. They're forgotten after 5 quiet minutes, or when you say \"never mind\". With listening ticked, anything heard in those few seconds is treated as a request, so a TV in the background could set it off.",
-          "scenes": "Only scenes that change nothing but lights, speakers and TVs.",
+          "scenes": "Each does whatever it was made to do: lights, blinds, heating, TVs, fans and plugs, in any room and at its own temperature. One that touches a lock, a garage door, a gate, an alarm or anything that cooks can't be picked, and nor can one that runs a script.",
           "climate_min": "Heating stays off voice until you set both. A room can then only set it between these two.",
           "daily_limit": "Each one sends the words of the question to Anthropic, with private words hidden. 0 turns this off. With web search ticked, each question can also use up to 2 searches, which Anthropic charges for.",
           "family": "Children too, and any nicknames. They're always swapped for an alias before a question is sent, and a question with one in it is always asked about first.",
@@ -169,6 +169,7 @@
               "younger_rooms": "Rooms of younger children (up to about 7)",
               "older_rooms": "Rooms of older children (about 8 to 12)",
               "music_by_name": "Let them play music by name",
+              "radio": "Let them have the radio",
               "voice_sensors": "Sensors that hear who is speaking",
               "younger_names": "Younger children's names, as the sensor gives them",
               "older_names": "Older children's names, as the sensor gives them",
@@ -176,7 +177,8 @@
             },
             "data_description": {
               "younger_rooms": "Leave out shared rooms, such as the kitchen, unless you want it to speak to everyone there as a child.",
-              "music_by_name": "It plays music only, never a film or the radio. It skips a song whose title says it's explicit, but most don't say. Only switch this on if the music account blocks explicit songs.",
+              "music_by_name": "For a child's own music account, put that account in their room in Home Assistant. It plays music only, never a film. It skips a song whose title says it's explicit, but most don't say. Only switch this on if the account blocks explicit songs.",
+              "radio": "Live radio, in their rooms and for them. Nobody can check what's on next.",
               "voice_sensors": "From a voice recognition service on your own machine. It should give a name, or just \"child\" or \"adult\". A wrong guess can only make your assistant gentler. Tell guests if you use one.",
               "younger_names": "Kept in Home Assistant and never sent.",
               "apps": "The list comes from your own TVs. An app opens as it is, so set up its own child profile first. Your assistant can't see what's playing inside it."
@@ -577,7 +579,7 @@
             "things": "With a tap and Face ID each time"
           },
           "data_description": {
-            "kinds": "Only what's shown to Assist is included. Heating keeps to your limits. A scene is included only if it says what it changes, and that's all lights, speakers and window blinds.",
+            "kinds": "Only what's shown to Assist is included. Heating keeps to your limits. A scene may change lights, blinds, heating, TVs, fans and plugs, but never a way into the house, an alarm or anything that cooks.",
             "things": "These needn't be shown to Assist. A door or a gate counts as a garage door here. A group works only if everything in it is ticked too. An alarm that needs a code uses the one kept in Home Assistant's own settings for that alarm."
           }
         }

@@ -155,6 +155,7 @@ WHERE = "Where should I play it? You could say, in the kitchen."
 NOTHING_TO_PLAY = "I can't find anything to play on that. You could ask for it by name."
 NO_RADIO = "I can't find a radio station on that."
 NOT_IN_A_CHILDS_ROOM = "I don't put the radio on in a child's room. You could ask for some music."
+NO_SPEAKER_FOR_IT = "That music account can't see a speaker in this room just now. It may be asleep, or have a different name there."
 NO_EPISODE = "I can't see an episode on just now."
 NEXT_EPISODE = "Here's the next episode."
 
