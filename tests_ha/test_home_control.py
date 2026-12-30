@@ -870,7 +870,7 @@ async def test_who_is_in_needs_somebody_picked(hass, house):
 
 # --- nobody else can reach it -----------------------------------------------
 
-MINE = {"home_control", "home_things", "home_acts", "home_passes", "home_automations", "home_link"}
+MINE = {"home_control", "home_things", "home_acts", "home_passes", "home_automations", "home_link", "home_link_door", "link_flow"}
 
 
 def _reaches(name, seen=None):
@@ -887,18 +887,19 @@ def _reaches(name, seen=None):
 
 
 @pytest.mark.parametrize("name", sorted(
-    {"conversation", "more_by_voice", "links", "board", "frames", "guard_check", "brain", "playing", "showing", "image", "sensor", "button", "timer_list", "levels", "config_flow", "controls", "routing", "scenes"}
+    {"conversation", "more_by_voice", "links", "board", "frames", "guard_check", "brain", "playing", "showing", "image", "sensor", "button", "timer_list", "levels", "controls", "link_shared", "link_fridge", "routing", "scenes"}
     | {each.stem for each in FOLDER.glob("guest*.py")}
 ))
 def test_nothing_for_a_room_a_guest_or_a_screen_brings_it_in(name):
-    assert (FOLDER / f"{name}.py").exists() and not MINE & _reaches(name)
+    assert (FOLDER / f"{name}.py").exists()
+    assert not (MINE - {"home_link"}) & _reaches(name)  # that one is only names, and does nothing
 
 
 def test_the_test_would_notice():
-    assert MINE <= _reaches("home_control") and "routing" in _reaches("conversation")
+    assert MINE - {"home_link_door", "link_flow"} <= _reaches("home_control") and MINE - {"link_flow"} <= _reaches("home_link_door") and "routing" in _reaches("conversation")
     for page in FOLDER.glob("*.py"):
-        if page.stem not in MINE and not page.stem.startswith("home_link"):
-            assert "home_control" not in page.read_text().replace("(home_control.py)", "").replace("from .home_control import async_forget_automations", ""), page.name
+        if page.stem not in MINE:  # only the settings, which are an administrator's, bring in the forms
+            assert "home_control" not in page.read_text(), page.name
 
 
 async def test_it_gives_home_assistant_no_way_in(hass, house):

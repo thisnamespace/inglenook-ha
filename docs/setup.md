@@ -343,46 +343,6 @@ music, and a TV with a series on. Each
 room has a "Say in" box: type there, and the answer shows under "Heard in". For messages between
 rooms, choose "Pretend voice" as the text-to-speech of the assistant that uses Inglenook.
 
-## What a linked phone can work
-
-A grown-up's own phone, linked to the home, can work it from the Inglenook app. **Nothing, until
-an administrator ticks it for that phone:** lights, music, heating, blinds, scenes and
-automations by kind, and each lock, garage door and alarm by itself. A child's phone can't be
-given any of it. A room, a guest and a wall screen still never reach a door, whoever is there.
-
-- **What a thing is gets looked up every time,** and so is everything in a group. A blind that
-  turns out to be a door stops being a blind that minute. `home_things.py` has the rules.
-- **Never listed:** switches, relays and valves, cameras, ovens, sirens, scripts, Home
-  Assistant's own automations, TVs, shutters, window openers, and a cover that doesn't say what
-  it is. If the lights you want are plugs, show them as lights in Home Assistant.
-- **A lock, a garage door or the alarm** takes Face ID on the phone and then a pass from the
-  home, for that phone, that door and that one act. It lasts 15 seconds and works once. Each
-  try is in Home Assistant's log and on its Activity page, with the phone's name.
-- **A code stays at home.** If a lock or an alarm needs one, type it into Home Assistant's own
-  settings for it. Without it, a phone isn't offered what needs the code.
-- **A scene** has to say what it changes, and all of it has to be lights, speakers and window
-  blinds. One with a TV or the heating in it isn't offered. A room's scenes are looked into the
-  same way, and still can't move a blind.
-- **Heating** keeps to the limits set for voice, and to 5 to 35 whatever they are.
-- **"Done" means it has happened.** A lock that's still turning after 8 seconds is said not to
-  have worked, and so is a garage door that takes longer than that to shut, or an alarm that's
-  counting down. Look again to see how it ended.
-
-**Automations** made on a phone are kept and run by Inglenook, and don't show in Home
-Assistant's list. They can change only what that phone may, and never a door. If something one
-uses is unticked, or stops being what it was, it's paused until somebody starts it again. One
-whose time passes while the home is off is missed. In the hour the clocks skip in spring it runs
-an hour later, and in the one that comes twice in autumn it runs once.
-
-"When the first of us comes in" and "when the last of us goes out" need somebody picked under
-Linked phones in the settings. The home isn't taken to be empty until everyone picked is known
-to be out.
-
-**What isn't protected.** It believes what Home Assistant says a thing is. A light that somebody
-has made out of a script is a light, whatever the script does. The home can't see Face ID, and
-takes the phone's word that it passed. Anyone who runs your Home Assistant can work every door
-in it already.
-
 ## How private
 
 At setup the home picks a level, and the options can go back to one. `levels.py` holds
@@ -1090,20 +1050,37 @@ Until you say yes it shows nothing, hears nothing and works nothing.
 
 Nothing, until you choose "What it may control" beside its name. Lights, music, heating, blinds,
 scenes and automations are ticked by kind. Each lock, garage door and alarm is ticked by name. Only
-things shown to Assist are there, and each is looked up again every time.
+things shown to Assist are there. A child's phone can't be given any of it. A room, a guest and a
+wall screen still never reach a door, whoever is there.
 
-- **A lock, a garage door or an alarm** needs a tap and Face ID or Touch ID on the phone each time.
-  Home can't see that check itself. It trusts the phone to ask, so link only phones that lock.
-  Each one is written in Home Assistant's log with the phone's name.
-- **A door or a gate** counts as a garage door. A cover that doesn't say what it is, a shutter and a
-  window that opens by itself are left out.
-- **A scene** is there only if it says what it changes and all of that is lights, speakers and window
+- **What a thing is gets looked up every time,** and so is everything in a group. A blind that
+  turns out to be a door stops being a blind that minute. A door or a gate counts as a garage door.
+- **A lock, a garage door or an alarm** needs a tap and Face ID or Touch ID on the phone each time,
+  and then a pass from the home for that phone, that door and that one act. The pass lasts 15
+  seconds and works once. Each try is in Home Assistant's log and on its Activity page, with the
+  phone's name. Home can't see the face check itself. It trusts the phone to ask, so link only
+  phones that lock.
+- **A code stays at home.** If a lock or an alarm needs one, type it into Home Assistant's own
+  settings for it. Without it, a phone isn't offered what needs the code.
+- **Never listed:** switches, relays and valves, cameras, ovens, sirens, scripts, Home
+  Assistant's own automations, TVs, shutters, window openers, and a cover that doesn't say what
+  it is. If the lights you want are plugs, show them as lights in Home Assistant.
+- **A scene** has to say what it changes, and all of it has to be lights, speakers and window
   blinds. Some makers' scenes don't say, so those don't appear.
-- **An alarm that needs a code** uses the one in Home Assistant's own settings for that alarm. With
-  none there, that button isn't offered.
-- **"First one in" and "last one out"** need you to pick who counts as being in. The last one out
-  waits until everybody you picked is known to be out.
-- **Never:** cameras, ovens and hobs, sirens, switches and scripts. A child's phone works nothing.
+- **Heating** keeps to the limits set for voice, and to 5 to 35 whatever they are.
+- **"Done" means it has happened.** A lock that's still turning after 8 seconds is said not to
+  have worked, and so is a garage door that takes longer than that to shut, or an alarm that's
+  counting down. Look again to see how it ended.
+
+**Automations** made on a phone are kept and run by Inglenook, and don't show in Home
+Assistant's list. They can change only what that phone may, and never a door. If something one
+uses is unticked, or stops being what it was, it's paused until somebody starts it again. One
+whose time passes while the home is off is missed. In the hour the clocks skip in spring it runs
+an hour later, and in the one that comes twice in autumn it runs once.
+
+"When the first of us comes in" and "when the last of us goes out" need somebody picked under
+"Phones linked to home" in the settings. The home isn't taken to be empty until everyone picked is
+known to be out.
 
 **Good to know**
 
@@ -1121,6 +1098,8 @@ things shown to Assist are there, and each is looked up again every time.
   at once. Do that first if a phone is lost.
 - **After you put back a backup** no phone can control anything until you've looked through them. It's
   under Repairs.
+- It believes what Home Assistant says a thing is. A light that somebody has made out of a script is
+  a light, whatever the script does.
 - Home's keys are in Home Assistant's own storage and so in its backups. Look after those.
 
 [How it works](home-link.md) says exactly what's sent, and what's left to worry about.
