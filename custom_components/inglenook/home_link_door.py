@@ -24,7 +24,7 @@ import asyncio
 import json
 import logging
 import secrets
-from collections import defaultdict
+from collections import defaultdict, deque
 from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -81,6 +81,7 @@ RESTORED = "phones_after_a_backup"
 MOST_PHONES = 20
 OFFER_SECONDS = 5 * 60
 _MOST_AT_ONCE, _READ_WITHIN = 8, 20
+MOST_A_MINUTE = 120  # from one phone. Somebody dragging a dimmer sends a few a second
 MOST_FROM_ONE, _MOST_READING = 4, 32  # messages still arriving, from one address and from all
 _PRIVATE_NETWORK = ip_network("100.64.0.0/10")  # what private networks such as a family's VPN use
 # The only addresses the app will take from a code
@@ -135,6 +136,7 @@ class Link:
         self._steps = Letterbox()
         self._counting, self._writing = asyncio.Lock(), asyncio.Lock()
         self._stopping = self._closed = False
+        self._lately: dict[str, deque[float]] = defaultdict(lambda: deque(maxlen=MOST_A_MINUTE))
         self.busy = asyncio.Semaphore(_MOST_AT_ONCE)
 
     # --- starting and stopping -------------------------------------------------
@@ -228,6 +230,7 @@ class Link:
     async def _forget(self, phone: str) -> None:
         """Take one back, with what came from it."""
         self._phones.pop(phone, None)
+        self._lately.pop(phone, None)
         self._steps.forget(phone)
         fridge.forget(self._shared, phone)
         await self._save_links()
@@ -323,6 +326,13 @@ class Link:
             raise _Counter(its["n"])
         its["n"] = n
 
+    def _not_too_many(self, phone: str) -> None:
+        """Counted once it's known to be from that phone, so nobody else can use up its share."""
+        lately, now = self._lately[phone], self._hass.loop.time()
+        if len(lately) == MOST_A_MINUTE and now - lately[0] < 60:
+            raise message.refused(message.SLOW_DOWN)
+        lately.append(now)
+
     def _waiting(self) -> Offer | None:
         return self._offer if self._offer and self._offer.phone and self._offer.is_open() and not self._offer.yes else None
 
@@ -363,6 +373,7 @@ class Link:
         seal.is_from(seal.from_text(its["sign"]), seal.from_text(found.sig, 64), box, about)
         message.in_time(found.t, dt_util.utcnow().timestamp())
         async with self._counting:
+            self._not_too_many(found.phone)
             self._in_turn(its, found.n)
             await self._save_links()  # before it's acted on, so it can't be played again after a restart
         if self._stopping:

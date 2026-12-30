@@ -2,6 +2,7 @@
 web server running. Everybody here is invented."""
 import asyncio
 import json
+from collections import defaultdict, deque
 from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -221,6 +222,19 @@ async def test_altered_moved_or_signed_by_somebody_else(hass, linked, no_provide
     status, said = await sam.post("changes", json.dumps({**raw, "kind": "changes"}))
     assert (status, json.loads(said)["error"]) == (400, "bad_message")
     assert (await sam.post("fridge", json.dumps(raw)))[0] == 200  # and none of that used up its number
+
+
+async def test_one_phone_that_never_stops(hass, linked, no_provider, monkeypatch):
+    it = await linked()
+    sam, jo = await it.phone(), await it.phone("Jo")
+    monkeypatch.setattr(door, "MOST_A_MINUTE", 5)
+    hass.data[LINK]._lately = defaultdict(lambda: deque(maxlen=5))
+    raw = json.loads(jo.write("changes", {}, t=ago()))
+    for _ in range(9):  # somebody else's, that aren't really from Jo, don't count against her
+        await sam.post("changes", json.dumps({**raw, "sig": pretend.b64(bytes(64))}))
+    for _ in range(5):
+        await sam.ask("changes")
+    assert await why(sam.ask("changes")) == (429, "slow_down") and await jo.ask("changes")
 
 
 async def test_the_clock_and_the_version(hass, linked, no_provider):
