@@ -1067,3 +1067,60 @@ with the new one. `follow_ups.py` holds them.
 count towards the daily limit. Pints, gallons and fluid ounces are the UK's, so those
 are left to the model if Home Assistant's country is the United States. Cups are
 always left to it.
+
+### Linked phones
+
+The family's app can put events, meals, chores and shopping on the family screen, hear what was
+ticked off at home, and work what you tick for each phone. It needs no sign-in to Home Assistant,
+which matters because any sign-in can work every lock. It's off until you turn it on.
+
+**Linking one**
+
+1. Press Configure on Inglenook, open "Phones linked to home", allow them, and save.
+2. On Inglenook's own page choose "Link a phone". Say whose it is and whether they're an adult.
+   Give two devices of one person the same name.
+3. Scan the code in the app on that phone. It works once, for five minutes. A device with no camera
+   can have the text beside it instead.
+4. Look at the phone. **If it says it's linked, press Submit and then Yes.** If it says the code has
+   ended, choose No: another device may have read the code from your network and used it first.
+
+Until you say yes it shows nothing, hears nothing and works nothing.
+
+**What it may control**
+
+Nothing, until you choose "What it may control" beside its name. Lights, music, heating, blinds,
+scenes and automations are ticked by kind. Each lock, garage door and alarm is ticked by name. Only
+things shown to Assist are there, and each is looked up again every time.
+
+- **A lock, a garage door or an alarm** needs a tap and Face ID or Touch ID on the phone each time.
+  Home can't see that check itself. It trusts the phone to ask, so link only phones that lock.
+  Each one is written in Home Assistant's log with the phone's name.
+- **A door or a gate** counts as a garage door. A cover that doesn't say what it is, a shutter and a
+  window that opens by itself are left out.
+- **A scene** is there only if it says what it changes and all of that is lights, speakers and window
+  blinds. Some makers' scenes don't say, so those don't appear.
+- **An alarm that needs a code** uses the one in Home Assistant's own settings for that alarm. With
+  none there, that button isn't offered.
+- **"First one in" and "last one out"** need you to pick who counts as being in. The last one out
+  waits until everybody you picked is known to be out.
+- **Never:** cameras, ovens and hobs, sirens, switches and scripts. A child's phone works nothing.
+
+**Good to know**
+
+- It works only on your home network or your own private one, never over the internet or through
+  Home Assistant Cloud. To reach home while out you need a private network such as a VPN, and in the
+  list of addresses you can pick the one that starts with 100.
+- **If this page is plain http,** somebody on your network who can change it, and not only read it,
+  could still fool you while you link a phone. Link over https, or on the computer Home Assistant
+  runs on, if that worries you.
+- What a phone sends is on the screen for anyone in the room. Trips away and anything with an
+  address in it are left out, as far as a program can tell.
+- When a phone hasn't sent anything for two days the screen says that some of it may be out of date.
+  It doesn't say whose.
+- **To take one back,** delete it on Inglenook's page. What it sent, its automations and its keys go
+  at once. Do that first if a phone is lost.
+- **After you put back a backup** no phone can control anything until you've looked through them. It's
+  under Repairs.
+- Home's keys are in Home Assistant's own storage and so in its backups. Look after those.
+
+[How it works](home-link.md) says exactly what's sent, and what's left to worry about.

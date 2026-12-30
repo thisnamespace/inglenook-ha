@@ -1,0 +1,145 @@
+# The home link
+
+How the family's app and Inglenook talk at home, version 1. `tools/pretend_phone` is the app's
+half of this page as a small Python program, and shares no code with the integration.
+`tests/home_link_vectors.json` holds five finished messages, with the invented keys that open them.
+
+In short: an administrator shows a code in Home Assistant and the app scans it. The phone says that
+it's linked, and the administrator says yes. From then on each side seals its messages to the
+other's key and signs them with its own. The phone has no sign-in to Home Assistant, because any
+sign-in can work every lock.
+
+## What a phone can and can't do
+
+- **Put things on the family screen:** events, meals, chores and shopping. Anyone in the room can
+  see them. Trips away and addresses are left out, by the app first and by home again.
+- **Hear what was ticked off or wanted at home.** Adults' phones only.
+- **Work what an administrator ticked for that phone,** and nothing until then. Lights, music,
+  heating, blinds and scenes go straight away. Each lock, garage door and alarm is ticked by name,
+  and needs a tap and Face ID or Touch ID on the phone every time. Home can't see that check: it
+  trusts the phone to ask.
+- **Pass on steps** between two adults' phones. Home holds a sealed envelope in memory and can't
+  open it.
+- **Never:** cameras, ovens and hobs, sirens, scripts, switches, or a scene that does more than
+  lights, speakers and window blinds. A child's phone works nothing.
+
+A room speaker still can't touch a lock, a garage door or the alarm, whoever's speaking.
+
+## The code
+
+JSON as text, in a square code and beside it to copy. At most 1,000 characters.
+
+| Field | |
+| --- | --- |
+| `inglenook`, `v` | `"home-link"` and `1` |
+| `name` | what to call this home |
+| `address` | scheme, host and port. A private IPv4 address, one in 100.64.0.0/10, or a name ending `.local` |
+| `away` | may be left out. A 100. address to try when the first doesn't answer |
+| `seal`, `sign` | home's two public keys, X25519 and Ed25519. How the phone knows home from then on |
+| `code` | 16 random bytes, good for one phone |
+| `until` | five minutes after it was made |
+
+All bytes are base64url with no `=`. All times are UTC in whole seconds, `2026-12-30T08:10:00Z`. All
+days are `2026-12-30`. Both sides ignore a field they don't know.
+
+**The code isn't a secret.** Home Assistant's own page is often plain http, so somebody listening on
+the network can read it and use it first. But a code is good for one phone, and a phone says that
+it's linked only once it has checked home's signature. So Home Assistant asks the administrator
+whether the phone in their hand says so. Until the yes, the link shows nothing, hears nothing and
+works nothing. No, closing the window, or five minutes without an answer deletes it.
+
+That doesn't stop somebody who can change Home Assistant's page as well as read it. Only https
+does, or making the code on the computer Home Assistant runs on.
+
+## A message
+
+`POST`, `application/json`, to `/api/inglenook/phone/` and the kind:
+
+    {"v":1,"kind":"fridge","phone":"…","n":7,"t":"2026-12-30T08:10:00Z","box":"…","sig":"…"}
+
+`phone` is a lower case UUID that the phone makes for each link. `n` is one counter for every kind,
+and home takes only a number above the last. Six lines say what a message is, joined by a line feed
+with none at the end:
+
+    inglenook-home-link/1
+    to-home
+    fridge
+    7c0e4b1a-52d3-4f6e-9a18-0d3b6f2c9e55
+    7
+    2026-12-30T08:10:00Z
+
+- `box` is HPKE (RFC 9180) in base mode with X25519, HKDF-SHA256 and ChaCha20-Poly1305, with those
+  lines as `info` and no associated data. It's the 32-byte encapsulated key and then the ciphertext.
+- `sig` is Ed25519 over the six lines, one line feed and the raw bytes of `box`.
+- An answer is the same, with `to-phone`, home's own time, and the `kind`, `phone` and `n` it answers.
+- Up to 256 KiB inside and 384 KiB outside. A `link` is at most 8 KiB.
+
+A refusal isn't sealed or signed, so a phone never deletes anything because of one:
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 400 | `bad_message` | it can't be read, opened or checked |
+| 400 | `clock` | `t` is more than 10 minutes from home's clock |
+| 403 | `code_ended` | a wrong code, one that's been used, or one that's run out |
+| 403 | `not_linked` | home doesn't know this phone |
+| 403 | `outside` | it didn't come from the home network or a private one |
+| 403 | `not_allowed` | this phone may not do that |
+| 409 | `counter` | `n` isn't above `last`, which comes with it |
+| 413 | `too_big` | |
+| 426 | `version` | |
+| 429 | `slow_down` | |
+
+404 means that linked phones are switched off.
+
+## The ten kinds
+
+| Kind | Asks | Answers |
+| --- | --- | --- |
+| `link` | `code`, `phone_name`, `seal`, `sign` | `name`, `voice` |
+| `fridge` | `parts`, and `events`, `meals`, `chores`, `shopping` | `accepted`, `at`, `again` |
+| `changes` | `since` | `changes`, `last`, `more` |
+| `leave` | nothing | `deleted` |
+| `things` | nothing | `on`, `rooms`, `things`, `triggers` |
+| `control` | `do`: up to 40 of `thing`, `act`, `to` | `results` |
+| `ready` | `thing`, `act` | `pass`, `life` |
+| `secure` | `thing`, `act`, `pass`, `checked`, `checked_at` | `results`, with one in it |
+| `automations` | `act`, and `automation` or `id` | `automations` |
+| `steps` | `put`, `for` | `put`, `found` |
+
+**The fridge.** Events and meals are whole lists, and replace what that phone sent before. Chores and
+shopping are only what's changed, and the newest `at` wins. A part that isn't in `parts` is deleted.
+A meal may have `uses`, such as `Sunday's roast`. When one person has two devices, their events and
+meals come from whichever sent last, so an old tablet in a drawer doesn't bring old times back.
+
+**Changes** are `shopping.tick`, `shopping.untick`, `chore.tick` with the `day` it was for, and
+`shopping.add` for something on the home's own list. They're kept for 30 days. A `chore.tick` is
+withdrawn once any phone has sent that chore with a later `due`.
+
+**A pass** is for one phone, one thing and one act. It lasts 15 seconds by a clock that can't be set
+back, and is used up by the first try whatever happens. It's what stops an "unlock" being held back
+and let go later.
+
+**`ok` means the thing changed.** Home waits up to 8 seconds to see it. For `next`, `stop` and `start`
+there's nothing certain to look for, so there it means that Home Assistant did it without an error.
+
+**Automations** are data. Home builds each from its own list of times, sunsets and who's in, keeps it
+apart from Home Assistant's own, and pauses it if the phone may no longer work something in it.
+
+## Taking one back
+
+Delete the phone on Inglenook's page in Home Assistant. Its keys, what it sent and its automations
+go at once. Unlinking on the phone does the same. Switching linked phones off deletes what they sent
+and keeps the links. Removing Inglenook deletes home's own keys, so every link is dead for good.
+
+**After a backup is restored,** a phone that was taken back since would be linked again. Home keeps
+the same random mark in its storage and in a folder that isn't backed up. When they don't match, no
+phone may control anything until an administrator has looked through the list.
+
+## What's left
+
+- Refusals aren't signed, so somebody on the network can fake one. The worst it does is stop the
+  link for a while.
+- Anyone with Home Assistant's own files or a backup of them has home's keys. They could read what
+  phones send, and pretend to be home to a phone. They couldn't pretend to be a phone.
+- A `control` message held back on the network could be let go up to 10 minutes later. That's
+  bearable for a lamp. A door has the pass.

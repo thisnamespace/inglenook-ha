@@ -24,6 +24,9 @@ your own calendars and lists, at home. When something has to be looked up, it as
   of them earn a present you chose. A frame in their room shows it, and works their lamps.
 - **A page for guests,** on their own phone and only while they're in the house: bedtimes and
   who to call for a babysitter, the Wi-Fi for a friend. You say yes to each phone, and until when.
+- **Your phones, linked to home.** The family's app puts events, meals, chores and shopping on the
+  screen, and works only what you tick for each phone. Locks, garage doors and alarms need a tap
+  and Face ID or Touch ID every time.
 - **Films and apps** on the TVs your Home Assistant already knows about.
 - **Smoke, gas, leak and burglar alarms** sent to your phones, with no AI involved.
 - **It speaks differently to children,** and knows what to say if someone isn't all right.
@@ -46,6 +49,7 @@ time it starts.
 | Music you ask for | Nothing from Inglenook. Home Assistant or the speaker asks your music service or the radio station for it |
 | A message to another room | Nothing. It's spoken in a home voice and not kept |
 | A guest's page | Nothing. It goes from your machine to their phone, on your home's network. It isn't encrypted unless you give it a certificate |
+| A linked phone | Nothing. It's sealed, and goes between the phone and your home on your own network, never over the internet |
 | Speech | Nothing. It refuses to work through a cloud voice |
 | A general question you've said yes to | The words, to Anthropic, with your family's names swapped for aliases, and your country. A nickname, a friend or a street it hasn't been told goes as it is |
 | Trying your key when you type it in | The key, to Anthropic, and nothing about your home |
