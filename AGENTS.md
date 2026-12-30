@@ -23,8 +23,10 @@ These rules do not bend.
 3. **Code enforces this, never a prompt.** Never give the model a tool or fact
    it must not use. If you can't tell where a request came from, treat it as a
    room.
-4. **No Inglenook server.** Everything runs on the family's own machine. The
-   only outside call it makes itself is to the AI provider, on the family's own key.
+4. **No Inglenook server.** Everything runs on the family's own machine. It makes
+   two kinds of outside call itself. One is to the AI provider, on the family's own key. The
+   other is to companies' own public websites for their logos, only while an administrator has
+   ticked that for a phone, and only through `logo_fetch.py`.
 5. **Urgent alerts never wait for an AI** (smoke, CO, leaks, alarms).
 6. **The owner says yes** before anything is bought, cancelled, deleted,
    restarted while the household is using it, or opened to the internet.

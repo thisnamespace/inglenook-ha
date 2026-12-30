@@ -1119,7 +1119,7 @@ an hour later, and in the one that comes twice in autumn it runs once.
 "Phones linked to home" in the settings. The home isn't taken to be empty until everyone picked is
 known to be out.
 
-**Three more, each ticked for one phone**
+**Four more, each ticked for one phone**
 
 - **The children's sticker charts.** It can do what the Stickers page does, for each child by
   themselves: give a sticker or take one back, change the chores and the presents, and send the
@@ -1132,6 +1132,11 @@ known to be out.
 - **Keeping a room warm for a visitor.** For a room and dates chosen on the phone. It keeps to the
   heating limits, and puts it back afterwards, unless somebody has turned it since. No screen or
   speaker mentions it. It ends early if that phone is taken back or unticked.
+- **Company logos,** for the app to show beside bills. Home gets them from each company's own
+  website, so the phones needn't. The app always asks for its whole list, which says nothing about
+  where you spend. Asking for a place that isn't on it does, so home keeps no record of that one.
+  The company, and whoever looks up names for your router, can see that somebody at your address
+  visited its site.
 
 **Good to know**
 

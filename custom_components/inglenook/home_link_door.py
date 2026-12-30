@@ -1,7 +1,7 @@
 """Phones linked to home, so the family's app can put things on the fridge and work the house.
 
 Anybody who's signed in to Home Assistant can work every device, locks included. So a phone
-gets no sign-in. It has keys of its own instead, and reaches only the ten things here:
+gets no sign-in. It has keys of its own instead, and reaches only the few things here:
 
 - **Linking.** An administrator shows a code for five minutes, for one person's one device. It
   carries home's own keys. **The code isn't a secret:** it's in Home Assistant's own page, which
@@ -784,7 +784,7 @@ async def _arrived(request: web.Request, most: int) -> bytes | None:
 
 
 class PhoneView(HomeAssistantView):
-    """One of the ten things there are. The keys are what let a message in."""
+    """One of the things there are. The keys are what let a message in."""
 
     requires_auth = False
 

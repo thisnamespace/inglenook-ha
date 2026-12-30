@@ -440,7 +440,8 @@
         "automations": "Making automations",
         "charts": "The children's sticker charts",
         "spoken": "Reading what was asked aloud, in the rooms you've picked",
-        "visitors": "Keeping a room warm for a visitor"
+        "visitors": "Keeping a room warm for a visitor",
+        "logos": "Company logos, which home gets from each company's own website"
       }
     }
   },
@@ -608,7 +609,7 @@
             "things": "With a tap and Face ID each time"
           },
           "data_description": {
-            "kinds": "Lights, music, heating, blinds and scenes go straight away, and only what's shown to Assist is included. Heating keeps to your limits. A scene may change lights, blinds, heating, TVs, fans and plugs, but never a way into the house, an alarm or anything that cooks.",
+            "kinds": "Lights, music, heating, blinds and scenes go straight away, and only what's shown to Assist is included. Heating keeps to your limits. A scene may change lights, blinds, heating, TVs, fans and plugs, but never a way into the house, an alarm or anything that cooks.\n\nCompany logos are for the app to show beside bills. Home gets the app's whole list of companies, so that says nothing about where you spend. If somebody asks for one more, that company sees your internet address, and home keeps no record of it.",
             "things": "These needn't be shown to Assist. A door or a gate counts as a garage door here. A group works only if everything in it is ticked too. An alarm that needs a code uses the one kept in Home Assistant's own settings for that alarm."
           }
         }

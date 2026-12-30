@@ -20,6 +20,8 @@ sign-in can work every lock.
   trusts the phone to ask.
 - **Change the children's sticker charts, read what was asked aloud, and keep a room warm for a
   visitor.** Each is ticked for that phone too, and `things` says which in `also`.
+- **Collect company logos** to show beside bills, if that's ticked for it. Home gets them from the
+  companies' own websites.
 - **Pass on steps** between two adults' phones. Home holds a sealed envelope in memory and can't
   open it.
 - **Never:** cameras, ovens and hobs, sirens, scripts, switches or TVs. A scene may include a TV or a
@@ -110,6 +112,7 @@ A refusal isn't sealed or signed, so a phone never deletes anything because of o
 | `charts` | nothing, or `once`, `do` and what it's for | `children`, `stickers`, `own`, `themes`, and `result` |
 | `spoken` | `got`, `forgot` | `spoken`, `more`, `forget` |
 | `visitors` | nothing, or `once` and `add` or `end` | `rooms`, `visitors`, and `result` |
+| `logos` | one of `list`, `from` or `find` | `logos`, `next`, and `ready` and `of` |
 
 **The fridge.** Events and meals are whole lists, and replace what that phone sent before. Chores and
 shopping are only what's changed, and the newest `at` wins. A part that isn't in `parts` is deleted.
@@ -130,7 +133,7 @@ there's nothing certain to look for, so there it means that Home Assistant did i
 **Automations** are data. Home builds each from its own list of times, sunsets and who's in, keeps it
 apart from Home Assistant's own, and pauses it if the phone may no longer work something in it.
 
-**The last three** answer with how things are now as well as the `result`, which is
+**`charts`, `spoken` and `visitors`** answer with how things are now as well as the `result`, which is
 `{"ok":true}` or has a `why`. `once` is a new word for each tap. If the answer's lost, the phone
 sends the same thing with the same word, and home does it once.
 
@@ -143,6 +146,21 @@ sends the same thing with the same word, and home does it once.
   it, so home can't read what it keeps. The six lines for that have `said` as the third, the
   question's `id` as the fifth and its `at` as the sixth.
 - **`visitors`** warms a room from one day to another, inside the home's limits, and puts it back.
+
+**Logos.** `list` gives home the app's whole list, each with an `id` and a `site`. Home gets one every
+15 seconds or so, so 240 take an hour, and again after 90 days. `from` collects them, starting at a
+place in that list, and `next` is where to carry on. `find` is for up to 10 sites that aren't on it.
+That does say where somebody spends, so home answers and forgets.
+
+- Only `https`, on that site or a name under it, wherever it's sent on to.
+- Every address the name has must be a public one, and home connects to the address it looked at. So a
+  phone can't use this to reach the router, or anything else at home.
+- At most 1 MB from one site. A picture is drawn again from its pixels, up to 128 dots each way. An SVG
+  is never used, because it can hold more than a picture.
+- Some companies keep their logo on another site, or turn away anything that isn't a browser. Then
+  there's none.
+- The set is in Home Assistant's `.cache` folder, which backups leave out. It goes when no phone is
+  ticked for it.
 
 ## Taking one back
 

@@ -1,5 +1,5 @@
 {
- "about": "The eight test vectors from the home link's contract, version 1. Every key is invented and guards nothing.",
+ "about": "The nine test vectors from the home link's contract, version 1. Every key is invented and guards nothing.",
  "code": "{\"inglenook\":\"home-link\",\"v\":1,\"name\":\"Seaview\",\"address\":\"http://homeassistant.local:8123\",\"seal\":\"FYomsm8-tTU7BuN1bGp_FctBAay1x-QH1P9MVnR7Azk\",\"sign\":\"TdVDbRMfSet3necwtC0tjv76PN25m-HtiO2OPmTeOW8\",\"code\":\"z98XdgXAfFXr2qvS1lYnQw\",\"until\":\"2026-12-30T08:05:00Z\"}",
  "home": {
   "seal": "0d22c792a9e97fc4ab361f5ab6d18396e52aa8c7af238b59eb06a1d52f23816e",
@@ -125,6 +125,20 @@
     "sig": "lyFY-ODLiVMUFrzI1Nd-1PMOFZuec8WePJPCJstzhb_g2CQBV-2wk8kH8gVRbQ4AOe96-a_WBBkYl9VmeiuvAw"
    },
    "plain": "{\"once\":\"0d9c8b7a-6f5e-4d3c-8b2a-1f0e9d8c7b6a\",\"add\":{\"room\":\"spare_room\",\"from\":\"2027-01-08\",\"until\":\"2027-01-11\",\"temperature\":19.5}}"
+  },
+  {
+   "way": "to-home",
+   "once": "952a7e0e119a46f013c94d8396736ae0a5cb0c277b1def22eaef5b1ad8dc6ee5",
+   "envelope": {
+    "v": 1,
+    "kind": "logos",
+    "phone": "7c0e4b1a-52d3-4f6e-9a18-0d3b6f2c9e55",
+    "n": 15,
+    "t": "2026-12-30T18:30:00Z",
+    "box": "unJ1FOlcWXsXXgbikNOZKa3peaQCa02w3Nw3ZI_qyzVmfV88WfDCaWDDrtdZBf3ljckqmuHYfFptJBiPLuAtyh4UP3ddOfLecrX4Efyc_HjLgWeQcIgOPuQ16KjpR0um4pIUrtvekJG9MjcgN2R3OjM8BUg0TXAxiOw8hRyMax5uNjYyWdVjflH7",
+    "sig": "zCxAGP1VmCyX5Oui2Eb7wb2o9xGlJ8gcLZ0BUX9eYyIyNdqmkBAtXAKSdHtaHQxpofOJ7II9K_5E9MwNSAtZBw"
+   },
+   "plain": "{\"list\":[{\"id\":\"acorn\",\"site\":\"acorn.example\"},{\"id\":\"harbour\",\"site\":\"harbour.example\"}]}"
   }
  ],
  "said": {
