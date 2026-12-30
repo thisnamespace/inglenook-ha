@@ -493,7 +493,7 @@ the next seven days beneath it, then chores, shopping and a pinned photo.
 - **The week's big day changes it.** Christmas and Easter have a scene of their own. A
   birthday puts bunting, balloons and a cake on whatever season it is, and comes first if
   there's more than one thing on.
-- Special days are coloured and named: birthdays, Christmas, Easter, New Year, Halloween, and
+- Special days are coloured and named, here and on the framed board: birthdays, Christmas, Easter, New Year, Halloween, and
   Bonfire Night in the UK. Pick which ones your home marks.
 - **A birthday is an all-day event** called something like "Pip's birthday", in a calendar
   that's already on the screen. Only the name goes in the title, never an age. A party or an
@@ -513,6 +513,41 @@ The scenes were made for Inglenook, in Blender, by `tools/seasons`.
 day has a small picture and how warm it'll get, on every version of the screen and the TV's
 picture. The place is the one your weather service is already set to. A day it has no forecast
 for is left plain, and with nothing picked there's no weather.
+
+### A framed board, and who's home
+
+The third way it can rest: a wooden frame with a labelled box for everything. This week,
+shopping, meals with a colour for each day, coming up, chores as sticky notes under "don't
+forget", two pinned photos, and what's playing. A box appears only if there's something for
+it. A birthday or Christmas goes on the sign.
+
+- **Coming up** is the next five things in the five weeks after this one. What comes round
+  every week is left out, and so are trips.
+- **A hook for each person** can go underneath. A bag on the hook means they're home. An empty
+  one says "Out", or the name of a place you've set up in Home Assistant, such as School.
+  If their own calendar has something on at that moment, it says what, and until about when.
+- **Where someone is comes from Home Assistant's People,** so each needs a phone or something
+  else there that says when they're home. The calendar only adds the reason, because it's a
+  plan. If a phone hasn't been heard from in a day, it says "Not sure".
+
+Who's home is private, so:
+
+- It's off until you pick people for it in the settings, under The family's screen.
+- **Anyone with their own Home Assistant sign-in also has to say yes for themselves:** on their
+  own phone, open Family screen, touch it, then "This screen". Nobody can say it for them, an
+  administrator included, and they can change their mind there. A child with no sign-in is
+  shown because you picked them.
+- **There are no hooks at all unless one of those grown-ups is home.** So the screen never
+  shows that the house is empty, or that children are in by themselves.
+- Only the word goes to the screen. No map, no address, and nothing about where anyone was
+  before. It isn't sent to an AI, and a room speaker won't answer it.
+- The picture for a TV never has the hooks, because a picture stays up after somebody has
+  gone out.
+- Anyone who can see the screen can read them. Think about who that is, and about what your
+  places are called.
+
+The wood and the hooks were made for Inglenook, in Blender, by `tools/framed_board`. The bags
+and flowers are from Microsoft's Fluent Emoji (MIT).
 
 ### A picture of the week, for a TV on the wall
 

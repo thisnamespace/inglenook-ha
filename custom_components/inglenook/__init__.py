@@ -93,6 +93,7 @@ async def async_remove_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> Non
     from .detectors import DETECTORS
     from .frames import async_forget_stickers
     from .links import async_forget_links
+    from .board import async_forget_hooks
     from .pins import async_forget
     from .reminders import async_forget_reminders
     from .sending import async_forget_sent
@@ -104,6 +105,7 @@ async def async_remove_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> Non
     await Store(hass, 1, count_store_key(entry.entry_id)).async_remove()
     await async_forget(hass, entry.entry_id)
     await async_forget_links(hass, entry.entry_id)
+    await async_forget_hooks(hass, entry.entry_id)
     await async_forget_reminders(hass, entry.entry_id)
     await async_forget_stickers(hass, entry.entry_id)
     await async_forget_sent(hass, entry.entry_id)

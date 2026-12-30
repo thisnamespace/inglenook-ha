@@ -79,6 +79,7 @@ from .const import (
     CONF_SCREEN_CALENDARS,
     CONF_SCREEN_CHORES,
     CONF_SCREEN_DAYS,
+    CONF_SCREEN_HOOKS,
     CONF_SCREEN_LOOK,
     CONF_SCREEN_MEALS,
     CONF_SCREEN_ON,
@@ -260,6 +261,9 @@ def _screen_form(kept: dict[str, Any]) -> section:
                 vol.Optional(
                     CONF_SCREEN_WEATHER, description={"suggested_value": kept.get(CONF_SCREEN_WEATHER)}
                 ): EntitySelector(EntitySelectorConfig(domain="weather")),
+                vol.Optional(CONF_SCREEN_HOOKS, default=kept.get(CONF_SCREEN_HOOKS, [])): EntitySelector(
+                    EntitySelectorConfig(domain="person", multiple=True)
+                ),
                 vol.Required(
                     CONF_SCREEN_PINS, default=kept.get(CONF_SCREEN_PINS, False)
                 ): BooleanSelector(),

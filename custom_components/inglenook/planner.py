@@ -55,6 +55,20 @@ def week(
     return days
 
 
+def coming_up(first: date, calendars: Mapping[str, Sequence[Event]], most: int = 5) -> list[dict[str, Any]]:
+    """The next few things after this week. What comes round every week isn't news, so
+    anything with the same name twice is left out."""
+    after = first + timedelta(days=DAYS)
+    found: dict[str, dict[date, Event]] = {}
+    for events in calendars.values():
+        for event in events:
+            if (title := shown(event.title)) and _day(event.start) >= first:
+                found.setdefault(title.casefold(), {})[_day(event.start)] = event
+    once = [event for days in found.values() if len(days) == 1 for event in days.values()]
+    soon = sorted((each for each in once if _day(each.start) >= after and not gives_away_an_empty_house(each)), key=lambda each: (_day(each.start), each.title))
+    return [{"date": _day(each.start).isoformat(), "title": shown(each.title)} for each in soon[:most]]
+
+
 def _start_of(day: date, like: datetime) -> datetime:
     return datetime(day.year, day.month, day.day, tzinfo=like.tzinfo)
 

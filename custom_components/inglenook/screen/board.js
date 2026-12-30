@@ -19,7 +19,7 @@ const GONE_MS = 5_000; // past nought, with no word from home
 const CATCH_UP_MS = 3_000; // for a speaker to say it has the volume it was given
 const PINS = ["red", "blue", "yellow", "green", "white"];
 const DAYS = ["#A8443B", "#2F6D8C", "#4E7D46", "#B07A1E", "#75508A", "#3D6B66"];
-const FONTS = { Hand: "patrick-hand", Pen: "reenie-beanie", Felt: "covered-by-your-grace", Menu: "playfair-display-italic", "Menu Heading": "playfair-display", Print: "libre-franklin", Digits: "dseg7" };
+const FONTS = { Hand: "patrick-hand", Pen: "reenie-beanie", Felt: "covered-by-your-grace", Menu: "playfair-display-italic", "Menu Heading": "playfair-display", Print: "libre-franklin", Digits: "dseg7", Sign: "kaushan-script" };
 const ONE_TURN = 1.8; // seconds, at 33 and a third
 const TILTS = [-0.9, 0.7, -0.6, 1, -0.8, 0.6];
 const SVG = "http://www.w3.org/2000/svg";
@@ -233,6 +233,8 @@ nav button[aria-current="page"] { background: var(--tile); color: var(--on-tile)
 .camera .over { background: #000000; }
 .camera strong { color: #FFFFFF; }
 .form { width: min(560px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.form .tickbox { flex-direction: row; display: flex; align-items: center; gap: 12px; }
+.form .tickbox input { width: 26px; height: 26px; min-height: 0; flex: none; }
 .form label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
 .form input, .form select { font: inherit; font-weight: 400; min-height: 48px; width: 100%; padding: 8px 14px; border: 1px solid #77777C; border-radius: 12px; background: var(--card); color: var(--ink); }
 .form img { max-height: 260px; object-fit: contain; }
@@ -405,6 +407,82 @@ const SCENE = `
   .under .shown { display: none; }
 }
 `;
+/* Resting, the third way: a wooden frame with a labelled box for everything, and a hook for each
+   person underneath. The boxes sit in rows, so upright they only have to be dealt out again */
+const FRAMED = `
+.framed { position: absolute; inset: 0; overflow: hidden; display: flex; flex-direction: column; font: 400 min(1.3vw, 2.32vh)/1.24 "Inglenook Print", system-ui, sans-serif; color: #26272A; background: #B98B57 center / cover; cursor: pointer; }
+.framed h1, .framed h2, .framed h3 { margin: 0; font-weight: 600; }
+.rail, .post { flex: none; position: relative; z-index: 1; }
+.rail { height: .72em; background: center / auto 100%; box-shadow: 0 .16em .34em rgba(40, 20, 5, .5); }
+.post { width: .72em; background: center / 100% auto; box-shadow: .1em .1em .34em rgba(40, 20, 5, .5); z-index: 0; }
+.shelf { display: flex; align-items: stretch; min-height: 0; flex: var(--share, 1) 1 0; }
+.head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1em; height: calc(4.3em + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 1.3em 0; }
+.head > * { flex: 1 1 0; min-width: 0; }
+.framed .sign { flex: 0 1 auto; align-self: stretch; margin: .22em 0; padding: 0 1.1em; border: .24em solid #7D5330; border-radius: .06em; background: linear-gradient(#FFFEFB, #F4F0E7); box-shadow: 0 .06em .16em rgba(40, 20, 5, .6), inset 0 .03em .08em rgba(40, 20, 5, .5); display: flex; align-items: center; font: 400 2.1em/1.1 "Inglenook Sign", "Inglenook Hand", cursive; color: #1D1D1F; white-space: nowrap; }
+.head .plate { display: flex; } .head .plate:last-child { justify-content: flex-end; }
+.plate span, .plate time { padding: .3em .8em; background: linear-gradient(100deg, #2B2B2D, #1A1A1B 60%, #262627); color: #FFFFFF; font-weight: 600; font-size: 1.12em; line-height: 1.3; box-shadow: 0 .14em .3em rgba(30, 15, 0, .5); white-space: nowrap; }
+.framed .clock { position: static; width: auto; height: auto; clip-path: none; font-variant-numeric: tabular-nums; }
+.bay { flex: var(--wide, 1) 1 0; min-width: 0; min-height: 0; position: relative; display: flex; flex-direction: column; padding: .5em .65em .6em; }
+.bay > h2 { flex: none; font-size: 1em; line-height: 1.85; letter-spacing: .13em; text-align: center; text-transform: uppercase; color: #FFFFFF; background: linear-gradient(100deg, #2B2B2D, #1A1A1B 60%, #262627); box-shadow: 0 .14em .3em rgba(30, 15, 0, .5); overflow: hidden; }
+.leaf { flex: 1; min-height: 0; position: relative; margin-top: .22em; background: linear-gradient(160deg, #FFFFFF, #F6F4EF); box-shadow: 0 1px 1px rgba(0, 0, 0, .25), .12em .28em .5em rgba(40, 20, 5, .42); }
+.framed .pin { width: 2.7em; height: 2.7em; margin: 0; top: -1.15em; } .framed .pin.left { left: -.95em; } .framed .pin.right { left: auto; right: -1.35em; }
+.dressing { position: absolute; width: 2.3em; height: 2.3em; right: -.2em; bottom: -.1em; z-index: 1; filter: drop-shadow(.08em .16em .12em rgba(40, 20, 5, .45)); pointer-events: none; }
+.framed .pen { font-family: "Inglenook Felt", "Inglenook Hand", cursive; font-size: 1.24em; line-height: 1.02; }
+.diary { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.diary section { position: relative; display: flex; flex-direction: column; min-height: 0; padding: .45em .45em .2em .55em; border-left: 1px solid #D4D0C7; }
+.diary .now { border: 0; background: #FFF4CF; }
+.diary h3 { font-size: .92em; line-height: 1.15; text-transform: uppercase; letter-spacing: .03em; } .diary h3 b { display: block; font-size: 1.55em; line-height: 1.05; font-weight: 700; }
+.diary .sky { position: absolute; top: .45em; right: .35em; float: none; flex-direction: column; gap: 0; font-size: .82em; line-height: 1.1; } .diary .sky img { margin: 0; width: 2em; height: 2em; }
+.diary .special { font-size: .92em; line-height: 1.12; font-weight: 700; margin-top: .25em; }
+.diary .fit { flex: 1; min-height: 0; overflow: hidden; margin-top: .3em; }
+.diary .one { margin-bottom: .34em; overflow-wrap: anywhere; }
+.diary .one > :first-child { display: block; font-size: .78em; line-height: 1.2; color: #55565B; font-variant-numeric: tabular-nums; } .diary .one b { font-weight: 700; }
+.diary .one .pen { display: block; font-size: 1.16em; } .framed .more { font-size: .84em; } .soon .more { padding: .3em .95em; }
+.diary .birthday { background: #FCE0E9; } .diary .birthday .special { color: #9A1F4E; } .diary .christmas { background: #FBD9D3; } .diary .christmas .special { color: #9A2610; }
+.diary .easter { background: #FFEFB5; } .diary .easter .special { color: #7A3500; } .diary .new_year { background: #E3DCF5; } .diary .new_year .special { color: #4C2F7A; }
+.diary .halloween { background: #FFDDBD; } .diary .halloween .special { color: #7A3500; } .diary .bonfire { background: #D9DFF2; } .diary .bonfire .special { color: #22377A; }
+.diary .festival { background: #CFEDE6; } .diary .festival .special { color: #0B5A52; }
+.meals { display: grid; grid-auto-rows: minmax(0, 1fr); }
+.meals p { display: flex; align-items: center; min-height: 0; border-top: 1px solid #DCD8CF; } .meals .now { border: 0; background: #FFF4CF; }
+.meals b { flex: none; align-self: stretch; width: 3.7em; display: grid; place-items: center; font-size: .82em; font-weight: 600; text-transform: uppercase; background: var(--day); }
+.meals .pen { flex: 1; min-width: 0; padding: 0 .5em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: .94; }
+.framed .none { color: #6B6C70; }
+.items { padding: .5em .9em .5em 1.3em; } .items .fit { height: 100%; overflow: hidden; } .items li { padding: .13em 0; color: #2C3A7A; }
+.soon { padding: .2em 0; } .soon .fit { height: 100%; overflow: hidden; } .soon .one { display: flex; align-items: baseline; gap: .7em; padding: .34em .8em .22em 1.3em; border-bottom: 1px solid #C9D6E6; }
+.soon time { flex: none; width: 3.7em; font-size: .8em; font-weight: 600; color: #55565B; } .soon .pen { min-width: 0; overflow-wrap: anywhere; }
+.chalk { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: .2em .7em .5em; background: radial-gradient(at 30% 20%, #3D3F40, #242627 70%); box-shadow: 0 .14em .4em rgba(30, 15, 0, .55); }
+.chalk h2 { flex: none; font: 400 1.7em/1.35 "Inglenook Sign", "Inglenook Hand", cursive; text-align: center; color: #F3F1EA; }
+.chalk .fit { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: center; align-content: space-evenly; gap: .4em .8em; padding: .2em .3em .5em; }
+.note { width: 6.4em; min-height: 2.9em; padding: .35em .4em; display: grid; place-items: center; text-align: center; overflow-wrap: anywhere; color: #2B2B33; background: var(--note); box-shadow: .06em .2em .3em rgba(0, 0, 0, .45); }
+.chalk p { color: #F3F1EA; font-size: 1.05em; } .chalk .more { align-self: center; }
+.prints { flex: 1; min-height: 0; margin: .4em 0 0; display: flex; justify-content: space-evenly; align-items: center; gap: .6em; }
+.print-of { margin: 0; min-width: 0; max-height: 100%; display: flex; flex-direction: column; padding: .35em .35em .15em; background: #FFFFFF; box-shadow: .12em .28em .45em rgba(40, 20, 5, .45); position: relative; }
+.print-of img { min-height: 0; max-width: 100%; height: 6.6em; object-fit: cover; } .print-of p { font-size: .95em; text-align: center; padding: .2em 0 .1em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bay .on { margin: auto; font: 400 1.35em/1.2 "Inglenook Pen", "Inglenook Hand", cursive; }
+.framed .lost { position: absolute; z-index: 2; left: 50%; top: 5.2em; transform: translateX(-50%); padding: .5em .9em; background: #FFE3DC; color: #7A2A12; font-weight: 600; box-shadow: 0 .2em .6em rgba(30, 15, 0, .5); }
+.pegs { flex: none; display: flex; justify-content: space-evenly; height: 10.6em; padding: 0 1em env(safe-area-inset-bottom, 0px); background: #EDE3CE center / cover; }
+.peg { flex: 1 1 0; min-width: 0; max-width: 19em; position: relative; display: flex; align-items: center; }
+.peg .hang-on { flex: none; position: relative; align-self: stretch; width: 7.6em; }
+.peg .iron { position: absolute; left: 1.5em; top: .1em; height: 7em; } .peg .bag { position: absolute; left: .2em; top: 2.7em; width: 7.4em; filter: drop-shadow(.2em .34em .28em rgba(40, 25, 10, .4)); }
+.peg.empty .hang-on { width: 5.6em; }
+.peg .words { min-width: 0; padding: 0 .5em 0 .3em; }
+.peg b { display: block; font: 400 1.75em/1.15 "Inglenook Sign", "Inglenook Hand", cursive; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: .3em; }
+.peg .words span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: 600; line-height: 1.15; } .peg small { display: block; font-size: .84em; font-weight: 500; color: #55565B; }
+.many { font-size: .8em; }
+:host([warned]) > .framed { top: 56px; }
+.framed.upright { font-size: min(1.95vw, 1.34vh); }
+.upright .diary { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); }
+.upright .diary section { display: grid; grid-template: "day special" auto "day events" minmax(0, 1fr) / 8.4em minmax(0, 1fr); padding: .35em .7em .2em; border: 0; border-top: 1px solid #D4D0C7; column-gap: .8em; }
+.upright .diary h3 { grid-area: day; } .upright .diary .special { grid-area: special; margin: 0 0 .1em; } .upright .diary .fit { grid-area: events; margin: 0; } .upright .diary .sky { right: auto; left: 5.4em; }
+.upright .diary .one { display: flex; align-items: baseline; gap: .6em; margin-bottom: .08em; } .upright .diary .one > :first-child { flex: none; min-width: 6.4em; }
+.upright .pegs { height: 13em; padding: 0 .4em; }
+.upright .peg { flex-direction: column; }
+.upright .peg .hang-on { align-self: center; width: 6.4em; height: 8.6em; } .upright .peg .iron { height: 5.6em; left: 1.4em; } .upright .peg .bag { width: 6em; top: 2.2em; }
+.upright .peg .words { text-align: center; padding: 0 .15em; max-width: 100%; } .upright .peg .words span { -webkit-line-clamp: 1; } .upright .peg b { font-size: 1.5em; line-height: 1.1; } .upright .peg small { font-size: .76em; white-space: nowrap; }
+@media (max-width: 600px) { .framed.upright { font-size: min(3.1vw, 1.62vh); } .framed .sign { font-size: 1.6em; } .head .plate { flex: none; font-size: .86em; } .head .plate:last-child { display: none; } .head { justify-content: space-between; } .upright .pegs { height: 12.4em; } }
+`;
+const MEAL_DAYS = ["#A98AD6", "#F2799B", "#F39A4A", "#F4CC45", "#86C56B", "#4FB0A5", "#6FA3DE"]; // Sunday first, as dates count
+const NOTES = ["#F9A8C4", "#FBE36A", "#A9DCF0", "#C9E88E", "#FFC48A"];
 const SKIES = { sunny: "Sunny", part: "Some cloud", cloudy: "Cloudy", fog: "Foggy", rain: "Rain", snow: "Snow", storm: "Storms", windy: "Windy" };
 const WHO = ["#A3215B", "#8A4208", "#1F6B3A", "#1D5C94", "#5A3A8C"];
 
@@ -562,7 +640,7 @@ class InglenookBoard extends HTMLElement {
   }
 
   _resting() {
-    return this._page === null && !this._form && Boolean(this.shadowRoot.querySelector(".cork, .scene"));
+    return this._page === null && !this._form && Boolean(this.shadowRoot.querySelector(".cork, .scene, .framed"));
   }
 
   /** The connection has gone. What's up stays up, and says so. */
@@ -1203,6 +1281,17 @@ class InglenookBoard extends HTMLElement {
         el("button", { type: "button", class: "strong", "data-key": "pin", disabled: form.busy || !form.photo ? "" : null, onclick: () => this._pinIt() }, form.busy ? "Pinning" : "Pin it"))));
   }
 
+  /** Whether whoever is signed in is on a hook, and their yes or no. Null if there's no hook
+   *  for them, so there's nothing to ask. */
+  async _askHook(on) {
+    try {
+      this._hooked = (await this._hass.callWS({ type: "inglenook/board/hook", ...(on === undefined ? {} : { on }) })).on;
+    } catch {
+      if (on === undefined) this._hooked = null;
+    }
+    if (this._settings) this._draw();
+  }
+
   _thisScreen() {
     const areas = Object.values(this._hass.areas ?? {}).sort((a, b) => a.name.localeCompare(b.name));
     const pick = (event) => {
@@ -1219,6 +1308,8 @@ class InglenookBoard extends HTMLElement {
         el("option", { value: "" }, "It moves about"),
         areas.map((area) => el("option", { value: area.area_id, selected: area.area_id === this._room ? "" : null }, area.name)))),
       el("p", {}, "Then you can ask the speaker in that room to “show me the meal plan”. Leave a phone on “It moves about”."),
+      this._hooked === null || this._hooked === undefined ? null : el("label", { class: "tickbox" }, el("input", { type: "checkbox", "data-key": "hook", checked: this._hooked ? "" : null, onchange: (event) => this._askHook(event.target.checked) }), "Show on the family’s board when I’m home or out"),
+      this._hooked === null || this._hooked === undefined ? null : el("p", {}, "Only you can turn this on or off. It says home, out, or a place your home has named, and what your calendar has you doing. It’s only shown while you or somebody else who has turned this on is home."),
       this._hass.user?.is_admin ? this._wallPart() : null,
       el("div", { class: "buttons" },
         el("button", { type: "button", class: "plain", "data-key": "ha", onclick: () => this._leave() }, "Open Home Assistant"),
@@ -1322,8 +1413,8 @@ class InglenookBoard extends HTMLElement {
   // --- drawing --------------------------------------------------------------
 
   _draw() {
-    const style = el("style", {}, CSS, this._board?.look ? SCENE : "", this._page === STICKERS && this._sheet ? this._sheet.css : "");
-    const view = this._cooking && this._recipe && !this._form && !this._setting ? this._recipeView() : this._page === null ? (this._board?.look ? this._scene(this._board.look) : this._cork()) : this._app();
+    const style = el("style", {}, CSS, this._board?.look ? (this._board.look.framed ? FRAMED : SCENE) : "", this._page === STICKERS && this._sheet ? this._sheet.css : "");
+    const view = this._cooking && this._recipe && !this._form && !this._setting ? this._recipeView() : this._page === null ? (!this._board?.look ? this._cork() : this._board.look.framed ? this._framed(this._board.look) : this._scene(this._board.look)) : this._app();
     const at = this.shadowRoot.activeElement?.getAttribute("data-key");
     const scrolled = this.shadowRoot.querySelector(".body")?.scrollTop ?? 0;
     this.shadowRoot.replaceChildren(...[style, view, this._camera, this._last, this._alarm, this._called, this._siren].filter(Boolean));
@@ -1358,7 +1449,7 @@ class InglenookBoard extends HTMLElement {
       if (second) second.style.animationDelay ||= `-${now.getSeconds()}s`;
     }
     const pins = this._board?.pins ?? [];
-    if (this.shadowRoot.querySelector(".cork, .scene") && pins.length > 1 && this._turn !== `${Math.floor(Date.now() / TURN_MS) % pins.length} ${pins.length}`) this._draw();
+    if (this.shadowRoot.querySelector(".cork, .scene, .framed") && pins.length > 1 && this._turn !== `${Math.floor(Date.now() / TURN_MS) % pins.length} ${pins.length}`) this._draw();
     // Midnight here. Going by whether the two dates match would never stop, on a tablet
     // whose own date is wrong
     if (this._date && this._date !== now.toDateString()) this._soon();
@@ -1438,10 +1529,7 @@ class InglenookBoard extends HTMLElement {
     const list = (name, page, found, boxes) => found.length ? el("section", { "data-page": page }, el("h2", {}, name), el("div", { class: "fit" }, this._glance(found, 9, boxes))) : null;
     const day = (each, number) => {
       const mark = special[each.date];
-      const events = this._eventsOn(each)
-        .filter((event) => number || !event.ends || Date.parse(event.ends) > Date.now())
-        .filter((event) => mark?.kind !== "birthday" || mark.name === "Birthdays" || event.time || !/birthday|b-?day/i.test(event.title)) // it's the day's own name already
-        .filter((event) => mark?.kind !== "festival" || event.time || event.title !== mark.name);
+      const events = this._besides(each, number, mark);
       return el("section", { class: mark?.kind ?? "", "data-page": number ? 1 : 0 },
         el("h2", {}, this._sky(each), said(dayOf(each.date), { weekday: "short", day: "numeric" })),
         mark ? el("p", { class: "special" }, mark.name) : null,
@@ -1457,6 +1545,97 @@ class InglenookBoard extends HTMLElement {
       el("div", { class: "under" }, list("Chores", 3, chores, true), list("Shopping", 4, shopping), pins.length ? this._shown(pins) : null, this._nowOn()),
       this._running(true),
       el("button", { type: "button", class: "wake", "data-key": "wake", "aria-label": "Use the family screen" }));
+  }
+
+  /** What's on, besides what the day is already named after, and what's over today. */
+  _besides(each, number, mark) {
+    return this._eventsOn(each)
+      .filter((event) => number || !event.ends || Date.parse(event.ends) > Date.now())
+      .filter((event) => mark?.kind !== "birthday" || mark.name === "Birthdays" || event.time || !/birthday|b-?day/i.test(event.title))
+      .filter((event) => mark?.kind !== "festival" || event.time || event.title !== mark.name);
+  }
+
+  /** Resting as a framed board: a labelled box for everything, and who's home underneath. */
+  _framed({ title, days: special }) {
+    const { days, chores, shopping, soon = [], hooks = [], has_meals: meals } = this._board;
+    const pins = this._board.pins ?? [];
+    const file = (name) => `${this._files}/framed/${name}.webp${NEW}`;
+    const wooden = (kind) => { const piece = el("i", { class: kind, "aria-hidden": "true" }); piece.style.backgroundImage = `url(${file(kind)})`; return piece; };
+    const dressing = (name) => el("img", { class: "dressing", alt: "", src: file(name) });
+    const pen = (words, props = {}) => el("span", { ...props, class: `pen ${props.class ?? ""}`.trim() }, words);
+    // Everybody has a colour of their own, for as long as there are enough to go round
+    const everyone = [...new Set([...hooks.map((each) => each.name), ...days.flatMap((day) => day.events.flatMap((event) => event.who))])];
+    const colour = (name) => WHO[everyone.indexOf(name) % WHO.length];
+    const bay = (name, page, wide, ...inside) => { const made = el("section", { class: "bay", "data-page": page }, name ? el("h2", {}, name) : null, inside); made.style.setProperty?.("--wide", wide); return made; };
+    const day = (each, number) => {
+      const mark = special[each.date];
+      return el("section", { class: `${number ? "" : "now "}${mark?.kind ?? ""}`.trim(), "data-page": number ? 1 : 0 },
+        el("h3", {}, said(dayOf(each.date), { weekday: "short" }), " ", el("b", {}, said(dayOf(each.date), { day: "numeric" }))), this._sky(each),
+        mark ? el("p", { class: "special" }, mark.name) : null,
+        el("div", { class: "fit" }, this._few(this._besides(each, number, mark), 6, (event) => el("div", {},
+          el("span", {}, event.time ?? "All day", " ", event.who.length ? el("b", { style: { color: colour(event.who[0]) } }, event.who.join(" and ")) : null), " ", pen(event.title)))));
+    };
+    const week = bay("This week", 1, 3.3, el("div", { class: "leaf diary" }, this._pin(0, "left"), this._pin(2, "right"), days.map(day)), dressing("flower"));
+    const list = shopping.length ? bay("Shopping", 4, 1, el("div", { class: "leaf items" }, this._pin(1, "left"), this._pin(3, "right"), el("div", { class: "fit pen" }, this._glance(shopping, 14))), dressing("heart")) : null;
+    const menu = meals ? bay("Meals", 2, 1.15, el("div", { class: "leaf meals" }, this._pin(0, "right"), days.map((each, number) => {
+      const row = el("p", { class: number ? null : "now" }, el("b", {}, said(dayOf(each.date), { weekday: "short" })), " ", pen(each.meals.join(", ") || "Not planned", each.meals.length ? {} : { class: "none" }));
+      row.style.setProperty?.("--day", MEAL_DAYS[dayOf(each.date).getDay()]);
+      return row;
+    })), dressing("hibiscus")) : null;
+    const coming = soon.length ? bay("Coming up", 1, 1.2, el("div", { class: "leaf soon" }, this._pin(3, "left"), this._pin(0, "right"), el("div", { class: "fit" }, this._few(soon, 7, (each) => el("div", {}, el("time", {}, said(dayOf(each.date), { day: "numeric", month: "short" })), " ", pen(each.title))))), dressing("flower")) : null;
+    const jobs = chores.flatMap((each) => each.items ?? []);
+    const notes = chores.length ? bay(null, 3, 1.75, el("div", { class: "chalk" }, el("h2", {}, "don’t forget"), el("div", { class: "fit" },
+      chores.some((each) => each.items === null) ? el("p", { class: "quiet" }, "Couldn’t read this list.") : jobs.length ? this._few(jobs, 10, (job) => {
+        const note = pen(job.text, { class: "note" });
+        const at = same(job.text);
+        note.style.setProperty?.("--note", NOTES[at % NOTES.length]);
+        note.style.transform = `rotate(${(at % 7) - 3}deg)`;
+        return note;
+      }) : el("p", { class: "quiet" }, "All done"))), dressing("star")) : null;
+    const small = window.innerWidth < 600;
+    const upright = window.innerHeight >= window.innerWidth;
+    const photos = pins.length && !small ? bay("Photos", PINNED, 1.25, el("div", { class: "prints" }, this._two(pins).map((pinned, number) => {
+      const print = el("figure", { class: "print-of" }, this._pin(number + 1), this._photo(pinned), el("p", { class: "felt" }, [pinned.title, this._when(pinned)].filter(Boolean).join(", ")));
+      print.style.transform = `rotate(${number ? 3 : -3}deg)`;
+      return print;
+    }))) : null;
+    const player = small ? null : this._nowOn();
+    const playing = player ? bay("On now", PLAYING, 1, player) : null;
+    const rows = (upright ? [[2.6, [week]], [1.2, [list, menu]], [1, [notes, photos ?? (small ? null : coming), playing]]] : [[1.32, [week, list, menu]], [1, [coming, notes, photos, playing]]])
+      .map(([share, bays]) => [share, bays.filter(Boolean)]).filter(([, bays]) => bays.length);
+    const board = el("div", { class: upright ? "framed upright" : "framed", onclick: (event) => this._open(this._touched(event)) },
+      wooden("rail"),
+      el("header", { class: "head" }, el("p", { class: "plate" }, el("span", {}, covers(days))), el("h1", { class: "sign" }, title), el("p", { class: "plate" }, el("time", { class: "clock" }))),
+      rows.flatMap(([share, bays]) => {
+        const row = el("div", { class: "shelf" }, wooden("post"), bays.flatMap((each) => [each, wooden("post")]));
+        row.style.setProperty?.("--share", share);
+        return [wooden("rail"), row];
+      }),
+      wooden("rail"),
+      hooks.length ? this._pegs(hooks, colour, file) : null,
+      this._lost ? el("p", { class: "lost", role: "status" }, "Can’t reach home, so this may be out of date") : this._board.unread ? el("p", { class: "lost" }, "A calendar couldn’t be read, so something may be missing.") : null,
+      this._running(true),
+      el("button", { type: "button", class: "wake", "data-key": "wake", "aria-label": "Use the family screen" }));
+    board.style.backgroundImage = `url(${this._files}/cork.webp${NEW})`;
+    return board;
+  }
+
+  /** Who's home. Home decides who's here and when there are none at all. If home can't be
+   *  reached they come down, because where somebody was isn't where they are. */
+  _pegs(hooks, colour, file) {
+    if (this._lost) return null;
+    const row = el("ul", { class: hooks.length > 5 ? "pegs many" : "pegs", "aria-label": "Who’s home" }, hooks.map((each) => el("li", { class: each.home ? "peg" : "peg empty" },
+      el("div", { class: "hang-on", "aria-hidden": "true" }, el("img", { class: "iron", alt: "", src: file("hook") }), each.home ? el("img", { class: "bag", alt: "", src: file(`bag-${WHO.indexOf(colour(each.name))}`) }) : null),
+      el("div", { class: "words" }, el("b", { style: { color: colour(each.name) } }, each.name), " ", el("span", {}, each.where), " ", each.until ? el("small", {}, each.until) : null))));
+    row.style.backgroundImage = `url(${file("plank")})`;
+    return row;
+  }
+
+  /** Two pinned photos. With more than that, they take turns. */
+  _two(pins) {
+    const number = Math.floor(Date.now() / TURN_MS) % pins.length;
+    this._turn = `${number} ${pins.length}`;
+    return pins.length < 3 ? pins : [pins[number], pins[(number + 1) % pins.length]];
   }
 
   /** One pinned photo, taking turns. */
@@ -1580,8 +1759,8 @@ class InglenookBoard extends HTMLElement {
         el("div", { style: { display: "flex", gap: "12px" } },
           this._recipe ? el("button", { type: "button", class: "plain", "data-key": "recipe", onclick: () => { this._cooking = true; this._draw(); } }, "Recipe") : null,
           el("button", { type: "button", class: "plain", "data-key": "timer", onclick: () => this._setTimer() }, "Timer"),
-          this._hass.onTheWall ? null : el("button", { type: "button", class: "plain", "data-key": "this", onclick: () => { this._settings = true; this._links = this._made = this._sure = null; this._draw(); } }, "This screen"),
-          el("button", { type: "button", class: "plain", "data-key": "done", onclick: () => this._rest() }, this._board?.look ? "Back to the picture" : "Back to the corkboard"))),
+          this._hass.onTheWall ? null : el("button", { type: "button", class: "plain", "data-key": "this", onclick: () => { this._settings = true; this._links = this._made = this._sure = null; this._askHook(); this._draw(); } }, "This screen"),
+          el("button", { type: "button", class: "plain", "data-key": "done", onclick: () => this._rest() }, !this._board?.look ? "Back to the corkboard" : this._board.look.framed ? "Back to the board" : "Back to the picture"))),
       this._running(false),
       el("main", { class: "body" },
         this._trouble ? el("p", { class: "notice", role: "alert" }, this._trouble) : null,
