@@ -723,9 +723,12 @@ In Settings, Devices and services, Inglenook, choose "Add a child's stickers" an
 first name. The family screen then has a Stickers page for anyone signed in to Home
 Assistant. **A wall screen never has the page**, so nobody can tick their own chores there.
 
-- **Chores:** up to six a day. "Swap chores" has 47 to pick from, 29 of them for little ones,
-  each with its own picture so they needn't read. You can add your own, and the ones they've
-  had before are kept to swap back in.
+- **Chores:** up to six a day. "Swap chores" has 47 to pick from, in three lists: about 2
+  to 4, 5 to 7 and 8 to 11. Each has its own picture, so a child needn't read. The ages are
+  only a guide: every list is there for every child, and nobody is asked how old they are.
+  You can add your own, and the ones they've had before are kept to swap back in.
+- **A new chart:** choose an age, then "Start with six for this age", and change any of them
+  before you save. Nothing changes a chart by itself as a child grows.
 - **The week:** chores go down the side and Monday to Sunday across. Each space has the
   chore's picture faded in it until a sticker covers it. If nobody had a phone to hand, a
   sticker can go on a day earlier that week. On Monday the chart is clean again.

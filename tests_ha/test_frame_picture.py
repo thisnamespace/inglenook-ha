@@ -107,9 +107,9 @@ def test_the_pack_is_whole_and_fit_for_a_child():
 
 
 def test_a_child_who_cant_read_can_tell_them_apart():
-    little = pack()["ideas"]["For little ones"]
-    assert len(little) >= 25 and len(set(little.values())) == len(little)
+    assert len(next(iter(pack()["ideas"].values()))) >= 25
     for ideas in pack()["ideas"].values():
+        assert len(set(ideas.values())) == len(ideas)
         for text, picture in ideas.items():
             assert picture_for(text, "chores") == picture and len(text) <= 24
 
