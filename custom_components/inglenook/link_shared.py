@@ -2,7 +2,7 @@
 picture for a TV, and what a room is told when it asks about the day. Never for an AI."""
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
@@ -10,10 +10,11 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 
 from . import link_fridge as fridge
-from .const import DOMAIN
+from .const import CONF_PHONES, CONF_PHONES_SPOKEN, DOMAIN
 from .day import Event, Household
 from .name_words import from_a_calendar
 from .planner import shown
+from .spaces import childrens_rooms
 
 LINK = f"{DOMAIN}_home_link"
 ON_THE_LIST = {fridge.CHORES: "phones.chores", fridge.SHOPPING: "phones.shopping"}
@@ -83,6 +84,24 @@ def _is_on(event: Event, first: date, last: date) -> bool:
         return event.start <= last and event.end > first
     ends = event.end - timedelta(microseconds=1) if event.end > event.start else event.end
     return event.start.date() <= last and ends.date() >= first
+
+
+def rooms_picked(options: Mapping[str, Any]) -> tuple[str, ...]:
+    """The rooms whose questions the adults' phones may read. Never a child's."""
+    return tuple(set(options.get(CONF_PHONES, {}).get(CONF_PHONES_SPOKEN, ())) - childrens_rooms(options))
+
+
+def rooms_kept(hass: HomeAssistant, options: Mapping[str, Any]) -> tuple[str, ...]:
+    return rooms_picked(options) if hass.data.get(LINK) else ()
+
+
+async def async_keep_spoken(hass: HomeAssistant, question: str, answer: str, room: str, room_name: str) -> None:
+    if link := hass.data.get(LINK):
+        await link.extras.keep_spoken(question, answer, room, room_name)
+
+
+async def async_forget_last_spoken(hass: HomeAssistant, room: str) -> bool:
+    return bool((link := hass.data.get(LINK)) and await link.extras.forget_last_spoken(room))
 
 
 _NOBODYS = Shared()

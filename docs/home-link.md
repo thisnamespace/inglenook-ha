@@ -2,7 +2,7 @@
 
 How the family's app and Inglenook talk at home, version 1. `tools/pretend_phone` is the app's
 half of this page as a small Python program, and shares no code with the integration.
-`tests/home_link_vectors.json` holds five finished messages, with the invented keys that open them.
+`tests/home_link_vectors.json` holds eight finished messages, with the invented keys that open them.
 
 In short: an administrator shows a code in Home Assistant and the app scans it. The phone says that
 it's linked, and the administrator says yes. From then on each side seals its messages to the
@@ -18,6 +18,8 @@ sign-in can work every lock.
   heating, blinds and scenes go straight away. Each lock, garage door and alarm is ticked by name,
   and needs a tap and Face ID or Touch ID on the phone every time. Home can't see that check: it
   trusts the phone to ask.
+- **Change the children's sticker charts, read what was asked aloud, and keep a room warm for a
+  visitor.** Each is ticked for that phone too, and `things` says which in `also`.
 - **Pass on steps** between two adults' phones. Home holds a sealed envelope in memory and can't
   open it.
 - **Never:** cameras, ovens and hobs, sirens, scripts, switches or TVs. A scene may include a TV or a
@@ -91,7 +93,7 @@ A refusal isn't sealed or signed, so a phone never deletes anything because of o
 
 404 means that linked phones are switched off.
 
-## The ten kinds
+## The kinds
 
 | Kind | Asks | Answers |
 | --- | --- | --- |
@@ -105,6 +107,9 @@ A refusal isn't sealed or signed, so a phone never deletes anything because of o
 | `secure` | `thing`, `act`, `pass`, `checked`, `checked_at` | `results`, with one in it |
 | `automations` | `act`, and `automation` or `id` | `automations` |
 | `steps` | `put`, `for` | `put`, `found` |
+| `charts` | nothing, or `once`, `do` and what it's for | `children`, `stickers`, `own`, `themes`, and `result` |
+| `spoken` | `got`, `forgot` | `spoken`, `more`, `forget` |
+| `visitors` | nothing, or `once` and `add` or `end` | `rooms`, `visitors`, and `result` |
 
 **The fridge.** Events and meals are whole lists, and replace what that phone sent before. Chores and
 shopping are only what's changed, and the newest `at` wins. A part that isn't in `parts` is deleted.
@@ -124,6 +129,20 @@ there's nothing certain to look for, so there it means that Home Assistant did i
 
 **Automations** are data. Home builds each from its own list of times, sunsets and who's in, keeps it
 apart from Home Assistant's own, and pauses it if the phone may no longer work something in it.
+
+**The last three** answer with how things are now as well as the `result`, which is
+`{"ok":true}` or has a `why`. `once` is a new word for each tap. If the answer's lost, the phone
+sends the same thing with the same word, and home does it once.
+
+- **`charts`** can do what the Stickers page does: `give`, `take_back`, `chores`, `often`,
+  `presents`, `given`, `theme`, `sticker`, `forget_sticker` and `picture`. One child's chart never
+  mentions another's, and a day with no sticker says nothing. The family's own stickers are drawn
+  again from their pixels, and stay until the last adult's phone has gone.
+- **`spoken`** is a few harmless kinds of question from the rooms the owner picked. `spoken_rule.py`
+  starts from no. Each is sealed to each phone the moment it's asked, inside the answer that carries
+  it, so home can't read what it keeps. The six lines for that have `said` as the third, the
+  question's `id` as the fifth and its `at` as the sixth.
+- **`visitors`** warms a room from one day to another, inside the home's limits, and puts it back.
 
 ## Taking one back
 

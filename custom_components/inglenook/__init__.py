@@ -86,9 +86,9 @@ async def async_unload_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> boo
     done = await hass.config_entries.async_unload_platforms(entry, _platforms(entry))
     if done:
         async_close_screen(hass)
-        async_close_frames(hass)
+        await async_close_link(hass)  # before the frames, which hold the family's own stickers
+        await async_close_frames(hass)
         await async_close_guests(hass, entry)
-        await async_close_link(hass)
         await hass.data.pop(REMINDERS).async_stop()
         await hass.data.pop(DETECTORS).async_stop()
         hass.data.pop(WELCOME).async_stop()

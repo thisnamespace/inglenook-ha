@@ -4,20 +4,21 @@
  * it if it did.
  */
 const THEMES = { space: "Space", meadow: "Meadow", sea: "Sea" };
-const LIKED = "Favourites";
+const LIKED = "Favourites", OURS = "Our own";
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const MOST_CHORES = 6, MOST_PRESENTS = 6, FEWEST = 3, MOST = 30, USUAL = 10;
 
 export class StickerSheet {
   constructor({ el, files, stamp, ask, send, look, smaller, changed, using, owner }) {
-    Object.assign(this, { el, files, stamp, ask, send, look, smaller, changed, using, owner, children: [], groups: {}, across: 16, things: [], ideas: {}, which: 0 });
+    Object.assign(this, { el, files, stamp, ask, send, look, smaller, changed, using, owner, children: [], groups: {}, own: [], across: 16, things: [], ideas: {}, which: 0 });
     this._photos = new Map();
+    this._ours = new Map(); // the family's own stickers, each fetched once
     this._pictures = new Map(); // what each child's frame shows, by what it was drawn from
   }
 
   async read() {
-    const { children, groups, across, things = [], ideas = {} } = await this.ask("");
-    Object.assign(this, { children, groups, across, things, ideas, every: Object.values(groups).flat() });
+    const { children, groups, across, own = [], things = [], ideas = {} } = await this.ask("");
+    Object.assign(this, { children, groups, across, own, things, ideas, every: Object.values(groups).flat() });
     this.which = Math.min(this.which, Math.max(0, children.length - 1));
   }
 
@@ -38,6 +39,7 @@ export class StickerSheet {
 .week .space { width: 28px; height: 28px; margin: 6px; border: 2px dashed var(--line); border-radius: 50%; }
 .chore > span { flex: 1; min-width: 120px; }
 .st { flex: none; width: 56px; height: 56px; background: url(${this.files}/stickers.webp${this.stamp}) no-repeat; background-size: ${this.across * 100}% auto; }
+.st.own { background: none; object-fit: contain; }
 .th { flex: none; width: 44px; height: 44px; background: url(${this.files}/things.webp${this.stamp}) no-repeat; background-size: ${this.across * 100}% auto; }
 .saving { display: flex; align-items: center; gap: 14px; margin: 0; padding: 14px 16px; background: var(--card); border-radius: 16px; font-size: 20px; line-height: 26px; }
 .saving img, .present img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; }
@@ -97,7 +99,25 @@ export class StickerSheet {
   }
 
   _sticker(name) {
-    return this._cut("st", this.every, name);
+    const own = this.own.find(({ id }) => id === name);
+    // One that's been taken away is a star, as it is on the frame
+    return own ? this._our(own) : this._cut("st", this.every, this.every.includes(name) ? name : "glowing-star");
+  }
+
+  /** One the family made, sent from a grown-up's phone. */
+  _our({ id, name }) {
+    const image = this.el("img", { class: "st own", alt: name });
+    if (!this._ours.has(id)) {
+      const url = this.look(`own/${encodeURIComponent(id)}`).then((picture) => URL.createObjectURL(picture));
+      url.catch(() => this._ours.delete(id));
+      this._ours.set(id, url);
+    }
+    this._ours.get(id).then((url) => (image.src = url)).catch(() => {});
+    return image;
+  }
+
+  _called(name) {
+    return this.own.find(({ id }) => id === name)?.name ?? said(name);
   }
 
   _thing(name) {
@@ -130,7 +150,7 @@ export class StickerSheet {
       return el("li", { class: "chore" }, sticker ? this._sticker(sticker) : this._thing(picture), el("span", {}, text),
         el("button", { type: "button", class: sticker ? "plain" : "strong", "data-key": `chore ${text}`, onclick: () => this._pick(text, sticker, today) }, !sticker ? "Done, pick a sticker" : often ? "Again, pick another" : "Change it"),
         el("button", { type: "button", class: "plain", "data-key": `often ${text}`, "aria-pressed": String(Boolean(often)), onclick: () => this._do("/often", { chore: text, often: !often }) }, often ? "One every time" : "One a day"),
-        el("div", { class: "week" }, week.map((each, day) => el("button", { type: "button", "data-key": `day ${day} ${text}`, "aria-label": `${text}, ${DAYS[day]}${each ? `: ${said(each)}` : ""}`, "aria-current": day === today ? "date" : null, disabled: day > today ? "" : null, onclick: () => this._pick(text, each, day) }, DAYS[day].slice(0, 3), each ? this._sticker(each) : el("i", { class: "space" }), many?.[day] > 1 ? el("b", {}, `×${many[day]}`) : null))));
+        el("div", { class: "week" }, week.map((each, day) => el("button", { type: "button", "data-key": `day ${day} ${text}`, "aria-label": `${text}, ${DAYS[day]}${each ? `: ${this._called(each)}` : ""}`, "aria-current": day === today ? "date" : null, disabled: day > today ? "" : null, onclick: () => this._pick(text, each, day) }, DAYS[day].slice(0, 3), each ? this._sticker(each) : el("i", { class: "space" }), many?.[day] > 1 ? el("b", {}, `×${many[day]}`) : null))));
     };
     const got = Math.min(child.path.length, child.goal);
     const [present] = child.presents;
@@ -346,8 +366,8 @@ export class StickerSheet {
   /** The child's own part: big, and nothing on it but stickers. */
   _picking() {
     const { el, child, picking } = this;
-    const kinds = [...(child.liked.length > 3 ? [LIKED] : []), ...Object.keys(this.groups)];
-    const names = picking.kind === LIKED ? child.liked : this.groups[picking.kind];
+    const kinds = [...(child.liked.length > 3 ? [LIKED] : []), ...(this.own.length ? [OURS] : []), ...Object.keys(this.groups)];
+    const names = picking.kind === LIKED ? child.liked : picking.kind === OURS ? this.own.map(({ id }) => id) : this.groups[picking.kind];
     const stick = async () => {
       const { chore, sticker } = picking;
       this.picking = null;
@@ -360,7 +380,7 @@ export class StickerSheet {
     return el("div", { class: "over pick", role: "dialog", "aria-label": "Pick a sticker" },
       el("h1", {}, `Well done, ${child.name}!`), el("p", {}, `Pick a sticker for “${picking.chore}”${picking.day === child.today ? "" : ` on ${DAYS[picking.day]}`}`),
       el("div", { class: "kinds" }, kinds.map((kind) => el("button", { type: "button", class: "plain", "data-key": `kind ${kind}`, "aria-pressed": String(kind === picking.kind), onclick: () => { picking.kind = kind; this.changed(); } }, kind))),
-      el("div", { class: "grid" }, names.map((name) => el("button", { type: "button", "data-key": `st ${name}`, "aria-label": said(name), "aria-pressed": String(name === picking.sticker), onclick: (event) => {
+      el("div", { class: "grid" }, names.map((name) => el("button", { type: "button", "data-key": `st ${name}`, "aria-label": this._called(name), "aria-pressed": String(name === picking.sticker), onclick: (event) => {
         picking.sticker = name;
         // Without drawing the sheet again, which would lose their place in it
         const chosen = event.target.closest("button");

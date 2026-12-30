@@ -37,6 +37,11 @@ home folder, so several can run at once.
     python tools/pretend_phone --as jos-phone control light.kitchen brightness 40
     python tools/pretend_phone --as jos-phone secure lock.front_door lock
     python tools/pretend_phone --as jos-phone sunset light.kitchen
+    python tools/pretend_phone --as jos-phone charts
+    python tools/pretend_phone --as jos-phone give Ella "Feed the cat" rocket
+    python tools/pretend_phone --as jos-phone spoken
+    python tools/pretend_phone --as jos-phone visitor
+    python tools/pretend_phone --as jos-phone visitor spare_room 19 --nights 3
     python tools/pretend_phone --as jos-phone leave
 
 A real phone asks for Face ID or Touch ID before `secure`. This one only says that it did, which

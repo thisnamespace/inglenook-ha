@@ -78,6 +78,7 @@ from .const import (
     CONF_SAFETY,
     CONF_SCENES,
     CONF_PHONES,
+    CONF_PHONES_SPOKEN,
     CONF_SCREEN,
     CONF_SCREEN_CALENDARS,
     CONF_SCREEN_CHORES,
@@ -541,6 +542,8 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 errors["base"] = "bad_band"
             elif childrens_rooms(user_input) & set(user_input.get(CONF_SHARED, [])):
                 errors[CONF_SHARED] = "childs_room"
+            elif childrens_rooms(user_input) & set(user_input.get(CONF_PHONES, {}).get(CONF_PHONES_SPOKEN, [])):
+                errors["base"] = "childs_room_kept"
             elif (send := user_input.get(CONF_SCREEN, {}).get(CONF_SCREEN_SEND)) and await async_valid(self.hass, send) is None:
                 errors["base"] = "bad_action"
             elif wrong := guests_problem(self.hass, user_input):

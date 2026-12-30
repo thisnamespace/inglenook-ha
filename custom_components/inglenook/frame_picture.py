@@ -52,6 +52,18 @@ def stickers() -> tuple[str, ...]:
     return tuple(name for names in pack()["groups"].values() for name in names)
 
 
+_OWN: dict[str, Path] = {}  # the family's own stickers, and where each is (own_stickers.py)
+
+
+def know_own(found: Mapping[str, Path]) -> None:
+    _OWN.clear()
+    _OWN.update(found)
+
+
+def is_sticker(name: str) -> bool:
+    return name in stickers() or name in _OWN
+
+
 def picture_for(words: str, kind: str) -> str:
     """The picture that goes with a chore or a present, by the words in it."""
     if kind == "chores":
@@ -347,6 +359,14 @@ def _palette(colours: Sequence[tuple[int, int, int]]) -> list[int]:
 
 
 def _sticker(name: str, size: int, number: int) -> "Image.Image":
+    if name in _OWN:
+        from PIL import Image
+
+        try:
+            with Image.open(_OWN[name]) as own:
+                return _resized(own.convert("RGBA"), size)
+        except OSError:
+            pass  # it's gone
     # One that has since left the pack still counts, as a star
     return _resized(_file(f"stickers/{name if name in stickers() else 'glowing-star'}"), size)
 

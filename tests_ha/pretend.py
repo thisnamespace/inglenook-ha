@@ -38,6 +38,18 @@ class OverTheWeb(pretend.Phone):
         return answer
 
 
+    async def listen(self):
+        """What's new of what was asked aloud. What it has goes back with the next one, as the app's would."""
+        self.heard = getattr(self, "heard", {})
+        said = await self.ask("spoken", getattr(self, "owed", {}))
+        new = {each["id"]: self.open_said(each) for each in said["spoken"] if each["id"] not in self.heard}
+        self.heard |= new
+        for each in said["forget"]:
+            self.heard.pop(each, None)
+        self.owed = {"got": [each["id"] for each in said["spoken"]], "forgot": said["forget"]}
+        return [each for its, each in new.items() if its in self.heard]
+
+
 async def why(asking):
     with pytest.raises(pretend.HomeSaidNo) as found:
         await asking

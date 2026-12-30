@@ -67,8 +67,9 @@ from .const import (
     PHONE,
 )
 from .home_control import ticked
-from .home_link import May, Phone, Refused
+from .home_link import EXTRAS, May, Phone, Refused
 from .household import ask
+from .link_extras import Extras, async_forget_extras
 from .link_shared import LINK, Shared
 from .link_steps import Letterbox
 from .planner import shown
@@ -143,6 +144,7 @@ class Link:
         # One phone waiting for a lamp that doesn't answer mustn't keep the others out
         self._doing: dict[str, asyncio.Semaphore] = defaultdict(lambda: asyncio.Semaphore(_FOR_ONE))
         self._mark = ""
+        self.extras = Extras(hass, entry, self._save_links)
 
     # --- starting and stopping -------------------------------------------------
 
@@ -154,6 +156,7 @@ class Link:
         self._shared = {**fridge.nothing(), **(await self._shares.async_load() or {})}
         self._mark = kept.get("mark", "")
         await self._look_for_a_backup()
+        await self.extras.async_load()
         for each in list(self._linked().values()):
             if each.unique_id not in self._phones:
                 _LOGGER.warning("A linked phone's keys are missing, so it has to be linked again")
@@ -197,6 +200,7 @@ class Link:
         if phone in self._phones:
             self._phones[phone].pop("held", None)
             await self._save_links()
+            await self._tell_the_rest()
 
     async def _save_links(self) -> None:
         async with self._writing:
@@ -217,6 +221,7 @@ class Link:
         self._offer = None
         async with self._writing:
             pass
+        await self.extras.async_close()
         await self.control.async_close()
 
     async def async_tidy(self) -> None:
@@ -224,7 +229,12 @@ class Link:
         for phone in self._phones.keys() - self._linked().keys():
             await self._forget(phone)
         await self._new_mark()
-        await self.control.phones_changed([self._phone(each) for each in self._linked()])
+        await self._tell_the_rest()
+
+    async def _tell_the_rest(self) -> None:
+        phones = [self._phone(each) for each in self._linked()]
+        await self.control.phones_changed(phones)
+        await self.extras.phones_changed(phones, self._phones)
 
     async def async_new_day(self, _at: Any = None) -> None:
         fridge.tidy(self._shared, _now(), dt_util.now().date())
@@ -265,6 +275,10 @@ class Link:
         await self._save_links()
         await self._save_shared()
         await self.control.drop(phone)
+        left = [self._phone(each) for each in self._linked() if each != phone and each in self._phones]
+        await self.extras.phones_changed(left, self._phones)
+        if not any(not each.child for each in left):
+            await self.extras.forget_own_stickers()
         self._say_changed()
 
     async def _take_out(self, phone: str) -> None:
@@ -355,6 +369,11 @@ class Link:
             raise _Counter(its["n"])
         its["n"] = n
 
+    def _still_open(self) -> None:
+        """Phones may have been switched off a moment ago, with this one not told to stop yet."""
+        if self._stopping or not self._entry.options.get(CONF_PHONES, {}).get(CONF_PHONES_ON):
+            raise message.refused(message.SLOW_DOWN)
+
     def _not_too_many(self, phone: str) -> None:
         """Counted once it's known to be from that phone, so nobody else can use up its share."""
         lately, now = self._lately[phone], self._hass.loop.time()
@@ -385,16 +404,14 @@ class Link:
 
     async def _open(self, kind: str, raw: bytes) -> tuple[message.Envelope, bytes, dict[str, Any]]:
         async with _in_time_for(self._opening):
-            if self._stopping:
-                raise message.refused(message.SLOW_DOWN)
+            self._still_open()
             if kind == "link":
                 found = message.read(raw, kind)
                 return found, *self._link(found)
             found, its, waiting, body = await self._read(kind, raw)
         key, sent = seal.from_text(its["seal"]), message.seconds(found.t) or 0
         async with _in_time_for(self._doing[found.phone]):
-            if self._stopping:
-                raise message.refused(message.SLOW_DOWN)
+            self._still_open()
             if waiting is not None and its is waiting.its and not waiting.yes:
                 if self._offer is not waiting:
                     raise message.refused(message.NOT_LINKED)
@@ -453,8 +470,12 @@ class Link:
             return {"deleted": True}
         if kind == "steps":
             return self._steps.swap(phone, body, _now()) if not who.child else {"put": [], "found": []}
+        if kind in EXTRAS:
+            return await self.extras.answer(who, its, kind, body)
         if kind in _WORKS:
-            return await self.control.answer(who, kind, body)
+            answer = await self.control.answer(who, kind, body)
+            also = [each for each in EXTRAS if each in who.may.kinds]
+            return {**answer, "also": also} if kind == "things" and also else answer
         if kind == "changes":
             if who.child:
                 return _no_changes(body)
@@ -601,6 +622,7 @@ async def async_open_link(hass: HomeAssistant, entry: ConfigEntry) -> None:
     if not entry.options.get(CONF_PHONES, {}).get(CONF_PHONES_ON):
         # What the phones sent goes. The links stay, for when it's switched on again
         await _shared_store(hass, entry.entry_id).async_remove()
+        await async_forget_extras(hass, entry)
         await async_tidy(hass, entry)
         return
     await async_close_link(hass)  # one that was left behind
@@ -630,6 +652,8 @@ async def async_tidy(hass: HomeAssistant, entry: ConfigEntry) -> None:
         await hass.async_add_executor_job(_write, beside, [old, kept["mark"]])
         await store.async_save(kept)
         await hass.async_add_executor_job(_write, beside, [kept["mark"]])
+        if not any(each.subentry_type == PHONE and each.data.get(CONF_PHONE_ADULT) is True for each in entry.subentries.values()):
+            await Extras(hass, entry, store.async_remove).forget_own_stickers()
 
 
 async def async_close_link(hass: HomeAssistant, only: Link | None = None) -> None:
@@ -645,6 +669,7 @@ async def async_forget_link(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await async_close_link(hass)
     await _links_store(hass, entry.entry_id).async_remove()
     await _shared_store(hass, entry.entry_id).async_remove()
+    await async_forget_extras(hass, entry)
     await async_forget_automations(hass, entry.entry_id)
     await hass.async_add_executor_job(lambda: _beside(hass, entry.entry_id).unlink(missing_ok=True))
     ir.async_delete_issue(hass, DOMAIN, RESTORED)

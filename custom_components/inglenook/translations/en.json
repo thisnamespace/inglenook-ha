@@ -262,9 +262,11 @@
             "description": "Lets the family's app put things on the family screen, with no sign-in to Home Assistant. Switch this on and save, then choose \"Link a phone\" on Inglenook's own page. A linked phone works only on your home network or your own private one, never over the internet. It can put events, meals, chores and shopping on the screen, where anyone in the room can see them. Trips are left out. What each adult's phone may control is chosen for that phone, and is nothing until you do. Nothing from a phone goes to an AI. Switching this off deletes what phones have put on the screen and keeps the links.",
             "data": {
               "on": "Allow linked phones",
+              "spoken_rooms": "Rooms whose questions adults' phones can read",
               "who_counts": "Who counts as being in"
             },
             "data_description": {
+              "spoken_rooms": "Every phone you tick for it can read some of the questions asked in these rooms, with the answers. **Tell everyone who lives here before you pick one.** Only sums, cooking, sport, the weather, what's on TV, spelling and jokes are kept, and nothing else. Leave it empty to keep nothing. Children's rooms can't be picked. Without a voice sensor it can't tell a child's voice in a shared room. After anyone says something worrying, nothing is kept for an hour, but words can be missed. \"Forget that\" deletes the last one.",
               "who_counts": "For automations that wait for the first of you to come in or the last to go out. Pick everyone who should count. Each needs something that tells Home Assistant where they are. If one of them can't be reached, the home isn't taken to be empty. Left empty, no phone can make one like that. Where anyone is never goes to the phones."
             }
           }
@@ -275,6 +277,7 @@
       "bad_band": "Enter both temperatures, with the lowest below the highest, or leave both blank.",
       "bad_scene": "A room can't run these, because they change something else or don't say what they change: {scenes}",
       "bad_site": "Enter each website like example.com.",
+      "childs_room_kept": "Questions from a child's room can't be kept, so take it out of the list under Phones linked to home.",
       "childs_room": "A child's room can't be part of an open space.",
       "bad_name": "Use letters only, and not the name of someone at home or of another company's assistant.",
       "bad_action": "Home Assistant doesn't understand the action for sending the picture. Try it in an automation first.",
@@ -411,7 +414,10 @@
         "heating": "Heating",
         "blind": "Blinds and curtains",
         "scene": "Scenes",
-        "automations": "Making automations"
+        "automations": "Making automations",
+        "charts": "The children's sticker charts",
+        "spoken": "Reading what was asked aloud, in the rooms you've picked",
+        "visitors": "Keeping a room warm for a visitor"
       }
     }
   },
@@ -572,14 +578,14 @@
           }
         },
         "reconfigure": {
-          "title": "What may {name} control?",
-          "description": "{person}'s phone can control only what you tick, and nothing until you do. Each thing is checked again every time.\n\nLocks, garage doors and alarms need a tap and Face ID or Touch ID on the phone every time. Home can't see that check itself. It trusts the phone to ask. A room speaker, a guest and the family screen still can't touch them.",
+          "title": "What may {name} do?",
+          "description": "{person}'s phone can do only what you tick, and nothing until you do. Each thing is checked again every time.\n\nLocks, garage doors and alarms need a tap and Face ID or Touch ID on the phone every time. Home can't see that check itself. It trusts the phone to ask. A room speaker, a guest and the family screen still can't touch them.",
           "data": {
-            "kinds": "Straight away",
+            "kinds": "It may",
             "things": "With a tap and Face ID each time"
           },
           "data_description": {
-            "kinds": "Only what's shown to Assist is included. Heating keeps to your limits. A scene may change lights, blinds, heating, TVs, fans and plugs, but never a way into the house, an alarm or anything that cooks.",
+            "kinds": "Lights, music, heating, blinds and scenes go straight away, and only what's shown to Assist is included. Heating keeps to your limits. A scene may change lights, blinds, heating, TVs, fans and plugs, but never a way into the house, an alarm or anything that cooks.",
             "things": "These needn't be shown to Assist. A door or a gate counts as a garage door here. A group works only if everything in it is ticked too. An alarm that needs a code uses the one kept in Home Assistant's own settings for that alarm."
           }
         }

@@ -870,7 +870,7 @@ async def test_who_is_in_needs_somebody_picked(hass, house):
 
 # --- nobody else can reach it -----------------------------------------------
 
-MINE = {"home_control", "home_things", "home_acts", "home_passes", "home_automations", "home_link", "home_link_door", "link_flow"}
+MINE = {"home_control", "visitors", "link_extras", "home_things", "home_acts", "home_passes", "home_automations", "home_link", "home_link_door", "link_flow"}
 
 
 def _reaches(name, seen=None):

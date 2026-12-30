@@ -1114,6 +1114,20 @@ an hour later, and in the one that comes twice in autumn it runs once.
 "Phones linked to home" in the settings. The home isn't taken to be empty until everyone picked is
 known to be out.
 
+**Three more, each ticked for one phone**
+
+- **The children's sticker charts.** It can do what the Stickers page does, for each child by
+  themselves: give a sticker or take one back, change the chores and the presents, and send the
+  family's own stickers. A sticker is kept only once a grown-up has said they've looked at it.
+- **Reading what was asked aloud.** Pick the rooms under "Phones linked to home", then tick the
+  phones. **Tell everyone who lives here first.** Only sums, cooking, sport, the weather, what's on
+  TV, spelling and jokes are kept. Nothing is kept from a child's room, in a child's voice, or for
+  an hour after somebody says something worrying, though words can be missed. "Forget that"
+  deletes the last one. Home can't read them, and deletes each once the phones have it.
+- **Keeping a room warm for a visitor.** For a room and dates chosen on the phone. It keeps to the
+  heating limits, and puts it back afterwards, unless somebody has turned it since. No screen or
+  speaker mentions it. It ends early if that phone is taken back or unticked.
+
 **Good to know**
 
 - It works only on your home network or your own private one, never over the internet or through

@@ -10,6 +10,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import uuid
 from datetime import date, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
@@ -253,6 +254,16 @@ def main() -> int:
     each.add_argument("act")
     each = do.add_parser("sunset", help="turn a lamp on at sunset every day, or with no lamp list what there is")
     each.add_argument("thing", nargs="?")
+    do.add_parser("charts", help="the children's sticker charts")
+    each = do.add_parser("give", help="give a sticker for a chore, going by the names on the chart")
+    each.add_argument("child")
+    each.add_argument("chore")
+    each.add_argument("sticker", nargs="?", default="rocket")
+    do.add_parser("spoken", help="what's been asked aloud since last time")
+    each = do.add_parser("visitor", help="keep a room warm, or with no room list which there are")
+    each.add_argument("room", nargs="?")
+    each.add_argument("temperature", nargs="?", type=float, help="leave it out to say the visit's over")
+    each.add_argument("--nights", type=int, default=2)
     do.add_parser("leave", help="unlink this phone")
     each = do.add_parser("family", help="two devices for Sam and one for Jo, and the whole story")
     each.add_argument("--leave", action="store_true", help="unlink all three at the end")
@@ -276,6 +287,22 @@ def main() -> int:
     elif typed.do == "sunset":
         its = {"id": _id("automation", typed.thing or ""), "when": {"type": "sun", "event": "sunset", "offset": 0, "days": []}, "do": [{"thing": typed.thing, "act": "on"}], "paused": False}
         show(ask(phone, "automations", {"act": "add", "automation": its} if typed.thing else {"act": "list"}))
+    elif typed.do == "charts":
+        show(ask(phone, "charts")["children"])
+    elif typed.do == "give":
+        child = next((each["id"] for each in ask(phone, "charts")["children"] if each["name"].casefold() == typed.child.casefold()), typed.child)
+        show(ask(phone, "charts", {"once": str(uuid.uuid4()), "do": "give", "child": child, "chore": typed.chore, "sticker": typed.sticker})["result"])
+    elif typed.do == "spoken":
+        said = ask(phone, "spoken", phone.kept.get("owed", {}))
+        show([phone.open_said(each) for each in said["spoken"]])
+        phone.kept["owed"] = {"got": [each["id"] for each in said["spoken"]], "forgot": said["forget"]}
+        phone.save()
+    elif typed.do == "visitor":
+        body: dict[str, Any] = {}
+        if typed.room:
+            stay = {"room": typed.room, "from": _day(0), "until": _day(typed.nights), "temperature": typed.temperature}
+            body = {"once": str(uuid.uuid4()), **({"end": typed.room} if typed.temperature is None else {"add": stay})}
+        show(ask(phone, "visitors", body))
     elif typed.do == "leave":
         ask(phone, "leave")
         phone.file.unlink()
