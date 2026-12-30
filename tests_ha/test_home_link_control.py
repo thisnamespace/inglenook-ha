@@ -222,5 +222,6 @@ async def test_one_phone_waiting_doesnt_keep_the_others_out(hass, house, both, n
         waiting = [asyncio.create_task(sam.post("control", raw)) for raw in raws]
         await asyncio.sleep(0.3)
         begun = asyncio.get_running_loop().time()
+        assert 0 < len(house.lamp.did) <= 3  # and only a few of them are being done
         assert (await jo.ask("ready", UNLOCK))["pass"] and asyncio.get_running_loop().time() - begun < 1
         assert {status for status, _ in await asyncio.gather(*waiting)} <= {200, 409, 429}

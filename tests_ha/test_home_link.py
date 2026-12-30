@@ -1,6 +1,7 @@
 """Linking a phone, and everything somebody might try, through a real Home Assistant with its
 web server running. Everybody here is invented."""
 import asyncio
+import gzip
 import json
 from collections import defaultdict, deque
 from datetime import timedelta
@@ -584,6 +585,34 @@ async def test_if_the_rest_cant_be_set_up_no_phone_gets_in(hass, linked, no_prov
         await hass.config_entries.async_remove(it.entry.entry_id)
         await hass.async_block_till_done()
     assert (await sam.post("things", sam.write("things", {}, t=ago())))[0] == 404
+
+
+async def test_a_yes_that_comes_too_late(hass, linked, no_provider, freezer):
+    """The question was left on the screen, and answered after the phone had been let go."""
+    it = await linked()
+    flows, code, sam = hass.config_entries.subentries, await it.code(), OverTheWeb(it.web)
+    await sam.link(code.text)
+    assert (await flows.async_configure(code.flow, {}))["step_id"] == "asked"
+    freezer.tick(timedelta(minutes=5, seconds=1))
+    assert (await flows.async_configure(code.flow, {"next_step_id": "yes"}))["reason"] == "too_late"
+    assert not _phones(it) and await why(sam.ask("changes")) == (403, "not_linked")
+
+
+async def test_an_older_question_answered_after_a_newer_code(hass, linked, no_provider):
+    it = await linked()
+    flows, code, thief = hass.config_entries.subentries, await it.code(), OverTheWeb(it.web)
+    await thief.link(code.text)
+    assert (await flows.async_configure(code.flow, {}))["step_id"] == "asked"
+    await it.code("Jo")
+    assert (await flows.async_configure(code.flow, {"next_step_id": "yes"}))["reason"] == "too_late" and not _phones(it)
+
+
+async def test_nothing_is_unpacked(hass, linked, no_provider):
+    it = await linked()
+    sam = await it.phone()
+    raw = sam.write("changes", {}, t=ago())
+    assert (await sam.post("changes", gzip.compress(raw), headers={"Content-Encoding": "gzip"}))[0] == 400
+    assert (await sam.post("changes", raw))[0] == 200
 
 
 async def test_a_host_that_cant_be_one(hass, linked, no_provider, caplog):
