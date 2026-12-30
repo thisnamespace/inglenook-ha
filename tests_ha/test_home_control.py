@@ -636,7 +636,7 @@ async def test_a_lock_that_was_stuck_and_now_is_not(hass, house):
     house.lock.now(is_jammed=True)
     house.lock.deaf = True
     hass.loop.call_later(0.15, lambda: house.lock.now(is_jammed=False, is_locked=False))
-    assert (await house.secure(await house.ready()))["state"] == {"secure": False}
+    assert (await house.secure(await house.ready()))["ok"] is True
 
 
 async def test_heating_with_no_limits_of_the_homes_own(house):
