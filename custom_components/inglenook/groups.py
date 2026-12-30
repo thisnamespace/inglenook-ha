@@ -18,6 +18,27 @@ def room_of(hass: HomeAssistant, entity_id: str) -> str | None:
     return device.area_id if device else None
 
 
+def parts_of(state: State) -> list[str] | None:
+    """What a group works, or a scene changes. None if it doesn't say that it's either."""
+    members: list[str] | None = None
+    for name in (ATTR_ENTITY_ID, "group_entities"):  # as in all_here, below
+        if (found := state.attributes.get(name)) is not None:
+            every = found if isinstance(found, list | tuple | set | frozenset) else [found]
+            members = [*(members or []), *map(str, every)]
+    return members
+
+
+def everything_in(hass: HomeAssistant, entity_ids: Collection[str]) -> set[str]:
+    """These, and everything in the groups among them, however deep."""
+    found: set[str] = set()
+    waiting = list(entity_ids)
+    while waiting:
+        if (each := waiting.pop()) not in found:
+            found.add(each)
+            waiting += (state := hass.states.get(each)) and parts_of(state) or []
+    return found
+
+
 def all_here(hass: HomeAssistant, domain: str, state: State, rooms: Collection[str], deep: int = 5) -> bool:
     """A group works everything in it, and in the groups in it, so all of that has to be the
     right kind of thing in the right rooms too."""
