@@ -35,7 +35,7 @@ async def cold(hass, visit, freezer):  # noqa: F811
 
     async def start(**more):
         house = await visit(**more)
-        house.nana = await house.let_in()
+        house.nana = await house.let_in(until="tomorrow")  # so moving on some hours in the evening doesn't end the visit
         await house.nana.visit()
 
         async def later(**gone):
