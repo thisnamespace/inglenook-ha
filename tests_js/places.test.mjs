@@ -1,5 +1,6 @@
 // The places along the bottom of the family's screen, and everything that's inside Family.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { BOARD, browser, clock, load } from "./page.mjs";
 
@@ -13,7 +14,7 @@ const FULL = {
   chores: [list("Jobs", "Feed the cat", "Lay the table"), list("Bins", "Green bin", "Food bin")], shopping: [list("Food", "Milk", "Bread")],
 };
 
-async function screen({ board = FULL, wall = false, admin = false, now = "2027-01-12T10:00:00", gone = [] } = {}) {
+async function screen({ board = FULL, wall = false, admin = false, now = "2027-01-12T10:00:00", gone = [], rest = false } = {}) {
   clock.now = Date.parse(now);
   const page = browser();
   let hear;
@@ -22,13 +23,14 @@ async function screen({ board = FULL, wall = false, admin = false, now = "2027-0
   made.hass = {
     onTheWall: wall, room: "kitchen", areas: {}, states: {}, user: { is_admin: admin },
     async callWS(ask) { if (ask.type === "inglenook/board") return board; if (ask.type === "inglenook/board/tick") return {}; throw new Error("none"); },
+    async fetchWithAuth() { return { ok: true, blob: async () => ({}) }; },
     connection: { async subscribeMessage(does) { hear = does; return () => {}; } },
   };
   await page.wait(1);
   hear({ alerts: [], timers: [], done: [], camera: null, recipe: null, step: 0, keep: 0, ringing: null });
   window.location = { assign: (to) => gone.push(to) };
   const root = made.shadowRoot;
-  root.querySelector(".wake").press();
+  if (!rest) root.querySelector(".wake").press();
   const keyed = (key) => root.querySelectorAll("[data-key]").find((each) => each.getAttribute("data-key") === key);
   return { ...page, made, root, gone, hear: (what) => hear(what), keyed, press: (key) => keyed(key).press(), title: () => root.querySelector("h1").textContent, body: () => root.querySelector(".body").textContent };
 }
@@ -46,7 +48,7 @@ test("there are three places, and settings only for an administrator who's signe
 test("Home says what's next, and not what's over", async () => {
   const { title, body, root } = await screen();
   assert.equal(title(), "Swimming at 16:00");
-  assert.match(root.querySelector(".now").textContent, /For Ella/);
+  assert.match(root.querySelector(".ahead").textContent, /For Ella/);
   assert.doesNotMatch(body(), /Early club/);
   assert.match(body(), /Fish pie/);
 });
@@ -70,7 +72,7 @@ test("Home never says there's nothing on when it couldn't look", async () => {
 test("Home shows the first three jobs, whichever list they're on, and says how many more", async () => {
   const { root, press, title } = await screen();
   assert.deepEqual(root.querySelectorAll(".tick").map((each) => each.textContent.trim()), ["Feed the cat", "Lay the table", "Green bin"]);
-  assert.match(root.querySelector(".more").textContent, /^1 more/);
+  assert.match(root.querySelector(".others").textContent, /^1 more/);
   press("more");
   assert.equal(title(), "To do");
   assert.equal(root.querySelectorAll(".tick").length, 4);
@@ -144,4 +146,30 @@ test("a wall screen's Family has nothing that belongs to somebody signed in", as
   const { press, body } = await screen({ wall: true });
   press("page9");
   assert.doesNotMatch(body(), /This screen|Guests|Stars and stickers/);
+});
+
+// The screen's looks and its own pages share one style sheet. A page's style that also fits something
+// on a resting screen changes that too, which once pushed Thursday's dinner off the wall
+test("no style for the pages in use reaches a resting screen", async () => {
+  const styles = readFileSync(new URL("../custom_components/inglenook/screen/board.js", import.meta.url), "utf8");
+  const [, section] = /\/\* In use: the app's look \*\/([\s\S]*?)\n\/\* The last ten seconds/.exec(styles);
+  const names = new Set([...section.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(?:^|[},]|\n)\s*\.([\w-]+)(?=[\s{,:.[>])/g)].map(([, name]) => name));
+  for (const name of ["ahead", "others", "free", "which", "goes"]) assert.ok(names.has(name), name);
+  const busy = { ...FULL, days: [FIRST, SECOND, ...FULL.days.slice(2)].map((day, number) => ({ ...day, meals: number ? [] : ["Fish pie"], events: Array.from({ length: 9 }, (_, each) => at("16:00", `Club ${each}`, ["Ella"])) })), chores: [list("Jobs", ...Array.from({ length: 20 }, (_, each) => `Job ${each}`))], soon: [{ date: "2027-01-22", title: "Science fair" }] };
+  for (const look of [undefined, { scene: "winter", framed: true, party: true, title: "This week", days: {} }, { scene: "winter", party: true, title: "This week", days: {} }]) {
+    const { made, hear, wait } = await screen({ board: { ...busy, look, everyone: ["Ella"], pins: [], from_phones: [{ id: "aa", title: "Swimming gala" }] }, rest: true });
+    const resting = [];
+    const see = () => resting.push(...[...made.shadowRoot.all()].flatMap((each) => each.classes ?? []));
+    see();
+    const timer = (id, left) => ({ id, owner: "ours", name: "pasta", left, paused: false, area: "kitchen", room: "Kitchen", here: true });
+    const playing = (what) => ({ id: "media_player.k", what, on: true, title: "Paper Boats", by: "The Larks", name: "Speaker", room: "Kitchen", here: true, volume: 30, does: ["pause"], cover: null, others: [] });
+    for (const what of ["music", "film"]) {
+      hear({ alerts: [], timers: ["a", "b", "c", "d"].map((id, number) => timer(id, 600 + number)), done: [], playing: [playing(what)] });
+      await wait(1);
+      see();
+    }
+    if (!look) assert.ok(resting.includes("egg") && resting.includes("deck") && resting.includes("ticket"));
+    assert.ok(resting.length > 10);
+    assert.deepEqual([...new Set(resting)].filter((name) => names.has(name)), []);
+  }
 });
