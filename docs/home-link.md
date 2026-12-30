@@ -84,10 +84,10 @@ A refusal isn't sealed or signed, so a phone never deletes anything because of o
 | 403 | `not_linked` | home doesn't know this phone |
 | 403 | `outside` | it didn't come from the home network or a private one |
 | 403 | `not_allowed` | this phone may not do that |
-| 409 | `counter` | `n` isn't above `last`, which comes with it |
+| 409 | `counter` | `n` isn't above `last`, which comes with it. A phone moves up by 1,000 at most and tries once more, since anybody could have sent this |
 | 413 | `too_big` | |
 | 426 | `version` | |
-| 429 | `slow_down` | |
+| 429 | `slow_down` | over 120 messages in a minute from one phone, or home is busy |
 
 404 means that linked phones are switched off.
 
@@ -132,8 +132,10 @@ go at once. Unlinking on the phone does the same. Switching linked phones off de
 and keeps the links. Removing Inglenook deletes home's own keys, so every link is dead for good.
 
 **After a backup is restored,** a phone that was taken back since would be linked again. Home keeps
-the same random mark in its storage and in a folder that isn't backed up. When they don't match, no
-phone may control anything until an administrator has looked through the list.
+the same random mark in its storage and in a folder that isn't backed up, and changes it at each
+start and each time a phone is taken back. When they don't match, no phone may control anything until
+an administrator has looked through the list. A copy of the whole disk has both, so it can't be told
+apart.
 
 ## What's left
 

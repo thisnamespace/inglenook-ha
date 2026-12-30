@@ -24,6 +24,7 @@ _SPEAKERS = frozenset({None, "", "speaker", "receiver"})
 _IN_A_SCENE = frozenset({LIGHT, MUSIC, BLIND})
 _COOKS = re.compile(r"\b(?:ovens?|hobs?|cookers?|grills?|stoves?|fryers?|kettles?|kilns?|barbecues?|bbq|fridges?|freezers?)\b", re.IGNORECASE)
 _A_WAY_IN = re.compile(r"\b(?:garages?|gates?|doors?|locks?)\b", re.IGNORECASE)
+_A_TV = re.compile(r"\b(?:tvs?|telly|television|projector)\b", re.IGNORECASE)
 _A_LAMP = re.compile(r"\b(?:lights?|lamps?|lighting|bulbs?)\b", re.IGNORECASE)
 LONGEST_NAME = 60
 
@@ -63,7 +64,7 @@ def _by_itself(thing: Seen, inside: list[str | None] | None) -> str | None:
         gives_away = thing.relay and any(_A_WAY_IN.search(name) and not _A_LAMP.search(name) for name in called)
         return None if gives_away else LIGHT
     if thing.domain == "media_player":
-        return MUSIC if thing.shows in _SPEAKERS else None
+        return MUSIC if thing.shows in _SPEAKERS and not (thing.shows in (None, "") and any(map(_A_TV.search, called))) else None
     if thing.domain == "climate":
         return HEATING if thing.heats and not any(map(_COOKS.search, called)) else None
     if thing.domain == "cover":

@@ -571,14 +571,14 @@
         },
         "reconfigure": {
           "title": "What may {name} control?",
-          "description": "{person}'s phone can control only what you tick, and nothing until you do. Only things shown to Assist are included, and each is checked again every time.\n\nLocks, garage doors and alarms need a tap and Face ID or Touch ID on the phone every time. Home can't see that check itself. It trusts the phone to ask. A room speaker, a guest and the family screen still can't touch them.",
+          "description": "{person}'s phone can control only what you tick, and nothing until you do. Each thing is checked again every time.\n\nLocks, garage doors and alarms need a tap and Face ID or Touch ID on the phone every time. Home can't see that check itself. It trusts the phone to ask. A room speaker, a guest and the family screen still can't touch them.",
           "data": {
             "kinds": "Straight away",
             "things": "With a tap and Face ID each time"
           },
           "data_description": {
-            "kinds": "Heating keeps to your limits. A scene is included only if it says what it changes, and that's all lights, speakers and window blinds.",
-            "things": "A door or a gate counts as a garage door here. An alarm that needs a code uses the one kept in Home Assistant's own settings for that alarm."
+            "kinds": "Only what's shown to Assist is included. Heating keeps to your limits. A scene is included only if it says what it changes, and that's all lights, speakers and window blinds.",
+            "things": "These needn't be shown to Assist. A door or a gate counts as a garage door here. A group works only if everything in it is ticked too. An alarm that needs a code uses the one kept in Home Assistant's own settings for that alarm."
           }
         }
       },

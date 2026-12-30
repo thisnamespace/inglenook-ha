@@ -28,7 +28,8 @@ from .planner import DAYS, shown
 EVENTS, MEALS, CHORES, SHOPPING = PARTS = ("events", "meals", "chores", "shopping")
 LISTS = (CHORES, SHOPPING)
 _MOST = {EVENTS: 200, MEALS: 100, CHORES: 100, SHOPPING: 100}  # in one message
-_MOST_LINES, _MOST_CHANGES = 500, 500
+_MOST_LINES, _MOST_CHANGES = 1000, 500
+_MOST_FROM_ONE = 300  # lines that no other phone has
 _LONGEST_ID, _MOST_NAMES, _LONGEST_NAME, _LONGEST_USES = 120, 6, 30, 40
 _SLOTS = ("breakfast", "lunch", "dinner", "snack")
 A_DAY = 24 * 60 * 60
@@ -39,14 +40,24 @@ OLD, KEPT, GONE = 2 * A_DAY, 30 * A_DAY, 30 * A_DAY
 QUIET = " Some of this may be out of date."
 QUIET_CHILD = " Some of this might have changed. A grown-up will know!"
 
-_KIND_OF_ROAD = r"street|road|lane|avenue|crescent|terrace"
+_KIND_OF_ROAD = r"street|road|lane|avenue|crescent|terrace|boulevard"
+_NOT_A_NUMBER = r"(?!(?:hours?|hrs?|minutes?|mins?|miles?|km|days?|weeks?|am|pm)\b)"  # of a house
 _ADDRESS = (
     re.compile(r"\b[a-z]{1,2}\d[a-z\d]? ?\d(?!st\b|nd\b|rd\b|th\b)[a-z]{2}\b", re.IGNORECASE),  # a UK postcode
     re.compile(rf"\b\d{{1,4}}[a-z]?,? (?:[\w'\u2019-]+ ){{1,3}}(?:{_KIND_OF_ROAD})\b", re.IGNORECASE),
     # "2 hour drive" isn't one, and "14 Oak Drive" is
-    re.compile(r"\b\d{1,4}[a-zA-Z]?,? (?:[A-Z][\w'\u2019-]+ ){1,3}(?:Drive|Close|Way|Court|Hill|Row|Square|Gardens|Grove|Mews|Place|St|Rd|Ave|Ln)\b"),
+    re.compile(r"\b\d{1,4}[a-zA-Z]?,? (?:[A-Z][\w'\u2019-]+ ){1,3}(?:Drive|Close|Way|Court|Park|Hill|Row|Square|Gardens|Grove|Mews|Place|St|Rd|Ave|Ln)\b"),
+    re.compile(rf"\b\d{{1,4}}[a-z]?,? {_NOT_A_NUMBER}(?:[\w'\u2019-]+ ){{1,2}}(?:drive|gardens|grove|mews)\b", re.IGNORECASE),
     re.compile(r"\S@\S+\.\w|https?://|www\."),
     re.compile(r"(?:\+|\b0)(?:[ -]?\d){9,}"),
+    re.compile(r"(?:\b\d{3}|\(\d{3}\))[ .-]?\d{3}[ .-]\d{4}\b"),  # as they're written in America
+)
+
+# "Who" is whatever a phone says it is. One of these, hidden as a name would be, would spoil every question
+_NEVER_A_NAME = frozenset(
+    "a about all an and any are as at be both but by can children could day did do does dad daddy everybody everyone family find for from get give go has have"
+    " he her him his how i if in is it kids know like make me mum mummy my no not of on or our parents she should some someone something tell that the their"
+    " them there they this time to today tomorrow up us was we what when where which who why will with would you your".split()
 )
 
 Dated = tuple[str, Event]
@@ -233,7 +244,7 @@ def _merge(kept: dict[str, Any], kind: str, phone: str, lines: Mapping[str, dict
     count = 0
     for its, line in lines.items():
         old = kept[kind].get(its)
-        if old is None and len(kept[kind]) >= _MOST_LINES:
+        if old is None and not _room_for(kept[kind], phone):
             continue
         count += 1
         whose = [*(each for each in (old or {}).get("from", ()) if each != phone), phone]
@@ -247,6 +258,18 @@ def _merge(kept: dict[str, Any], kind: str, phone: str, lines: Mapping[str, dict
         if kind == CHORES and "ticked" not in kept[kind][its]:
             _withdraw(kept, "chore.tick", its)  # a phone has done it, or it's gone
     return count
+
+
+def _room_for(lines: dict[str, dict[str, Any]], phone: str) -> bool:
+    """One phone can't fill the list for everybody. What's finished with goes first, oldest first."""
+    its_own = [its for its, line in lines.items() if line["from"] == [phone]]
+    for which, most in ((its_own, _MOST_FROM_ONE), (lines, _MOST_LINES)):
+        if len(which) >= most:
+            finished = [its for its in which if lines[its].get("gone") or lines[its].get("done")]
+            if not finished:
+                return False
+            del lines[min(finished, key=lambda its: lines[its]["at"])]
+    return True
 
 
 def drop(kept: dict[str, Any], phone: str, part: str) -> None:
@@ -377,15 +400,17 @@ def _newest(kept: Mapping[str, Any], part: str, linked: Collection[str]) -> list
 def events(kept: Mapping[str, Any], linked: Collection[str], today: date, as_local: Callable[[datetime], datetime]) -> list[Dated]:
     """Everybody's, each with whose it is. What's in two phones comes out of planner.week and
     family.say_days once, as something in two calendars does."""
-    found = []
+    every: list[tuple[str, tuple[list[str], Event]]] = []
     for one in _newest(kept, EVENTS, linked):
         for each in one["items"]:
             all_day = len(each["start"]) == 10
             read = date.fromisoformat if all_day else lambda text: as_local(datetime.fromisoformat(text))
             event = Event(each["title"], read(each["start"]), read(each["end"]))
             if _this_week(event, today):
-                found += [(name, event) for name in each["who"] or [""]]
-    return found
+                every.append((str(len(every)), (each["who"], event)))
+    # Again, now they're together. Half a week away on each of two phones is a week away
+    away = _day_after_day([(its, event) for its, (_, event) in every])
+    return [(name, event) for its, (who, event) in every if its not in away for name in who or [""]]
 
 
 def meals(kept: Mapping[str, Any], linked: Collection[str], today: date) -> list[tuple[Event, str]]:
@@ -411,15 +436,19 @@ def to_do(kept: Mapping[str, Any], kind: str, today: date) -> dict[str, str]:
 def is_quiet(kept: Mapping[str, Any], linked: Collection[str], now: int) -> bool:
     """Whether somebody hasn't been heard from, on any of their devices, for two days."""
     heard: dict[str, int] = {}
+    shares = set()  # somebody who shares nothing any more has nothing here to be out of date
     for phone in linked:
         if its := kept["phones"].get(phone):
             heard[its["person"].casefold()] = max(its["heard"], heard.get(its["person"].casefold(), 0))
-    return any(not -DRIFT <= now - at <= OLD for at in heard.values())
+            shares.update([its["person"].casefold()] if its["parts"] else [])
+    return any(not -DRIFT <= now - at <= OLD for person, at in heard.items() if person in shares)
 
 
-def names(kept: Mapping[str, Any]) -> set[str]:
-    """Whoever an event or a chore is for."""
-    return {name for its in kept["phones"].values() for each in its.get(EVENTS, {}).get("items", ()) for name in each["who"]} | {line["who"] for line in kept[CHORES].values() if line.get("who")}
+def names(kept: Mapping[str, Any], phones: Collection[str]) -> set[str]:
+    """Whoever an event or a chore is for, going by these phones."""
+    events = (each for phone in phones for each in kept["phones"].get(phone, {}).get(EVENTS, {}).get("items", ()))
+    found = {name for each in events for name in each["who"]} | {line["who"] for line in kept[CHORES].values() if line.get("who") and set(line["from"]) & set(phones)}
+    return {name for name in found if name.casefold() not in _NEVER_A_NAME}
 
 
 def with_uses(days: Sequence[dict[str, Any]], found: Iterable[tuple[Event, str]]) -> None:

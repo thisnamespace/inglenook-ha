@@ -115,7 +115,7 @@ def made_up(person: str, device: str = "") -> dict[str, Any]:
 
 
 def news(phone: Phone) -> list[dict[str, Any]]:
-    found, more = [], True
+    found, more = [], bool(phone.kept) or ask(phone, "changes")
     while more:
         answer = ask(phone, "changes", {"since": phone.kept["since"]})
         found, more, phone.kept["since"] = [*found, *answer["changes"]], answer["more"], answer["last"]

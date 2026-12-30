@@ -328,3 +328,38 @@ def test_its_limits():
         box.swap("a", {"put": many(1, 64)}, NOW)
     assert box.swap("a", {"put": many(1)}, NOW)["put"] and box.swap("b", {"put": many(1, 64)}, NOW)["put"]
     assert "mailbox" not in repr(box)
+
+
+# --- what a review found ----------------------------------------------------------------------
+
+
+def test_one_phone_cant_fill_the_list_for_everybody():
+    kept = fridge.nothing()
+    for n in range(12):
+        take(kept, OTHER, "Pip", shopping=[{"id": f"{n}-{each}", "at": at(minutes=n), **({"gone": True} if n % 2 else {"text": f"Thing {each}"})} for each in range(100)])
+    assert len(kept["shopping"]) <= 300
+    assert take(kept, shopping=[{"id": "milk", "at": at(), "text": "Milk"}])["shopping"] == 1
+
+
+@pytest.mark.parametrize("title", ["Party at 14 oak drive", "Meet at 12 Main Boulevard", "Call 555 010 9999", "Ring (555) 010-9999", "12 Oak Park"])
+def test_addresses_written_other_ways(title):
+    assert fridge.says_where(title)
+
+
+@pytest.mark.parametrize("title", ["2 hour drive", "Drive 20 miles", "10 press-ups in a row", "3 shops close early", "Buy 6 eggs", "Mince, 650 g", "5 minute walk in the gardens"])
+def test_what_isnt_an_address(title):
+    assert not fridge.says_where(title)
+
+
+def test_half_a_week_away_on_each_of_two_phones():
+    kept = fridge.nothing()
+    day = lambda n: {"id": str(n), "title": "Cornwall", "start": f"2027-01-0{n}", "end": f"2027-01-0{n + 1}", "all_day": True}  # noqa: E731
+    take(kept, events=[day(1), day(3)])
+    take(kept, OTHER, "Jo", events=[day(2), day(4)])
+    assert titles(kept, PHONE, OTHER) == []
+
+
+def test_somebody_who_shares_nothing_any_more_isnt_out_of_date():
+    kept = fridge.nothing()
+    take(kept, sent=NOW - 9 * 86400, now=NOW - 9 * 86400, parts=[])
+    assert not fridge.is_quiet(kept, [PHONE], NOW)

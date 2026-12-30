@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, timedelta
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -35,8 +35,7 @@ class Shared:
         """Beside what the calendars said. If one of those couldn't be read, that comes first."""
         if found is None:
             return None
-        day = lambda at: at.date() if isinstance(at, datetime) else at  # noqa: E731
-        return [*found, *(each for each in self.events if day(each[1].start) <= last and day(each[1].end) >= first)]
+        return [*found, *(each for each in self.events if _is_on(each[1], first, last))]
 
     def with_meals(self, found: Sequence[Event]) -> list[Event]:
         """A meal that's in the calendar and in a phone is one meal."""
@@ -76,6 +75,14 @@ class Shared:
     def words(self, child: bool) -> str:
         """Said after the rest, so a quiet phone isn't taken for a free day."""
         return "" if not self.quiet else fridge.QUIET_CHILD if child else fridge.QUIET
+
+
+def _is_on(event: Event, first: date, last: date) -> bool:
+    """An all-day one ends on the day after its last. So does one that ends at midnight."""
+    if event.all_day:
+        return event.start <= last and event.end > first
+    ends = event.end - timedelta(microseconds=1) if event.end > event.start else event.end
+    return event.start.date() <= last and ends.date() >= first
 
 
 _NOBODYS = Shared()

@@ -20,13 +20,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from homeassistant.components import conversation
 from homeassistant.components.alarm_control_panel import DATA_COMPONENT as ALARMS, AlarmControlPanelEntityFeature as AlarmCan
 from homeassistant.components.climate import ClimateEntityFeature as ClimateCan
 from homeassistant.components.cover import CoverEntityFeature as CoverCan
+from homeassistant.components.homeassistant.exposed_entities import async_should_expose
 from homeassistant.components.light import brightness_supported, color_supported
 from homeassistant.components.lock import DATA_COMPONENT as LOCKS
 from homeassistant.components.media_player import MediaPlayerEntityFeature as PlayerCan
@@ -42,7 +44,7 @@ from homeassistant.util import dt as dt_util
 
 from . import home_acts as acts, home_automations as rules
 from .const import CONF_CLIMATE_MAX, CONF_CLIMATE_MIN, CONF_PHONES, CONF_PHONES_WHO_COUNTS
-from .groups import parts_of, room_of
+from .groups import everything_in, parts_of, room_of
 from .home_link import ALARM, AUTOMATIONS, BLIND, GARAGE, GUARDED, HEATING, LIGHT, LOCK, MUSIC, PLAIN, SCENE, Phone, Refused
 from .home_passes import LIFE, Passes
 from .home_things import Seen, kind_of, names_apart
@@ -101,14 +103,27 @@ def _seen(hass: HomeAssistant, entity_id: str, deep: int = _DEEPEST) -> Seen | N
         return None
     parts = parts_of(state)
     names = [each for each in entry.aliases if isinstance(each, str)] if entry else []
+    if relay := bool(entry and entry.platform == "switch_as_x"):
+        names += _behind(hass, entry)
     return Seen(
         state.domain, state.name, tuple(names),
         shows=state.attributes.get("device_class"),
         made_as=entry.original_device_class if entry else None,
         heats=_heats(hass, state),
-        relay=bool(entry and entry.platform == "switch_as_x"),
+        relay=relay,
         parts=None if parts is None else tuple(_seen(hass, part, deep - 1) for part in parts),
     )
+
+
+def _behind(hass: HomeAssistant, entry: er.RegistryEntry) -> list[str]:
+    """What the switch behind it is called. Somebody may have renamed only the light."""
+    registry, made = er.async_get(hass), hass.config_entries.async_get_entry(entry.config_entry_id or "")
+    its = er.async_resolve_entity_id(registry, made.options.get("entity_id", "")) if made else None
+    if its is None:
+        return ["a door, for all anybody can tell"]
+    there, state = registry.async_get(its), hass.states.get(its)
+    called = [state and state.name, there and there.name, there and there.original_name, its.partition(".")[2].replace("_", " ")]
+    return [each for each in called if isinstance(each, str)]
 
 
 def _heats(hass: HomeAssistant, state: State) -> bool:
@@ -126,7 +141,9 @@ def kind_now(hass: HomeAssistant, entity_id: str) -> str | None:
     entry = er.async_get(hass).async_get(entity_id)
     if len(entity_id) > LONGEST_ID or entry and (entry.hidden_by or entry.entity_category):
         return None
-    return kind_of(_seen(hass, entity_id))
+    kind = kind_of(_seen(hass, entity_id))
+    # A lock is ticked by its own name, so nobody has to show their locks to Assist for this
+    return kind if kind in GUARDED or kind and async_should_expose(hass, conversation.DOMAIN, entity_id) else None
 
 
 def choices(hass: HomeAssistant) -> list[tuple[str, str, str]]:
@@ -134,6 +151,21 @@ def choices(hass: HomeAssistant) -> list[tuple[str, str, str]]:
     kinds = {state.entity_id: kind for state in hass.states.async_all(("lock", "cover", "alarm_control_panel")) if (kind := kind_now(hass, state.entity_id)) in GUARDED}
     names = names_apart((each, room_of(hass, each), shown(hass.states.get(each).name)) for each in kinds)
     return sorted(((each, names[each], kind) for each, kind in kinds.items()), key=lambda each: (each[1].casefold(), each[0]))
+
+
+def ticks(hass: HomeAssistant, things: Collection[str]) -> dict[str, str | None]:
+    """To keep. Each with its own mark in Home Assistant, which stays with it when it's renamed."""
+    registry = er.async_get(hass)
+    return {each: entry.id if (entry := registry.async_get(each)) else None for each in things}
+
+
+def ticked(hass: HomeAssistant, kept: Mapping[str, str | None]) -> frozenset[str]:
+    """What those are called now. A different lock that has been given an old one's name isn't
+    the one that was ticked."""
+    registry = er.async_get(hass)
+    marks = {entry.id: entry.entity_id for entry in registry.entities.values()}
+    now = (marks.get(mark) if mark else each if registry.async_get(each) is None else None for each, mark in kept.items())
+    return frozenset(filter(None, now))
 
 
 def _when(moment: datetime) -> str:
@@ -217,7 +249,8 @@ class Control:
         if not _may_anything(phone) or not rules.is_a_thing(entity_id):
             return None
         kind = kind_now(self._hass, entity_id)
-        ticked = kind in phone.may.kinds if kind in PLAIN else kind in GUARDED and entity_id in phone.may.things
+        # A group of locks works every lock in it, and any that's added to it later. So each has to be ticked
+        ticked = kind in phone.may.kinds if kind in PLAIN else kind in GUARDED and everything_in(self._hass, [entity_id]) <= phone.may.things
         return kind if ticked else None
 
     def _limits(self, state: State) -> tuple[float, float] | None:
@@ -440,7 +473,7 @@ class Control:
         if AUTOMATIONS not in phone.may.kinds:
             raise Refused(NOT_ALLOWED)
         act = body.get("act")
-        changed = self._pause_what_has_gone(phone)
+        changed = self._started and self._pause_what_has_gone(phone)  # before then, much of the home isn't there yet
         mine = self._kept.get(phone.id, [])
         if act == "add":
             await self._add(phone, body.get("automation"))

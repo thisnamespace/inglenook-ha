@@ -937,3 +937,53 @@ async def test_removing_inglenook_removes_them(hass, house, hass_storage):
     await keep(house, made(("light.lamp", "on")))
     await home_control.async_forget_automations(hass, house.entry.entry_id)
     assert not [key for key in hass_storage if "home_automations" in key]
+
+
+# --- what's shown to Assist, groups, and what only looks like a light -------------------------
+
+
+async def test_only_what_is_shown_to_assist_and_locks_need_not_be(hass, house):
+    for each in ("light.lamp", "lock.front_door"):
+        async_expose_entity(hass, conversation.DOMAIN, each, False)
+    listed = {each["id"] for each in (await house.ask("things"))["things"]}
+    assert "light.lamp" not in listed and "lock.front_door" in listed
+    assert (await house.do(("light.lamp", "on")))[0]["why"] == "not_allowed" and not house.lamp.did
+
+
+async def test_a_group_of_locks_needs_every_one_ticked(hass, house):
+    both = Lock("Both doors", extra_state_attributes={"entity_id": ["lock.front_door", "lock.back"]})
+    await add(hass, "lock", "Hall", both, Lock("Back"))
+    may = lambda *things: replace(SAM, may=May(PLAIN, frozenset(things)))  # noqa: E731
+    await refused(house.ready("lock.both_doors", phone=may("lock.both_doors", "lock.front_door")))
+    assert await house.ready("lock.both_doors", phone=may("lock.both_doors", "lock.front_door", "lock.back"))
+    assert "lock.both_doors" in {each for each, *_ in choices(hass)}
+
+
+async def test_asking_for_automations_while_home_is_starting(hass, house):
+    from homeassistant.core import CoreState
+
+    kept_ = made(("light.lamp", "on"))
+    await keep(house, kept_)
+    hass.set_state(CoreState.starting)
+    hass.states.async_remove("light.lamp")
+    await house.start()
+    assert (await kept(house))[0]["paused"] is False
+
+
+async def test_a_relay_renamed_as_a_light_is_judged_by_its_switch(hass, house):
+    from homeassistant.helpers import entity_registry as er
+
+    registry = er.async_get(hass)
+    wraps = MockConfigEntry(domain="switch_as_x", options={"entity_id": "switch.garage_relay"})
+    wraps.add_to_hass(hass)
+    registry.async_get_or_create("light", "switch_as_x", "x", suggested_object_id="driveway", config_entry=wraps)
+    hass.states.async_set("light.driveway", "off", {"friendly_name": "Driveway"})
+    assert home_control.kind_now(hass, "light.driveway") is None
+    registry.async_remove("switch.garage_relay")
+    assert home_control.kind_now(hass, "light.driveway") is None  # and if there's no telling
+
+
+@pytest.mark.parametrize("name, what", [("Lounge TV", None), ("Television", None), ("Lounge", MUSIC)])
+async def test_a_tv_that_doesnt_say(hass, house, name, what):
+    await add(hass, "media_player", "Lounge", one := Speaker(name, None))
+    assert home_control.kind_now(hass, one.entity_id) == what

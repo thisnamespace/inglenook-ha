@@ -11,7 +11,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import section
-from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import area_registry as ar, issue_registry as ir
 from homeassistant.helpers.selector import (
     BooleanSelector,
     EntitySelector,
@@ -36,6 +36,7 @@ from .const import (
     DOMAIN,
     PHONE,
 )
+from .groups import room_of
 from .home_link import AUTOMATIONS, BLIND, HEATING, LIGHT, MUSIC, SCENE
 from .home_link_door import RESTORED, Link, Offer, async_addresses, childrens_names, is_private
 from .link_shared import LINK
@@ -139,31 +140,40 @@ class PhoneFlow(config_entries.ConfigSubentryFlow):
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> config_entries.SubentryFlowResult:
         """What this phone may work. Nothing, until something's ticked."""
-        from .home_control import choices
+        from .home_control import choices, ticked, ticks
 
         entry, its = self._get_entry(), self._get_reconfigure_subentry()
         about = {CONF_PHONE_NAME: its.data[CONF_PHONE_NAME], CONF_PHONE_PERSON: its.data[CONF_PHONE_PERSON]}
         if its.data.get(CONF_PHONE_ADULT) is not True or its.data[CONF_PHONE_PERSON].casefold() in childrens_names(entry):
             return self.async_abort(reason="a_childs", description_placeholders=about)
+        if (link := self._link()) is None:
+            return self.async_abort(reason="phones_off")
         there = choices(self.hass)
         if user_input is not None:
             may = {
                 CONF_PHONE_KINDS: [kind for kind in KINDS if kind in user_input.get(CONF_PHONE_KINDS, ())],
-                CONF_PHONE_THINGS: [each for each, _name, _kind in there if each in user_input.get(CONF_PHONE_THINGS, ())],
+                CONF_PHONE_THINGS: ticks(self.hass, [each for each, _name, _kind in there if each in user_input.get(CONF_PHONE_THINGS, ())]),
             }
+            await link.async_looked_at(its.unique_id)
             ir.async_delete_issue(self.hass, DOMAIN, RESTORED)
             return self.async_update_and_abort(entry, its, data={**its.data, **may})
-        ticked = [each for each, _name, _kind in there if each in its.data.get(CONF_PHONE_THINGS, ())]
+        now = ticked(self.hass, its.data.get(CONF_PHONE_THINGS) or {})
         fields: dict[Any, Any] = {
             vol.Optional(CONF_PHONE_KINDS, default=list(its.data.get(CONF_PHONE_KINDS, ()))): SelectSelector(
                 SelectSelectorConfig(options=list(KINDS), multiple=True, mode=SelectSelectorMode.LIST, translation_key="phone_kinds")
             )
         }
         if there:
-            fields[vol.Optional(CONF_PHONE_THINGS, default=ticked)] = SelectSelector(
-                SelectSelectorConfig(options=[SelectOptionDict(value=each, label=name) for each, name, _kind in there], multiple=True, mode=SelectSelectorMode.LIST)
+            fields[vol.Optional(CONF_PHONE_THINGS, default=[each for each, _name, _kind in there if each in now])] = SelectSelector(
+                SelectSelectorConfig(options=[SelectOptionDict(value=each, label=label) for each, label in self._labels(there).items()], multiple=True, mode=SelectSelectorMode.LIST)
             )
         return self.async_show_form(step_id="reconfigure", description_placeholders=about, data_schema=vol.Schema(fields))
+
+    def _labels(self, there: list[tuple[str, str, str]]) -> dict[str, str]:
+        """Two front doors in different rooms have to look different here."""
+        areas = ar.async_get(self.hass)
+        rooms = {each: area.name for each, _name, _kind in there if (room := room_of(self.hass, each)) and (area := areas.async_get_area(room))}
+        return {each: f"{name}, {rooms[each]}" if each in rooms else name for each, name, _kind in there}
 
     def _link(self) -> Link | None:
         return self.hass.data.get(LINK)

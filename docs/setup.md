@@ -1049,12 +1049,15 @@ Until you say yes it shows nothing, hears nothing and works nothing.
 **What it may control**
 
 Nothing, until you choose "What it may control" beside its name. Lights, music, heating, blinds,
-scenes and automations are ticked by kind. Each lock, garage door and alarm is ticked by name. Only
-things shown to Assist are there. A child's phone can't be given any of it. A room, a guest and a
+scenes and automations are ticked by kind, and only what's shown to Assist is included. Each lock,
+garage door and alarm is ticked by name, and **needn't be shown to Assist, so don't show it just for
+this.** A child's phone can't be given any of it. A room, a guest and a
 wall screen still never reach a door, whoever is there.
 
 - **What a thing is gets looked up every time,** and so is everything in a group. A blind that
   turns out to be a door stops being a blind that minute. A door or a gate counts as a garage door.
+- **A tick stays with that lock,** even if it's renamed. A different lock given the old one's name
+  isn't ticked. A group of locks works only if every lock in it is ticked as well.
 - **A lock, a garage door or an alarm** needs a tap and Face ID or Touch ID on the phone each time,
   and then a pass from the home for that phone, that door and that one act. The pass lasts 15
   seconds and works once. Each try is in Home Assistant's log and on its Activity page, with the
@@ -1097,7 +1100,8 @@ known to be out.
 - **To take one back,** delete it on Inglenook's page. What it sent, its automations and its keys go
   at once. Do that first if a phone is lost.
 - **After you put back a backup** no phone can control anything until you've looked through them. It's
-  under Repairs.
+  under Repairs. A copy of the whole disk or of a virtual machine can't be noticed, so look through
+  them yourself after putting back one of those.
 - It believes what Home Assistant says a thing is. A light that somebody has made out of a script is
   a light, whatever the script does.
 - Home's keys are in Home Assistant's own storage and so in its backups. Look after those.

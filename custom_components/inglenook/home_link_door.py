@@ -25,8 +25,8 @@ import json
 import logging
 import secrets
 from collections import defaultdict, deque
-from collections.abc import Mapping
-from contextlib import suppress
+from collections.abc import AsyncIterator, Mapping, Sequence
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import date
 from ipaddress import IPv4Address, IPv6Address, ip_address, ip_network
@@ -66,6 +66,7 @@ from .const import (
     DOMAIN,
     PHONE,
 )
+from .home_control import ticked
 from .home_link import May, Phone, Refused
 from .household import ask
 from .link_shared import LINK, Shared
@@ -81,6 +82,7 @@ RESTORED = "phones_after_a_backup"
 MOST_PHONES = 20
 OFFER_SECONDS = 5 * 60
 _MOST_AT_ONCE, _READ_WITHIN = 8, 20
+_FOR_ONE = 3  # being done at once, for one phone
 MOST_A_MINUTE = 120  # from one phone. Somebody dragging a dimmer sends a few a second
 MOST_FROM_ONE, _MOST_READING = 4, 32  # messages still arriving, from one address and from all
 _PRIVATE_NETWORK = ip_network("100.64.0.0/10")  # what private networks such as a family's VPN use
@@ -137,7 +139,10 @@ class Link:
         self._counting, self._writing = asyncio.Lock(), asyncio.Lock()
         self._stopping = self._closed = False
         self._lately: dict[str, deque[float]] = defaultdict(lambda: deque(maxlen=MOST_A_MINUTE))
-        self.busy = asyncio.Semaphore(_MOST_AT_ONCE)
+        self._opening = asyncio.Semaphore(_MOST_AT_ONCE)
+        # One phone waiting for a lamp that doesn't answer mustn't keep the others out
+        self._doing: dict[str, asyncio.Semaphore] = defaultdict(lambda: asyncio.Semaphore(_FOR_ONE))
+        self._mark = ""
 
     # --- starting and stopping -------------------------------------------------
 
@@ -147,7 +152,8 @@ class Link:
             self._keys = seal.HomeKeys.from_kept(kept["keys"])
         self._phones = kept.get("phones", {})
         self._shared = {**fridge.nothing(), **(await self._shares.async_load() or {})}
-        await self._look_for_a_backup(kept.get("mark"))
+        self._mark = kept.get("mark", "")
+        await self._look_for_a_backup()
         for each in list(self._linked().values()):
             if each.unique_id not in self._phones:
                 _LOGGER.warning("A linked phone's keys are missing, so it has to be linked again")
@@ -155,24 +161,42 @@ class Link:
         await self.async_tidy()
         await self.async_new_day()
 
-    async def _look_for_a_backup(self, mark: str | None) -> None:
+    async def _look_for_a_backup(self) -> None:
         """Whether Home Assistant has been put back to how it was. A phone that was taken back
         since would be linked again, and could open the door. So none of them may work anything
         until somebody has looked.
 
         The same mark is kept in the storage, which goes in a backup, and in a folder that's left
         out of one. After a restore they don't match."""
-        beside = _beside(self._hass, self._entry.entry_id)
-        there = await self._hass.async_add_executor_job(_read, beside)
-        if mark is None or there != mark:
-            if mark is not None and self._linked():
-                for each in self._linked().values():
-                    self._hass.config_entries.async_update_subentry(self._entry, each, data={**each.data, CONF_PHONE_KINDS: [], CONF_PHONE_THINGS: []})
-                ir.async_create_issue(self._hass, DOMAIN, RESTORED, is_fixable=False, is_persistent=True, severity=ir.IssueSeverity.WARNING, translation_key=RESTORED)
-            mark = secrets.token_hex(16)
-            await self._hass.async_add_executor_job(_write, beside, mark)
-        self._mark = mark
+        there = await self._hass.async_add_executor_job(_read, _beside(self._hass, self._entry.entry_id))
+        if self._mark and self._mark not in there and self._linked():
+            for its in self._phones.values():
+                its["held"] = True  # saved with the new mark, so a power cut can't leave one without the other
+            await self._new_mark()
+            for each in list(self._linked().values()):
+                self._hass.config_entries.async_update_subentry(self._entry, each, data={**each.data, CONF_PHONE_KINDS: [], CONF_PHONE_THINGS: {}})
+            ir.async_create_issue(self._hass, DOMAIN, RESTORED, is_fixable=False, is_persistent=True, severity=ir.IssueSeverity.WARNING, translation_key=RESTORED)
+        else:
+            await self._new_mark()
+
+    async def _new_mark(self) -> None:
+        """At each start, and each time a phone is taken back or something's unticked. So an older
+        copy of only the storage doesn't match either. The old one goes last: whichever moment the
+        power goes, the two still agree."""
+        beside, old, new = _beside(self._hass, self._entry.entry_id), self._mark, secrets.token_hex(16)
+        if self._closed:
+            return
+        await self._hass.async_add_executor_job(_write, beside, [old, new])
+        self._mark = new
         await self._save_links()
+        if not self._closed:
+            await self._hass.async_add_executor_job(_write, beside, [new])
+
+    async def async_looked_at(self, phone: str | None) -> None:
+        """An administrator has just chosen what this one may control."""
+        if phone in self._phones:
+            self._phones[phone].pop("held", None)
+            await self._save_links()
 
     async def _save_links(self) -> None:
         async with self._writing:
@@ -199,6 +223,7 @@ class Link:
         """A phone that's been taken back in the settings takes what it sent with it."""
         for phone in self._phones.keys() - self._linked().keys():
             await self._forget(phone)
+        await self._new_mark()
         await self.control.phones_changed([self._phone(each) for each in self._linked()])
 
     async def async_new_day(self, _at: Any = None) -> None:
@@ -224,12 +249,16 @@ class Link:
             return Phone(phone, "", "")
         said, person = its.data, its.data[CONF_PHONE_PERSON]
         child = said.get(CONF_PHONE_ADULT) is not True or person.casefold() in childrens_names(self._entry)
-        may = May() if child else May(frozenset(said.get(CONF_PHONE_KINDS, ())), frozenset(said.get(CONF_PHONE_THINGS, ())))
+        nothing = child or self._phones.get(phone, {}).get("held")
+        may = May() if nothing else May(frozenset(said.get(CONF_PHONE_KINDS, ())), ticked(self._hass, said.get(CONF_PHONE_THINGS) or {}))
         return Phone(phone, said[CONF_PHONE_NAME], person, child, True, may)
 
     async def _forget(self, phone: str) -> None:
         """Take one back, with what came from it."""
+        if self._offer and self._offer.phone == phone:
+            self._offer = None  # and the code that linked it is no use for linking it again
         self._phones.pop(phone, None)
+        self._doing.pop(phone, None)
         self._lately.pop(phone, None)
         self._steps.forget(phone)
         fridge.forget(self._shared, phone)
@@ -276,7 +305,7 @@ class Link:
         # Nothing is waited for between here and the subentry, or a phone that asked at that
         # moment would be told that it isn't linked
         offer.yes, self._phones[offer.phone] = True, offer.its
-        data = {CONF_PHONE_PERSON: offer.person, CONF_PHONE_ADULT: offer.adult, CONF_PHONE_NAME: offer.name, CONF_PHONE_KINDS: [], CONF_PHONE_THINGS: []}
+        data = {CONF_PHONE_PERSON: offer.person, CONF_PHONE_ADULT: offer.adult, CONF_PHONE_NAME: offer.name, CONF_PHONE_KINDS: [], CONF_PHONE_THINGS: {}}
         self._hass.config_entries.async_add_subentry(
             self._entry, ConfigSubentry(data=MappingProxyType(data), subentry_type=PHONE, title=f"{offer.person}: {offer.name}", unique_id=offer.phone)
         )
@@ -355,11 +384,27 @@ class Link:
             return refusal(message.BAD)
 
     async def _open(self, kind: str, raw: bytes) -> tuple[message.Envelope, bytes, dict[str, Any]]:
-        if self._stopping:
-            raise message.refused(message.SLOW_DOWN)
-        if kind == "link":
-            found = message.read(raw, kind)
-            return found, *self._link(found)
+        async with _in_time_for(self._opening):
+            if self._stopping:
+                raise message.refused(message.SLOW_DOWN)
+            if kind == "link":
+                found = message.read(raw, kind)
+                return found, *self._link(found)
+            found, its, waiting, body = await self._read(kind, raw)
+        key, sent = seal.from_text(its["seal"]), message.seconds(found.t) or 0
+        async with _in_time_for(self._doing[found.phone]):
+            if self._stopping:
+                raise message.refused(message.SLOW_DOWN)
+            if waiting is not None and its is waiting.its and not waiting.yes:
+                if self._offer is not waiting:
+                    raise message.refused(message.NOT_LINKED)
+                return found, key, self._while_waiting(waiting, kind, body, sent)
+            if found.phone not in self._linked() or found.phone not in self._phones:
+                raise message.refused(message.NOT_LINKED)  # taken back while that was being written down
+            return found, key, await self._act(found.phone, its, kind, body, sent)
+
+    async def _read(self, kind: str, raw: bytes) -> tuple[message.Envelope, dict[str, Any], Offer | None, dict[str, Any]]:
+        """Whose it is, and what it says. Everything about it has been checked once this returns."""
         waiting = self._waiting()
         if message.is_a_strangers(raw, [*self._phones, *([waiting.phone] if waiting else [])]):
             if len(raw) < 1024:
@@ -381,12 +426,7 @@ class Link:
         plain = self._keys.open(box, about)
         if len(plain) > message.MOST_INSIDE:
             raise message.refused(message.TOO_BIG)
-        body, key, sent = message.read_json(plain), seal.from_text(its["seal"]), message.seconds(found.t) or 0
-        if waiting is not None and its is waiting.its and not waiting.yes:
-            return found, key, self._while_waiting(waiting, kind, body, sent)
-        if found.phone not in self._linked() or found.phone not in self._phones:
-            raise message.refused(message.NOT_LINKED)  # taken back while that was being written down
-        return found, key, await self._act(found.phone, its, kind, body, sent)
+        return found, its, waiting, message.read_json(plain)
 
     def _while_waiting(self, offer: Offer, kind: str, body: dict[str, Any], sent: int) -> dict[str, Any]:
         """Before the yes it's answered as usual, and nothing it says is shown or done."""
@@ -424,13 +464,13 @@ class Link:
             return {**answer, "changes": [{key: message.written(value) if key == "at" else value for key, value in each.items() if key != "given"} for each in answer["changes"]]}
         # After a backup, or after phones were switched off, home has forgotten what a phone sent
         lost = its.get("sent") and phone not in self._shared["phones"]
-        done = {line["text"] for line in self._shared[fridge.SHOPPING].values() if line.get("done")}
+        done = self._ticked_off()
         accepted = self._take(phone, who.person, body, sent)
         its["sent"] = True
         await self._save_links()
         await self._save_shared()
         self._say_changed()
-        await self._bought([line["text"] for line in self._shared[fridge.SHOPPING].values() if line.get("done") and line["text"] not in done])
+        await self._bought(self._ticked_off() - done)
         return {"accepted": accepted, "at": message.written(_now()), "again": [part for part in fridge.LISTS if lost and part in fridge.parts(body)]}
 
     def _take(self, phone: str, person: str, body: dict[str, Any], sent: int) -> dict[str, int]:
@@ -455,11 +495,15 @@ class Link:
         if any(fridge.SHOPPING in its.get("parts", ()) for its in self._shared["phones"].values()) and (there := await self._wanted()) is not None:
             fridge.offer(self._shared, there, _now())
 
-    async def _bought(self, texts: list[str]) -> None:
-        """Ticked off on a phone, so it comes off the home's own list as well."""
-        if not texts or not (there := await self._wanted()):
+    def _ticked_off(self) -> set[tuple[str, str]]:
+        return {(its, line["text"]) for its, line in self._shared[fridge.SHOPPING].items() if line.get("done")}
+
+    async def _bought(self, lines: set[tuple[str, str]]) -> None:
+        """Ticked off on a phone, so it comes off the home's own list as well. "Mince, 650 g" on a
+        phone is "mince" by its id, and that's what's on the home's."""
+        if not lines or not (there := await self._wanted()):
             return
-        marks = {fridge.mark(text) for text in texts}
+        marks = {fridge.mark(each) for line in lines for each in line}
         for text, (which, uid) in there.items():
             if fridge.mark(text) in marks:
                 with suppress(Exception):  # each kind of list fails in its own way
@@ -479,7 +523,9 @@ class Link:
         return [each.data[CONF_PHONE_PERSON] for each in self._linked().values()]
 
     def names(self) -> set[str]:
-        return fridge.names(self._shared)
+        """From the adults' phones. A child could put any word they liked in one, and it would be
+        swapped for an alias in every question."""
+        return fridge.names(self._shared, [each for each in self._linked() if not self._phone(each).child])
 
     async def async_tick(self, kind: str, its: str, done: bool) -> bool:
         if not fridge.tick(self._shared, kind, its, done, _now(), dt_util.now().date()):
@@ -500,6 +546,20 @@ class _Counter(Exception):
         self.last = last
 
 
+@asynccontextmanager
+async def _in_time_for(places: asyncio.Semaphore) -> AsyncIterator[None]:
+    """Wait a little for a place, and no longer."""
+    try:
+        async with asyncio.timeout(5):
+            await places.acquire()
+    except TimeoutError as err:
+        raise message.refused(message.SLOW_DOWN) from err
+    try:
+        yield
+    finally:
+        places.release()
+
+
 def _no_changes(body: Mapping[str, Any]) -> dict[str, Any]:
     return {"changes": [], "last": body["since"] if message.a_number(body.get("since")) else 0, "more": False}
 
@@ -508,16 +568,16 @@ def _beside(hass: HomeAssistant, entry_id: str) -> Path:
     return Path(hass.config.path(".cache", f"inglenook_home_link_{entry_id}"))
 
 
-def _read(path: Path) -> str | None:
-    with suppress(OSError):
-        return path.read_text("ascii").strip()
-    return None
+def _read(path: Path) -> list[str]:
+    with suppress(OSError, ValueError):
+        return path.read_text("ascii").split()
+    return []
 
 
-def _write(path: Path, mark: str) -> None:
+def _write(path: Path, marks: Sequence[str]) -> None:
     with suppress(OSError):  # then every start looks like a restore, and that's the safe way round
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(mark, "ascii")
+        path.write_text("\n".join(marks), "ascii")
 
 
 # --- for the rest of Inglenook ------------------------------------------------------------
@@ -543,11 +603,15 @@ async def async_open_link(hass: HomeAssistant, entry: ConfigEntry) -> None:
         await _shared_store(hass, entry.entry_id).async_remove()
         await async_tidy(hass, entry)
         return
+    await async_close_link(hass)  # one that was left behind
     control = Control(hass, entry)
     await control.async_load()
     link = Link(hass, entry, control)
     await link.async_load()
     hass.data[LINK] = link
+    # Called if the rest of Inglenook can't be set up, too. Then nothing else would close it, and
+    # a phone could work the home with nobody able to see that it was linked
+    entry.async_on_unload(lambda: async_close_link(hass, link))
     entry.async_on_unload(async_track_time_change(hass, link.async_new_day, hour=0, minute=0, second=3))
 
 
@@ -562,11 +626,15 @@ async def async_tidy(hass: HomeAssistant, entry: ConfigEntry) -> None:
     linked = {each.unique_id for each in entry.subentries.values() if each.subentry_type == PHONE}
     if any(phone not in linked for phone in kept.get("phones", {})):
         kept["phones"] = {phone: its for phone, its in kept["phones"].items() if phone in linked}
+        beside, old, kept["mark"] = _beside(hass, entry.entry_id), kept.get("mark", ""), secrets.token_hex(16)
+        await hass.async_add_executor_job(_write, beside, [old, kept["mark"]])
         await store.async_save(kept)
+        await hass.async_add_executor_job(_write, beside, [kept["mark"]])
 
 
-async def async_close_link(hass: HomeAssistant) -> None:
-    if link := hass.data.pop(LINK, None):
+async def async_close_link(hass: HomeAssistant, only: Link | None = None) -> None:
+    if (link := hass.data.get(LINK)) and only in (None, link):
+        hass.data.pop(LINK)
         await link.async_close()
 
 
@@ -574,6 +642,7 @@ async def async_forget_link(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Inglenook is being removed. Home's own keys go too, so every link is dead for good."""
     from .home_control import async_forget_automations
 
+    await async_close_link(hass)
     await _links_store(hass, entry.entry_id).async_remove()
     await _shared_store(hass, entry.entry_id).async_remove()
     await async_forget_automations(hass, entry.entry_id)
@@ -631,8 +700,11 @@ def from_home(hass: HomeAssistant, request: web.Request) -> bool:
     if address is None or not (is_local(address) or address in _PRIVATE_NETWORK):
         return False
     # Asked for by the name home has on the internet
-    outside, inside = (URL(each).host if each else None for each in (hass.config.external_url, hass.config.internal_url))
-    return outside is None or outside == inside or request.url.host != outside
+    try:
+        outside, inside = (URL(each).host if each else None for each in (hass.config.external_url, hass.config.internal_url))
+        return outside is None or outside == inside or request.url.host != outside
+    except ValueError:  # a host that can't be one
+        return False
 
 
 def _json(said: dict[str, Any], status: int = 200) -> web.Response:
@@ -660,6 +732,11 @@ async def _body(request: web.Request, most: int) -> bytes | None:
     return bytes(out)
 
 
+def _let_go(waiting: asyncio.Timeout) -> None:
+    with suppress(RuntimeError):  # its time was up at that very moment
+        waiting.reschedule(0)
+
+
 async def _arrived(request: web.Request, most: int) -> bytes | None:
     """The whole of a message. A connection that says it has one and never sends it holds a
     place. So each address has only a few, and when they're full the oldest is let go for the
@@ -667,9 +744,9 @@ async def _arrived(request: web.Request, most: int) -> bytes | None:
     reading: dict[str, list[asyncio.Timeout]] = request.app["hass"].data[READING]
     peer = str(request.transport.get_extra_info("peername")[0]) if request.transport else ""
     if len(reading[peer]) >= MOST_FROM_ONE:
-        reading[peer].pop(0).reschedule(0)
+        _let_go(reading[peer].pop(0))
     elif sum(map(len, reading.values())) >= _MOST_READING:
-        max(reading.values(), key=len).pop(0).reschedule(0)
+        _let_go(max(reading.values(), key=len).pop(0))
     try:
         async with asyncio.timeout(_READ_WITHIN) as mine:
             reading[peer].append(mine)
@@ -707,12 +784,4 @@ class PhoneView(HomeAssistantView):
         # Asked for again. The settings may have changed while it was on its way
         if (link := hass.data.get(LINK)) is None:
             return refusal(message.BAD, 404)
-        try:
-            async with asyncio.timeout(5):
-                await link.busy.acquire()
-        except TimeoutError:
-            return refusal(message.SLOW_DOWN)
-        try:
-            return await link.async_handle(self._kind, raw)
-        finally:
-            link.busy.release()
+        return await link.async_handle(self._kind, raw)

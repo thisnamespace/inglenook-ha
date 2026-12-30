@@ -10,6 +10,7 @@ from test_day import home  # noqa: F401  (a fixture)
 from test_screen import PICKED, screen  # noqa: F401  (a fixture)
 
 from custom_components.inglenook.const import CONF_PHONES, DOMAIN, PHONE
+from custom_components.inglenook.home_control import ticks
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "tools/pretend_phone"))
 import phone as pretend  # noqa: E402
@@ -84,7 +85,7 @@ def linked(hass, screen, hass_client_no_auth):  # noqa: F811
             assert await its.answer("yes") == ("linked" if adult else "linked_child")
             if kinds or things:
                 (sub,) = [each for each in entry.subentries.values() if each.unique_id == one.kept["phone"]]
-                hass.config_entries.async_update_subentry(entry, sub, data={**sub.data, "kinds": list(kinds), "things": list(things)})
+                hass.config_entries.async_update_subentry(entry, sub, data={**sub.data, "kinds": list(kinds), "things": ticks(hass, things)})
                 await hass.async_block_till_done()
             return one
 

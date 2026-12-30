@@ -165,7 +165,7 @@ async def test_what_may_be_ticked(hass, house, both, no_provider):  # noqa: F811
     assert offered == {*DOORS, "cover.garage"}  # the shared home has one too
     done = await hass.config_entries.subentries.async_configure(form["flow_id"], {"kinds": [], "things": ["lock.front_door"]})
     assert done["reason"] == "reconfigure_successful"
-    assert dict(it.entry.subentries[its.subentry_id].data)["things"] == ["lock.front_door"]
+    assert list(dict(it.entry.subentries[its.subentry_id].data)["things"]) == ["lock.front_door"]
 
 
 async def test_nothing_about_it_reaches_a_model_or_the_screen(hass, house, both, provider):  # noqa: F811
@@ -181,3 +181,46 @@ async def test_a_slow_home_still_answers(house, both, no_provider):  # noqa: F81
         done = await _go(sam, (await sam.ask("ready", UNLOCK))["pass"])
     assert not done["ok"] and done["why"] == "failed"
     assert (await sam.ask("things"))["on"]
+
+
+async def test_a_tick_stays_with_its_own_lock(hass, house, both, no_provider):  # noqa: F811
+    from homeassistant.helpers import entity_registry as er
+    from test_home_control import Lock, add
+
+    it, sam = await both()
+    registry = er.async_get(hass)
+    safe = Lock("Safe")
+    await add(hass, "lock", "Study", safe)
+    registry.async_update_entity("lock.front_door", new_entity_id="lock.old_door")
+    await hass.async_block_till_done()
+    registry.async_update_entity(safe.entity_id, new_entity_id="lock.front_door")
+    await hass.async_block_till_done()
+    assert await why(sam.ask("ready", UNLOCK)) == (403, "not_allowed")  # that's the safe now
+    listed = {each["id"] for each in (await sam.ask("things"))["things"] if each["kind"] == "lock"}
+    assert listed == {"lock.old_door"} and not safe.did
+
+
+async def test_a_lock_that_was_taken_away_and_another_given_its_name(hass, house, both, no_provider):  # noqa: F811
+    from homeassistant.helpers import entity_registry as er
+    from test_home_control import Lock, add
+
+    it, sam = await both()
+    er.async_get(hass).async_remove("lock.front_door")
+    await hass.async_block_till_done()
+    other = Lock("Front door")
+    other._attr_unique_id = "another lock altogether"
+    await add(hass, "lock", "Study", other)
+    assert other.entity_id == "lock.front_door" and await why(sam.ask("ready", UNLOCK)) == (403, "not_allowed")
+
+
+async def test_one_phone_waiting_doesnt_keep_the_others_out(hass, house, both, no_provider):  # noqa: F811
+    it, sam = await both()
+    jo = await it.phone("Jo", **EVERY)
+    house.lamp.deaf = True
+    with patch.object(home_control, "ANSWER_WITHIN", 2):
+        raws = [sam.write("control", {"do": [{"thing": "light.lamp", "act": "on"}]}, t=ago()) for _ in range(24)]
+        waiting = [asyncio.create_task(sam.post("control", raw)) for raw in raws]
+        await asyncio.sleep(0.3)
+        begun = asyncio.get_running_loop().time()
+        assert (await jo.ask("ready", UNLOCK))["pass"] and asyncio.get_running_loop().time() - begun < 1
+        assert {status for status, _ in await asyncio.gather(*waiting)} <= {200, 409, 429}

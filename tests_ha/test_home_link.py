@@ -473,7 +473,7 @@ async def test_after_a_backup_is_put_back_nothing_can_be_controlled(hass, linked
     await hass.config_entries.async_reload(it.entry.entry_id)
     await hass.async_block_till_done()
     issues = ir.async_get(hass)
-    assert _phones(it)[0].data["things"] == ["lock.front"] and not issues.async_get_issue(DOMAIN, door.RESTORED)  # a restart isn't one
+    assert _phones(it)[0].data["things"] == {"lock.front": None} and not issues.async_get_issue(DOMAIN, door.RESTORED)  # a restart isn't one
     beside.unlink()
     await hass.config_entries.async_reload(it.entry.entry_id)
     await hass.async_block_till_done()
@@ -528,3 +528,73 @@ async def test_a_private_address_goes_in_as_the_second(hass, linked, no_provider
 
 def test_the_times_are_the_contracts():
     assert dt_util.parse_datetime(ago()).utcoffset() == timedelta(0) and ago().endswith("Z")
+
+
+async def test_only_the_storage_put_back_brings_nobody_back(hass, linked, no_provider, hass_storage):
+    """A copy of .storage alone, from before a phone was taken back."""
+    import copy
+
+    it = await linked()
+    sam = await it.phone(kinds=["light"])
+    key = f"inglenook.{it.entry.entry_id}.home_link"
+    before, its = copy.deepcopy(hass_storage[key]), _phones(it)[0]
+    hass.config_entries.async_remove_subentry(it.entry, its.subentry_id)
+    await hass.async_block_till_done()
+    assert await why(sam.ask("things")) == (403, "not_linked")
+    assert await hass.config_entries.async_unload(it.entry.entry_id)
+    hass_storage[key] = before
+    hass.config_entries.async_add_subentry(it.entry, its)
+    await hass.config_entries.async_setup(it.entry.entry_id)
+    await hass.async_block_till_done()
+    assert await sam.ask("things") == {"on": False} and ir.async_get(hass).async_get_issue(DOMAIN, door.RESTORED)
+
+
+async def test_the_power_going_between_the_mark_and_the_ticks(hass, linked, no_provider):
+    """The ticks are kept with Home Assistant's own settings, which it saves a second later."""
+    it = await linked()
+    sam = await it.phone(kinds=["light"])
+    ticks = _phones(it)[0].data
+    door._beside(hass, it.entry.entry_id).unlink()
+    await hass.config_entries.async_reload(it.entry.entry_id)
+    await hass.async_block_till_done()
+    hass.config_entries.async_update_subentry(it.entry, _phones(it)[0], data=ticks)  # as if that had never been saved
+    await hass.config_entries.async_reload(it.entry.entry_id)
+    await hass.async_block_till_done()
+    assert await sam.ask("things") == {"on": False}
+
+
+async def test_a_code_is_no_use_to_a_phone_taken_back_since(hass, linked, no_provider):
+    it = await linked()
+    code, sam = await it.code(), OverTheWeb(it.web)
+    await sam.link(code.text)
+    assert await code.answer("yes") == "linked"
+    hass.config_entries.async_remove_subentry(it.entry, _phones(it)[0].subentry_id)
+    await hass.async_block_till_done()
+    assert await why(sam.ask("link", sam.link_body("x"))) == (403, "code_ended")
+
+
+@pytest.mark.parametrize("then", ["left", "removed"])
+async def test_if_the_rest_cant_be_set_up_no_phone_gets_in(hass, linked, no_provider, then):
+    it = await linked()
+    sam = await it.phone()
+    with patch("custom_components.inglenook.aloud.async_ready", side_effect=RuntimeError):
+        await hass.config_entries.async_reload(it.entry.entry_id)
+        await hass.async_block_till_done()
+    if then == "removed":
+        await hass.config_entries.async_remove(it.entry.entry_id)
+        await hass.async_block_till_done()
+    assert (await sam.post("things", sam.write("things", {}, t=ago())))[0] == 404
+
+
+async def test_a_host_that_cant_be_one(hass, linked, no_provider, caplog):
+    it = await linked()
+    sam = await it.phone()
+    hass.config.external_url = "https://home.example.com"
+    assert (await sam.post("changes", sam.write("changes", {}), headers={"Host": "x:99999999"}))[0] in (400, 403)
+    assert "Traceback" not in caplog.text
+
+
+async def test_letting_go_of_one_whose_time_is_up():
+    async with asyncio.timeout(None) as mine:
+        pass
+    door._let_go(mine)

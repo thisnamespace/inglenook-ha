@@ -141,6 +141,7 @@ async def _async_reload(hass: "HomeAssistant", entry: "ConfigEntry") -> None:
     await async_tidy(hass, entry)
     if frames := hass.data.get(FRAMES):  # a child may have been taken out
         await frames.async_tidy()
-    if entry.runtime_data == _settings(entry):
+    # None if it's being loaded again already, which will read the new settings
+    if getattr(entry, "runtime_data", None) in (None, _settings(entry)):
         return
     await hass.config_entries.async_reload(entry.entry_id)

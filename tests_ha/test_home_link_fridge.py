@@ -233,3 +233,31 @@ async def test_none_of_it_goes_to_an_ai(hass, say, provider):
     await sam.ask("fridge", _fridge(shopping=[_line("quince", "Quince jam")]))
     await ask("tell me something about the moon")
     assert "Quince" not in str(provider) and "Shepherd" not in str(provider) and "Rumpelstiltskin" not in str(provider)
+
+
+async def test_a_child_cant_spoil_the_assistants_questions(hass, linked, no_provider):  # noqa: F811
+    from custom_components.inglenook.names import everyone
+
+    it = await linked()
+    pip, sam = await it.phone("Pip", adult=False), await it.phone()
+    for each, who in ((pip, ["Tell", "Moon"]), (sam, ["About", "Ottilie"])):
+        await each.ask("fridge", {"parts": ["events"], "events": [_event("1", "Chess club", who=who)]})
+    names = everyone(hass, it.entry.options)
+    assert "Ottilie" in names and not {"Tell", "Moon", "About"} & set(names)
+
+
+async def test_mince_with_a_weight_comes_off_the_homes_list(linked, no_provider):  # noqa: F811
+    it = await linked(picked={**PICKED, "chores": [], "shopping": ["todo.chores"]})
+    it.chores.list = [TodoItem(summary="Mince", uid="o", status=TodoItemStatus.NEEDS_ACTION)]
+    it.chores.async_write_ha_state()
+    sam = await it.phone()
+    await sam.ask("fridge", {"parts": ["shopping"], "shopping": [_line("mince", "Mince, 650 g")]})
+    await sam.ask("fridge", {"parts": ["shopping"], "shopping": [_line("mince", "Mince, 650 g", at=ago(), done=True)]})
+    assert it.chores.list[0].status == TodoItemStatus.COMPLETED
+
+
+async def test_todays_all_day_event_isnt_tomorrows(say, no_provider):
+    it, ask = await say(picked=NONE, **{CONF_CALENDARS: [], CONF_LISTS: []})
+    sam = await it.phone()
+    await sam.ask("fridge", {"parts": ["events"], "events": [{"id": "1", "title": "Pyjama day", "start": _day(0), "end": _day(1), "all_day": True, "who": []}]})
+    assert "Pyjama day" in await ask("what's on today") and "Pyjama day" not in await ask("what's on tomorrow")
