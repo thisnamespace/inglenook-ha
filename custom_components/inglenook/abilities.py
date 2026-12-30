@@ -64,6 +64,9 @@ class Abilities:
         ]
         self._doing: dict[tuple[str, str], asyncio.Task[dict[str, Any]]] = {}
         self._undo: dict[tuple[str, str], tuple[str, Callable[[], Awaitable[None]], float]] = {}  # never saved: it can hold somebody's words
+        for name, make in CONNECTORS.items():
+            if not settings.get(name) and (forget := getattr(make, "forget", None)):
+                hass.async_create_task(forget(hass, entry.entry_id), "Forgetting what a service was told to leave alone")
         self._closed = False
 
     async def async_close(self) -> None:

@@ -17,16 +17,16 @@ from .connectors import CONNECTORS
 from .const import CONF_SERVICES, CONF_SERVICES_COMING, CONF_SERVICES_DOWNLOADS, CONF_SERVICES_SCRIPTS
 
 
-def services_form(hass: HomeAssistant, kept: Mapping[str, Any]) -> section:
+async def services_form(hass: HomeAssistant, kept: Mapping[str, Any]) -> section:
     entities = {CONF_SERVICES_COMING: "calendar", CONF_SERVICES_DOWNLOADS: "sensor", CONF_SERVICES_SCRIPTS: "script"}
     fields: dict[Any, Any] = {
         vol.Optional(key, default=kept.get(key, [])): EntitySelector(EntitySelectorConfig(domain=domain, multiple=True)) for key, domain in entities.items()
     }
     for name, connector in CONNECTORS.items():
-        there = connector.found(hass)
+        there = await connector.found(hass)
         if not there and not kept.get(name):  # a home that hasn't got one isn't asked about it
             continue
-        options = [SelectOptionDict(value=each, label=title) for each, title in {**{each: "One that's gone" for each in kept.get(name, [])}, **there}.items()]
+        options = [SelectOptionDict(value=each, label=title) for each, title in {**{each: "One that can't be reached now" for each in kept.get(name, [])}, **there}.items()]
         fields[vol.Optional(name, default=kept.get(name, []))] = SelectSelector(SelectSelectorConfig(options=options, multiple=True, mode=SelectSelectorMode.LIST))
     return section(vol.Schema(fields), {"collapsed": True})
 

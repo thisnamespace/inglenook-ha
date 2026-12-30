@@ -665,7 +665,7 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(CONF_SAFETY): _safety_form(self.hass, current.get(CONF_SAFETY, {})),
                 vol.Optional(CONF_GUESTS): guests_form(current),
                 vol.Optional(CONF_PHONES): phones_form(current.get(CONF_PHONES, {})),
-                vol.Optional(CONF_SERVICES): services_form(self.hass, current.get(CONF_SERVICES, {})),
+                vol.Optional(CONF_SERVICES): await services_form(self.hass, current.get(CONF_SERVICES, {})),
             }
         )
         return self.async_show_form(

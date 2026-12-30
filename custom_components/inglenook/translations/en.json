@@ -280,12 +280,14 @@
             "data": {
               "coming": "Calendars of programmes and films on the way",
               "downloads": "Sensors for downloads and space left",
-              "scripts": "Scripts a phone may run"
+              "scripts": "Scripts a phone may run",
+              "photos": "Whose shared photos a phone may see"
             },
             "data_description": {
               "coming": "Not the family's own calendars. Some services that follow programmes add a calendar of their own.",
               "downloads": "How far along they are, what's waiting, or how much space is left, say.",
-              "scripts": "Its name, its description and its boxes are what the phone shows, and it always waits for a tap there. To give an answer, have it hand back one called text. It can only ask services on your own network. One that works anything in the house, runs another script, sends a message, or mentions a door, a lock, an alarm or a camera isn't offered. Change it later, and an adult has to say yes to it again on the phone."
+              "scripts": "Its name, its description and its boxes are what the phone shows, and it always waits for a tap there. To give an answer, have it hand back one called text. It can only ask services on your own network. One that works anything in the house, runs another script, sends a message, or mentions a door, a lock, an alarm or a camera isn't offered. Change it later, and an adult has to say yes to it again on the phone.",
+              "photos": "Every phone you tick for photos sees the albums you share with the people you pick here, and no others. It can find photos, make an album for the same people, and save a description. It never deletes, moves or hides a photo. Screenshots are left out, but a photograph of a letter or a bank card can't be told from any other photograph."
             }
           }
         }

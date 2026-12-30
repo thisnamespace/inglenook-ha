@@ -107,6 +107,7 @@ async def async_remove_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> Non
     from .home_link_door import async_forget_link
     from .links import async_forget_links
     from .board import async_forget_hooks
+    from .connectors import async_forget_services
     from .pins import async_forget
     from .reminders import async_forget_reminders
     from .sending import async_forget_sent
@@ -124,6 +125,7 @@ async def async_remove_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> Non
     await async_forget_sent(hass, entry.entry_id)
     await async_forget_guests(hass, entry.entry_id)
     await async_forget_heat(hass, entry.entry_id)
+    await async_forget_services(hass, entry.entry_id)
     await async_forget_link(hass, entry)
 
 

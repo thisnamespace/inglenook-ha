@@ -4,15 +4,23 @@ This is the only place in Inglenook where a service is named. Each has one file 
 sign-in that Home Assistant's own integration already holds, and keeps no key of its own. Nothing
 outside this folder knows which there are, and Inglenook is whole without any of them.
 
-A connector is a class with FOUND and the four things abilities.Source has:
+A connector is a class with these, and a label in translations under services:
 
-    LABEL  is for the settings page, in translations: options, services
-    found(hass)  the ones set up here, as {config entry id: title}. The owner picks from these
-    __init__(hass, entry, picked)  picked is the config entry ids the owner chose
-    tick, abilities(), people(), run(), and async_close() if it needs one
+    async found(hass)  what there is here to pick from, as {id: title}
+    __init__(hass, entry, picked)  picked is the ids the owner chose
+    tick, abilities(), people() and run(), as abilities.Source has them, and async_close() if it needs one
+    async forget(hass, entry_id)  only if it keeps anything: when nothing's picked any more, or Inglenook is removed
 """
 from __future__ import annotations
 
 from typing import Any
 
-CONNECTORS: dict[str, Any] = {}
+from .photos import Photos
+
+CONNECTORS: dict[str, Any] = {"photos": Photos}
+
+
+async def async_forget_services(hass: Any, entry_id: str) -> None:
+    for each in CONNECTORS.values():
+        if forget := getattr(each, "forget", None):
+            await forget(hass, entry_id)
