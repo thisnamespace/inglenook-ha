@@ -1,10 +1,16 @@
 """What suits somebody's age, what's half watched, and what counts as having it. Every title is
 invented. The posters are in tests_ha/test_films.py, since those need a library this lot does without."""
+import importlib.util
 import random
+import sys
+from pathlib import Path
 
 import pytest
 
-from custom_components.inglenook.connectors import films_rules as rules
+_spec = importlib.util.spec_from_file_location("films_rules", Path(__file__).parents[1] / "custom_components/inglenook/connectors/films_rules.py")
+rules = importlib.util.module_from_spec(_spec)
+sys.modules["films_rules"] = rules
+_spec.loader.exec_module(rules)
 
 
 @pytest.mark.parametrize("rating, age", [

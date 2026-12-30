@@ -22,7 +22,7 @@ sign-in can work every lock.
   visitor.** Each is ticked for that phone too, and `things` says which in `also`.
 - **Collect company logos** to show beside bills, if that's ticked for it. Home gets them from the
   companies' own websites.
-- **Ask the family's own services,** if it's ticked for that: what's coming up, how downloads are
+- **Ask the family's own services,** if it's ticked for that: what to watch, what's coming up, how downloads are
   doing, scripts the owner has picked, and photos they share. Nothing changes until an adult has
   read what it does on that phone, and then tapped.
 - **Pass on steps** between two adults' phones. Home holds a sealed envelope in memory and can't
@@ -187,6 +187,8 @@ exactly what was shown. `v` goes up when what it does changes, and an older `v` 
 - **A script** is an ability only if every step asks a service on the home network, waits, chooses or
   answers. `script_check.py` reads it each time, not only when it's picked. Its boxes are what it has
   to be told. If it hands back `text`, or `items` with a `title` each, that's the answer.
+- **What somebody has watched** always says whose it was, in `whose`, and is left out if that can't be
+  told. `people` is everyone that library names. Anything with an unknown rating has no `age`.
 - **Photos** are only those in an album shared with somebody the owner picked. Each picture is drawn
   again without where it was taken or what with. `child` is always left out of a question, since home
   can't tell, and so it only ever asks where or what.

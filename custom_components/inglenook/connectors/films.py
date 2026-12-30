@@ -106,7 +106,6 @@ class _Asking:
 
 class Films:
     tick = SERVICES
-    LABEL = "Film and programme libraries"
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, picked: Collection[str]) -> None:
         self._hass, self._picked = hass, list(dict.fromkeys(picked))
@@ -195,7 +194,7 @@ class Films:
                 try:
                     each = left.pop()
                     if poster := _poster(_Asking(each["server"], more), each["poster"]):
-                        drawn[each["id"]] = base64.b64encode(poster).decode()
+                        drawn[each["id"]] = base64.urlsafe_b64encode(poster).decode().rstrip("=")
                 except Exception as err:  # noqa: BLE001  one without a poster is still worth having
                     _LOGGER.debug("A poster couldn't be had (%s)", type(err).__name__)
 

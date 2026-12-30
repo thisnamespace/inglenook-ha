@@ -22,7 +22,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_day import home  # noqa: F401  (a fixture)
 from test_screen import screen  # noqa: F401  (a fixture)
 
-from custom_components.inglenook import ability_rules, connectors
+from custom_components.inglenook import ability_rules
 from custom_components.inglenook.connectors import films, films_rules
 from custom_components.inglenook.connectors.films import ABILITIES, Films
 from custom_components.inglenook.link_shared import LINK
@@ -166,7 +166,6 @@ def _account(url, number=5001, name="sam", title="Sam"):
 @pytest.fixture
 async def shelf(hass, linked, socket_enabled, monkeypatch):  # noqa: F811
     """A home with the service's own integration set up, for as many servers as are wanted."""
-    monkeypatch.setitem(connectors.CONNECTORS, "films", Films)
     monkeypatch.setattr("homeassistant.components.plex.PLATFORMS", frozenset())
     monkeypatch.setattr("plexwebsocket.PlexWebsocket.listen", _nothing)
     monkeypatch.setattr("plexapi.gdm.GDM.scan", lambda *_, **__: None)
@@ -292,7 +291,9 @@ async def test_one_as_a_phone_gets_it(shelf):
     home_ = await shelf(attic)
     (listed,) = await home_.do("watch.pick", age="9")
     (its,) = listed["items"]
-    raw = base64.b64decode(its.pop("picture"))
+    picture = its.pop("picture")
+    assert not set(picture) & set("+/=")  # base64url with no padding, as the phone reads it
+    raw = base64.urlsafe_b64decode(picture + "=" * (-len(picture) % 4))
     assert its == {"id": f"{home_.entries[0].entry_id}-11", "title": "Moon Harbour", "type": "Film", "note": "2001. All about Moon Harbour.", "age": 8, "minutes": 90, "kinds": ["Family", "Adventure"]}
     with Image.open(BytesIO(raw)) as made:
         assert made.format == "JPEG" and max(made.size) == 240 and len(raw) <= 8_500

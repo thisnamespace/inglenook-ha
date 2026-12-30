@@ -95,9 +95,11 @@ class Abilities:
         if "from" in body and not a_number(body["from"], 100_000):
             raise refused(BAD)
         if kind == "abilities":
-            every = [each for source in self._for(phone) for each, _ in await self._offered(source)]
-            people = [each for source in self._for(phone) for each in await _quietly(source.people(), [])] if not body.get("from") else []
-            return rules.page(every, body.get("from", 0), people)
+            sources = self._for(phone)
+            offered, people = await asyncio.gather(  # all at once, so it takes as long as the slowest and not all of them together
+                asyncio.gather(*map(self._offered, sources)), asyncio.gather(*(_quietly(each.people(), []) for each in sources if not body.get("from")))
+            )
+            return rules.page([its for some in offered for its, _ in some], body.get("from", 0), [each for some in people for each in some])
         try:
             return await self._do(phone, its, body)
         except Cannot as no:
@@ -110,8 +112,8 @@ class Abilities:
         return [(each, source) for each in await _quietly(source.abilities(), []) if rules.may_be_offered(each)]
 
     async def _find(self, phone: Phone, name: Any) -> tuple[Ability, Source]:
-        for source in self._sources:
-            for its, there in await self._offered(source):
+        for source, some in zip(self._sources, await asyncio.gather(*map(self._offered, self._sources)), strict=True):
+            for its, there in some:
                 if its.id == name:
                     if source.tick not in phone.may.kinds:
                         raise Cannot(rules.NOT_ALLOWED)
@@ -191,9 +193,10 @@ class Abilities:
 
 
 async def _quietly(asking: Awaitable[Any], otherwise: Any) -> Any:
-    """One service that's away mustn't hide what the others can do."""
+    """One service that's away, or slow, mustn't hide what the others can do."""
     try:
-        return await asking
+        async with asyncio.timeout(5):
+            return await asking
     except Exception:  # noqa: BLE001
         return otherwise
 

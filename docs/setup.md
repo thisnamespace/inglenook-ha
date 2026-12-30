@@ -1144,6 +1144,15 @@ These are off until you pick what's offered, under "Your own services, for linke
 tick the phones that may ask. Each phone also shows an adult what a thing does before it's first
 used there. They're for adults' phones only.
 
+- **What to watch,** if Plex is set up in Home Assistant. Pick the library.
+  - "What shall we watch" suggests a few that haven't been started, for the age of the youngest
+    watching. The age comes from the film's rating: a U counts as 4 and a PG as 8, as the British
+    board has them. One with no rating, or one that isn't known, is suggested only when you say 18.
+    A rating is only as right as the one in your library.
+  - "Carry on watching" shows what's half watched by the person Home Assistant is signed in as, and
+    says whose it is. It can't see anybody else's. If it can't tell whose it is, it shows nothing.
+  - "Have we got it" looks for a title, whatever its rating.
+  - Suggestions leave out what the signed-in person has started.
 - **What's coming up.** Pick calendars of programmes and films, not the family's own.
 - **How downloads are doing.** Pick the sensors that say how far along they are, or how much space is
   left.

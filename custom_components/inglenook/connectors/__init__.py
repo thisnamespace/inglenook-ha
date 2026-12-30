@@ -15,9 +15,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from .films import Films
 from .photos import Photos
 
-CONNECTORS: dict[str, Any] = {"photos": Photos}
+CONNECTORS: dict[str, Any] = {"photos": Photos, "films": Films}
 
 
 async def async_forget_services(hass: Any, entry_id: str) -> None:
