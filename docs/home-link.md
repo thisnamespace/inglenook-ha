@@ -2,7 +2,7 @@
 
 How the family's app and Inglenook talk at home, version 1. `tools/pretend_phone` is the app's
 half of this page as a small Python program, and shares no code with the integration.
-`tests/home_link_vectors.json` holds eight finished messages, with the invented keys that open them.
+`tests/home_link_vectors.json` holds ten finished messages, with the invented keys that open them.
 
 In short: an administrator shows a code in Home Assistant and the app scans it. The phone says that
 it's linked, and the administrator says yes. From then on each side seals its messages to the
@@ -22,6 +22,8 @@ sign-in can work every lock.
   visitor.** Each is ticked for that phone too, and `things` says which in `also`.
 - **Collect company logos** to show beside bills, if that's ticked for it. Home gets them from the
   companies' own websites.
+- **Pin a picture to the screens it names,** and take down any that a phone pinned, if that's ticked
+  for it.
 - **Pass on steps** between two adults' phones. Home holds a sealed envelope in memory and can't
   open it.
 - **Never:** cameras, ovens and hobs, sirens, scripts, switches or TVs. A scene may include a TV or a
@@ -113,6 +115,7 @@ A refusal isn't sealed or signed, so a phone never deletes anything because of o
 | `spoken` | `got`, `forgot` | `spoken`, `more`, `forget` |
 | `visitors` | nothing, or `once` and `add` or `end` | `rooms`, `visitors`, and `result` |
 | `logos` | one of `list`, `from` or `find` | `logos`, `next`, and `ready` and `of` |
+| `pin` | nothing, or `once`, `do` and what it's for. Or `do` of `picture`, and `id` | `pins`, `screens`, `most`, and `result`. Or `picture` |
 
 **The fridge.** Events and meals are whole lists, and replace what that phone sent before. Chores and
 shopping are only what's changed, and the newest `at` wins. A part that isn't in `parts` is deleted.
@@ -161,6 +164,23 @@ That does say where somebody spends, so home answers and forgets.
   there's none.
 - The set is in Home Assistant's `.cache` folder, which backups leave out. It goes when no phone is
   ticked for it.
+
+**`pin`** puts a picture on the screens. `put` has an `id` that the phone makes (`pin-` and a lower case
+UUID), `jpeg`, and maybe a `title` of up to 40 characters, `until`, the last day it's up, and
+`screens`. The same `id` with a new `once` replaces it, and the old one stays up until the new one is
+ready. `take_down` has the `id`. `picture` gives one back, as home drew it.
+
+- `screens` lists the ones there are: `family-screen` for people who are signed in, and a room's own id
+  for the wall screens there. It's empty while the family screen is off, and then nothing can go up. If
+  one that's named isn't there, nothing goes up on any of them.
+- A picture is a JPEG of at most 180,000 bytes and 1,600 dots each way. That's looked at before it's
+  unpacked. It's drawn again from its pixels, and what was sent isn't kept.
+- `why` is `full`, `too_big`, `not_a_picture`, `not_allowed`, `not_clear`, `doing`, or `failed` when
+  home couldn't save it. Nothing has changed after any of them.
+- One comes down at the first midnight after `until`, by home's clock. It also comes down when its phone
+  goes, or when it's on no screen that's still there. The file is deleted.
+- `pins` has only what phones have pinned. What somebody pinned at the screen itself isn't mentioned.
+- A picture reaches a wall screen over that screen's own link, and only one it's for.
 
 ## Taking one back
 

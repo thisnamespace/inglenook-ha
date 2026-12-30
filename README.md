@@ -26,7 +26,8 @@ your own calendars and lists, at home. When something has to be looked up, it as
   who to call for a babysitter, the Wi-Fi and the living room lights for a friend. You say
   yes to each phone, and until when.
 - **Your phones, linked to home.** The family's app puts events, meals, chores and shopping on the
-  screen, and works only what you tick for each phone. Locks, garage doors and alarms need a tap
+  screen, and works only what you tick for each phone. It can pin a picture to the
+  screens you choose too, if you tick that. Locks, garage doors and alarms need a tap
   and Face ID or Touch ID every time.
 - **Films and apps** on the TVs your Home Assistant already knows about.
 - **Smoke, gas, leak and burglar alarms** sent to your phones, with no AI involved.
