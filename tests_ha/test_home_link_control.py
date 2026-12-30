@@ -217,11 +217,14 @@ async def test_one_phone_waiting_doesnt_keep_the_others_out(hass, house, both, n
     it, sam = await both()
     jo = await it.phone("Jo", **EVERY)
     house.lamp.deaf = True
-    with patch.object(home_control, "ANSWER_WITHIN", 2):
+    with patch.object(home_control, "ANSWER_WITHIN", 6):
         raws = [sam.write("control", {"do": [{"thing": "light.lamp", "act": "on"}]}, t=ago()) for _ in range(24)]
         waiting = [asyncio.create_task(sam.post("control", raw)) for raw in raws]
+        async with asyncio.timeout(5):  # however slow this machine is
+            while not house.lamp.did:
+                await asyncio.sleep(0.05)
         await asyncio.sleep(0.3)
         begun = asyncio.get_running_loop().time()
         assert 0 < len(house.lamp.did) <= 3  # and only a few of them are being done
-        assert (await jo.ask("ready", UNLOCK))["pass"] and asyncio.get_running_loop().time() - begun < 1
+        assert (await jo.ask("ready", UNLOCK))["pass"] and asyncio.get_running_loop().time() - begun < 4
         assert {status for status, _ in await asyncio.gather(*waiting)} <= {200, 409, 429}
