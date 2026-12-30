@@ -304,6 +304,10 @@ class Guests:
         each = self._kept.get(guest)
         return each if each and each["address"] == address and _when(each["until"]) > dt_util.utcnow() else None
 
+    def knows(self, address: str) -> bool:
+        """Whether somebody who's been let in is at this address."""
+        return any(each["address"] == address for each in self._kept.values())
+
     async def somewhere_else(self, guest: str, address: str) -> tuple[Knock, str] | None:
         """The right key from another place on the network. The router may have moved the
         phone, or somebody may have overheard the key, so a grown-up says which. None if

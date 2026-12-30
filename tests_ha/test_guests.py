@@ -424,6 +424,36 @@ async def test_a_phone_that_is_waiting_has_nothing_to_say(visit):
     await phone.let_in()
 
 
+async def test_nor_is_answering_a_ping_nobody_sent(visit):
+    house = await visit()
+    phone = house.phone()
+    await phone.knock((await house.code())["code"])
+    for _ in range(30):
+        await phone.socket.pong(b"")
+    assert await phone.hears() == 1008
+
+
+async def test_strangers_can_not_have_every_place(hass, visit, monkeypatch):
+    """Four phones with no code, holding all they can."""
+    house = await visit()
+    nana, new = await house.let_in(), house.phone("127.0.0.2")
+    code = (await house.code())["code"]
+    monkeypatch.setitem(PLACES, "127.0.0.2", "192.168.1.51")
+    held = []
+    for n in range(1, 7):
+        monkeypatch.setitem(PLACES, f"127.0.1.{n}", f"192.168.1.{n + 100}")
+        held += [await asyncio.open_connection("127.0.0.1", door(hass).port, local_addr=(f"127.0.1.{n}", 0)) for _ in range(guest_door.MOST_EACH)]
+    await asyncio.sleep(0.05)
+    assert sum(not each.known for each in door(hass)._places.values() if not each.transport.is_closing()) <= guest_door.MOST_STRANGERS
+    assert (await nana.visit())["label"] == "Jo"
+    assert len(await new.knock(code)) == 4  # somebody new with a code still gets in too
+    held += [await asyncio.open_connection("127.0.0.1", door(hass).port, local_addr=(f"127.0.1.{n}", 0)) for n in range(1, 7) for _ in range(guest_door.MOST_EACH)]
+    await asyncio.sleep(0.05)
+    assert not new.socket.closed and await nana.ask("light", "light.kitchen_lamp", on=False) is True  # and nobody waiting or in is put out for them
+    for _, writer in held:
+        writer.close()
+
+
 async def test_one_answer_to_a_connection(hass, visit):
     """Thousands could be asked for down one otherwise, without a code."""
     await visit()

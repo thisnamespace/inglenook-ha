@@ -20,6 +20,7 @@ import json
 import logging
 import ssl
 from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -50,7 +51,9 @@ _LOGGER = logging.getLogger(__name__)
 
 # Why a page was closed, for it to say
 ENDED, NOT_KNOWN, FULL, REFUSED, BAD_CODE, OFF = 4001, 4003, 4008, 4010, 4011, 4013
-MOST_CONNECTED, MOST_EACH, MOST_PAGES = 48, 12, 3
+# Places on the port. A stranger is anyone with no key that's been said yes to, and no request
+# waiting. They can't have every place, and the one that has said nothing longest makes room
+MOST_CONNECTED, MOST_STRANGERS, MOST_EACH, MOST_PAGES = 64, 32, 12, 3
 MOST_UNSAID, MOST_UNSAID_EACH = 24, 3  # connected, and not yet said who they are
 _MOST_COMING, _EVERY = 60, 10.0  # connections from one address, in so many seconds
 _SAY_WHO_WITHIN, _SAY_SOMETHING_WITHIN = 10, 10
@@ -137,7 +140,7 @@ class _Gate(asyncio.Protocol):
         self._door, self._server, self._secure = door, server, secure
 
     def connection_made(self, transport: asyncio.BaseTransport) -> None:
-        if not self._door.admit(_address(transport), _here(transport), self._server):
+        if not self._door.admit(transport):
             transport.abort()  # type: ignore[attr-defined]
         elif self._secure:
             transport.pause_reading()  # type: ignore[attr-defined]  # until there's something to read it with
@@ -170,12 +173,20 @@ class _Gate(asyncio.Protocol):
         return handler
 
 
+@dataclass
+class _Place:
+    transport: Any
+    address: str
+    known: bool
+
+
 class Door:
     def __init__(self, hass: HomeAssistant, options: Mapping[str, Any], guests: Guests, heat: Heat) -> None:
         self.hass = self._hass = hass
         self._options, self._guests, self._heat = options, guests, heat
         self._own: set[str] = set()  # this machine's addresses
         self.shaking: set[asyncio.BaseTransport] = set()  # being encrypted
+        self._places: dict[Any, _Place] = {}  # by the far end's address and port, oldest first
         self._coming: dict[str, int] = {}
         self._coming_since = 0.0
         self._files: dict[str, tuple[bytes, str]] = {}
@@ -185,15 +196,30 @@ class Door:
         self._unsaid: list[str] = []  # an address each
 
     @callback
-    def admit(self, address: str, here: str, server: web.Server) -> bool:
-        if not rules.is_at_home(address) or rules.is_this_machine(address, here, self._own):
+    def admit(self, transport: Any) -> bool:
+        address = _address(transport)
+        if not rules.is_at_home(address) or rules.is_this_machine(address, _here(transport), self._own):
             return False
         now = self._hass.loop.time()
         if now - self._coming_since > _EVERY:
             self._coming, self._coming_since = {}, now
         self._coming[address] = self._coming.get(address, 0) + 1
-        there = [_address(each) for each in (*(each.transport for each in server.connections), *self.shaking)]
-        return self._coming[address] <= _MOST_COMING and len(there) < MOST_CONNECTED and there.count(address) < MOST_EACH
+        self._places = {far: each for far, each in self._places.items() if not each.transport.is_closing()}
+        there = self._places.values()
+        if self._coming[address] > _MOST_COMING or len(there) >= MOST_CONNECTED or sum(each.address == address for each in there) >= MOST_EACH:
+            return False
+        if not (known := self._guests.knows(address)):
+            strangers = [each for each in there if not each.known]
+            if len(strangers) >= MOST_STRANGERS:
+                strangers[0].transport.abort()
+        self._places[transport.get_extra_info("peername")] = _Place(transport, address, known)
+        return True
+
+    @callback
+    def _is_known(self, request: web.Request) -> None:
+        """Whoever this is has a key or a grown-up to answer them, so they keep their place."""
+        if place := self._places.get(request.transport.get_extra_info("peername") if request.transport else None):
+            place.known = True
 
     async def async_open(self) -> None:
         settings = self._options.get(CONF_GUESTS, {})
@@ -289,7 +315,7 @@ class Door:
             finally:
                 self._unsaid.remove(address)
             said = (_read(first.data) if first.type is WSMsgType.TEXT else None) or {}
-            talk = self._hass.async_create_background_task(self._welcome(line, said, address), "inglenook guest")
+            talk = self._hass.async_create_background_task(self._welcome(line, said, address, lambda: self._is_known(request)), "inglenook guest")
             try:
                 await asyncio.wait({talk, line.left}, return_when=asyncio.FIRST_COMPLETED)
             finally:
@@ -306,15 +332,17 @@ class Door:
             line.over.set()
         return line.socket
 
-    async def _welcome(self, line: _Line, said: dict[str, Any], address: str) -> None:
+    async def _welcome(self, line: _Line, said: dict[str, Any], address: str, known: Callable[[], None]) -> None:
         guests = self._guests
         if "ticket" in said and (knock := guests.waiting(said["ticket"], address)):
+            known()
             await self._wait(line, knock)
         elif "code" in said:
             if (made := await guests.knock(said["code"], address)) is None:
                 await asyncio.sleep(1)
                 line.leave(BAD_CODE)
                 return
+            known()
             await line.send({"type": "ticket", "ticket": made[1]})
             await self._wait(line, made[0])
         elif (guest := guests.find(said.get("key"))) is None:
@@ -324,11 +352,13 @@ class Door:
             if (made := await guests.somewhere_else(guest, address)) is None:
                 line.leave(REFUSED)
                 return
+            known()
             await line.send({"type": "ticket", "ticket": made[1]})
             await self._wait(line, made[0])
         elif guests.pages(guest) >= MOST_PAGES:
             line.leave(FULL)
         else:
+            known()
             await self._stay(line, guest, address)
 
     async def _wait(self, line: _Line, knock: Knock) -> None:
@@ -428,8 +458,12 @@ class _Line:
             pass
 
     async def until_gone(self) -> None:
+        """Or has said something. A browser answers a ping twice a minute, and nothing more."""
+        since, pongs = asyncio.get_running_loop().time(), 0
         while (await self.socket.receive()).type is WSMsgType.PONG:
-            pass
+            pongs += 1
+            if pongs > 5 + (asyncio.get_running_loop().time() - since) / 10:
+                return
 
 
 class _Page:

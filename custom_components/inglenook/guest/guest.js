@@ -5,13 +5,14 @@
   "use strict";
   var ENDED = 4001, NOT_KNOWN = 4003, FULL = 4008, REFUSED = 4010, BAD_CODE = 4011, OFF = 4013;
   // Away from home this long, and what's no use there goes. Who to call, allergies and bedtimes
-  // stay until the visit ends, for an evening when the power's off
+  // stay for an evening when the power's off
   var CLEAR_AFTER = 10 * 60000;
+  var KEEP_FOR = 24 * 3600000; // and never longer than a day, since nobody can take it back from here
   var LET_GO = 1500; // after sliding something, before the page draws over it
 
   var page = document.getElementById("page"), told = document.getElementById("told");
   var socket = null, open = false, stopped = false, next = 1, pause = 1000, retry = null, lostAt = 0, cleared = false, ahead = 0;
-  var asked = {}, hello = null, day = null, live = null, holding = 0, dial = {}, code = "", inAnEmergency = null; // that number, once it's known, is never taken away
+  var asked = {}, hello = null, afterCode = false, day = null, live = null, holding = 0, dial = {}, code = "", inAnEmergency = null, strip = null; // that number, once it's known, is never taken away
   var memory = {}; // for a browser that won't keep anything
 
   function kept(name, value) {
@@ -198,7 +199,7 @@
     var today = cleared ? null : day, now = cleared ? null : live;
     document.title = "Your visit";
     put([
-      lostAt ? el("p", { "class": "lost", role: "alert" }, "Can’t reach the home, so this may be out of date. The rest of it only works on the home’s Wi-Fi.") : null,
+      strip ? needsAYes() : lostAt ? el("p", { "class": "lost", role: "alert" }, "Can’t reach the home, so this may be out of date. The rest of it only works on the home’s Wi-Fi.") : null,
       el("header", { "class": "first" }, [el("h1", {}, "Hello, " + hello.label), el("p", { "class": "quiet" }, today ? theDay(today.date) : ""), el("p", { "class": "quiet" }, "This page is yours until " + clock(hello.until) + " on " + at(hello.until, { weekday: "long", day: "numeric", month: "long" }) + ".")]),
       hello.allergies !== undefined ? part("Allergies", [el("div", { "class": "card care" }, el("p", { "class": "words" }, hello.allergies || "Nothing has been written here. Ask " + host() + "."))]) : null,
       calling(),
@@ -212,6 +213,23 @@
       today && today.week !== undefined ? part("The rest of the week", today.week === null ? [events(null)] : today.week.filter(function (each) { return each.events.length; }).map(function (each) { return el("div", { "class": "card" }, [el("h3", {}, theDay(each.date)), el("ul", {}, each.events.map(event))]); })) : null,
       nothing() ? el("p", { "class": "quiet after" }, "There’s nothing on here for you yet. Ask " + host() + ".") : null,
     ]);
+  }
+
+  // The router has given the phone a new address. What matters stays up while somebody says yes
+  function needsAYes() {
+    return el("div", { "class": "lost stays", role: "alert" }, strip.number
+      ? [el("p", {}, "This phone has a new place on the network, so a grown\u2011up needs to say yes again. They’ll see this number too:"), el("p", { "class": "digits", "aria-label": strip.number.split("").join(" ") }, strip.number.slice(0, 2) + " " + strip.number.slice(2))]
+      : [el("p", {}, "This phone has a new place on the network, and nobody has said yes to it yet. Ask " + host() + " to open Guests on their screen."), el("button", { type: "button", "class": "strong wide", "data-key": "again", onclick: start }, "Try again")]);
+  }
+
+  function noYesYet() {
+    stopped = true;
+    kept("ticket", "");
+    if (hello) {
+      strip = {};
+      return draw();
+    }
+    alone("This phone needs a yes", ["It has a new place on the network, and nobody has said yes to it. Ask whoever let you in to open Guests on their screen, then try again."], el("button", { type: "button", "class": "strong", onclick: start }, "Try again"));
   }
 
   function nothing() {
@@ -234,6 +252,7 @@
     asked = {};
     lostAt = 0;
     cleared = false;
+    strip = null;
   }
 
   function askForCode(title, words) {
@@ -262,6 +281,10 @@
   }
 
   function waiting(number, again) {
+    if (again && hello) {
+      strip = { number: number };
+      return draw();
+    }
     forget();
     alone(again ? "Just checking it’s you" : "Waiting for a grown\u2011up", [again ? "This phone has a new place on the network, so a grown-up needs to say yes again." : "Somebody in the house needs to say yes. They’ll see this number too:"], [
       el("p", { "class": "digits", "aria-label": number.split("").join(" ") }, number.slice(0, 2) + " " + number.slice(2)),
@@ -312,6 +335,9 @@
       open = true;
       lostAt = 0;
       cleared = false;
+      strip = null;
+      if (afterCode) say("That code didn’t work, but you were let in before.");
+      afterCode = false;
       pause = 1000;
     } else if (message.type === "live") {
       live = message;
@@ -332,24 +358,26 @@
     socket = null;
     asked = {};
     dial = {};
-    if (why === ENDED || (why === NOT_KNOWN && first.key)) return finished();
+    if (hello && !lostAt) lostAt = Date.now();
+    if (why === NOT_KNOWN && afterCode) kept("key", ""); // from a visit that's over, so it's a new code they need
+    else if (why === ENDED || (why === NOT_KNOWN && first.key)) return finished();
+    if (why === BAD_CODE && !first.code && first.key) return noYesYet();
     if (why === NOT_KNOWN || why === BAD_CODE) {
       var hadCode = Boolean(code);
       code = "";
       kept("ticket", "");
       if (hadCode && kept("key")) { // an old square, pointed at again by somebody who's already in
-        say("That code didn’t work, but you were let in before.");
+        afterCode = true;
         return start();
       }
+      afterCode = false;
       return askForCode("That code didn’t work", "It may have been used already, or have run out. Ask for a new one.");
     }
     if (why === REFUSED) {
       code = "";
       kept("ticket", "");
       if (!kept("key")) return askForCode("Not this time", "A grown-up said no. If that was a mistake, ask them for another code.");
-      stopped = true;
-      forget();
-      return alone("This phone needs a yes", ["It has a new place on the network, and nobody has said yes to it. Ask whoever let you in to open Guests on their screen, then try again."], el("button", { type: "button", "class": "strong", onclick: start }, "Try again"));
+      return noYesYet();
     }
     if (why === OFF) {
       stopped = true;
@@ -366,6 +394,7 @@
 
   function lost() {
     if (stopped) return;
+    strip = null;
     if (hello) {
       if (!lostAt) lostAt = Date.now();
       draw();
@@ -393,6 +422,11 @@
     if (lostAt && !cleared && Date.now() - lostAt > CLEAR_AFTER) {
       cleared = true;
       draw();
+    }
+    if (lostAt && Date.now() - lostAt > KEEP_FOR) {
+      forget();
+      if (stopped) noYesYet();
+      else away();
     }
   }
 

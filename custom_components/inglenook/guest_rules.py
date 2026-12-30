@@ -71,7 +71,7 @@ def is_at_home(address: str | None) -> bool:
 
 def was_passed_on(headers: Iterable[str]) -> bool:
     """No header is believed. Having one of these at all is enough to be turned away."""
-    return any(_PASSED_ON.fullmatch(each) for each in headers)
+    return any(_PASSED_ON.fullmatch(each.replace("_", "-")) for each in headers)
 
 
 def is_this_machine(peer: str | None, here: str | None, own: Iterable[str] = ()) -> bool:
@@ -227,31 +227,38 @@ class Set:
     """What a guest has set, as it was asked for."""
 
     to: float
-    was: float  # just before
     mode: str
     preset: str | None = None
+    before: tuple[float, ...] = ()  # what it can still say until it has taken this in
+    asked: tuple[float, ...] = ()  # and what else was asked for from here, that it may take in late
 
 
-def whose(set_: Set, temperature: float, mode: str, preset: str | None, step: float, settled: timedelta | None) -> str:
+def whose(set_: Set, temperature: float, mode: str, preset: str | None, step: float | None, settled: timedelta | None) -> str:
     """Whether the heating is still where a guest put it. Once anybody else has touched it,
     it's theirs, and it isn't put back over them.
 
     `settled` is how long ago the thermostat first said it had it, and None if it hasn't yet.
     Some take minutes to say so, and one that never does is still waited for. If it were
-    forgotten it could take the change in later on, and stay there."""
+    forgotten it could take the change in later on, and stay there. `step` is None if it
+    doesn't say what it can be set to."""
     if mode not in HEATS:
         return THEIRS  # somebody has turned it off, or to cooling
-    if settled is not None:
-        if not same(temperature, set_.to):
-            return THEIRS
-        # Being set can put it on hold, which it may say a moment later
-        return OURS if (mode, preset) == (set_.mode, set_.preset) or settled <= _TO_SETTLE else THEIRS
     if same(temperature, set_.to):
-        return OURS
-    if same(temperature, set_.was):
+        # Being set can put it on hold, which it may say a moment later
+        return OURS if settled is None or (mode, preset) == (set_.mode, set_.preset) or settled <= _TO_SETTLE else THEIRS
+    waited_for = (*set_.asked, *(set_.before if settled is None else ()))
+    if any(same(temperature, each) for each in waited_for):
         return WAIT
-    # It may round what it was given
-    return OURS if abs(temperature - set_.to) < max(step, 0.5) + _NEAR else THEIRS
+    if step is None:  # it may round what it's given. One that says its step was only given what fits
+        if settled is None and _rounded(temperature, set_.to):
+            return OURS
+        if any(_rounded(temperature, each) for each in set_.asked):
+            return WAIT
+    return THEIRS
+
+
+def _rounded(one: float, other: float) -> bool:
+    return abs(one - other) <= 0.5 + _NEAR
 
 
 def same(one: float, other: float) -> bool:
@@ -265,7 +272,8 @@ _DAYS = r"(?:mon|tues|wednes|thurs|fri|satur|sun)day"
 # What says that everybody's out, or for how long. These would hide too much from the family
 # themselves, so they aren't in day.py. It goes by the words, and will always miss some
 _ALL_OUT = re.compile(
-    r"\b(?:every(?:one|body)|all of us|the (?:whole )?family|mum and dad|dad and mum|(?:the |both )?parents|we(?:'re| are)(?: all)?)(?:'re|'s| are| is)? (?:out|at|away|off)\b"
+    r"\b(?:every(?:one|body)|all of us|(?:the )?(?:whole )?family|mum and dad|dad and mum|(?:the |both )?parents|we(?:'re| are)(?: all)?)(?:'re|'s| are| is)? (?:out|at|away|off)\b"
+    r"|\ball (?:out|away)\b(?! of)|\b(?:nobody|no[ -]?one)(?:'s| is)? in\b"
     rf"|(?:^|\b(?:home|all|we(?:'re| are)|get) )back (?:on |next |late |not until |until )*(?:{_DAYS}|tomorrow|week)\b"
     r"|\bweekend (?:in|at|with|by)\b|\b(?:a |the )?(?:week|few days|(?:two|three|four|five|\d+) (?:days|nights|weeks)) (?:in|at)\b"
     r"|\bski(?:ing)?\b(?! (?:lessons?|class(?:es)?|club|practice|school|race|jump|jacket|boots|clothes))|\bhome late\b|\bout (?:till|until|for (?:dinner|lunch|the (?:day|night|evening)))\b",
@@ -294,7 +302,7 @@ def rows(typed: Any, *keys: str) -> list[dict[str, str]]:
     return out
 
 
-_ONE_NUMBER = re.compile(r"\+\d{1,3}[ .-]?\(0\)[\d .-]+|\+[\d .-]+|\(0\d+\)[\d .-]+|\d[\d .-]*", re.ASCII)
+_ONE_NUMBER = re.compile(r"\+\d{1,3}[ .-]?\(0\)[\d .-]+|\+[\d .-]+|\+\d{1,3}[ .-]?\([1-9]\d{1,4}\)[\d .-]+|\(\d{2,5}\)[\d .-]+|\d[\d .-]*", re.ASCII)
 
 
 def to_dial(number: str) -> str:

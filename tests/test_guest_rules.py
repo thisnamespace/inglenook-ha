@@ -32,7 +32,7 @@ def test_nobody_else(address):
 
 
 def test_anything_passed_on_is_turned_away():
-    for name in ("X-Forwarded-For", "forwarded", "Via", "CF-Connecting-IP", "X-Real-IP", "X-Forwarded-Port", "x-forwarded", "CF-Ray", "Tailscale-User-Login", "X-Original-Forwarded-For", "X-Client-IP", "CDN-Loop"):
+    for name in ("X-Forwarded-For", "forwarded", "Via", "CF-Connecting-IP", "X-Real-IP", "X-Forwarded-Port", "x-forwarded", "CF-Ray", "Tailscale-User-Login", "X-Original-Forwarded-For", "X-Client-IP", "CDN-Loop", "X_Forwarded_For"):
         assert rules.was_passed_on(["Host", name])
     assert not rules.was_passed_on(["Host", "User-Agent", "Origin", "Upgrade", "Viability", "Sec-WebSocket-Key"])
 
@@ -128,7 +128,8 @@ def test_the_heating_stays_within_both_limits():
     assert rules.on_a_step(15.1, (15.2, 22), 1) == 16
 
 
-SET = rules.Set(to=21, was=18, mode="heat")
+SET = rules.Set(to=21, mode="heat", before=(18, 17))
+TWICE = rules.Set(to=21, mode="heat", before=(18,), asked=(20,))  # and then 21, before it had said anything
 SOON, LATER = timedelta(seconds=5), timedelta(minutes=30)
 
 
@@ -138,12 +139,24 @@ SOON, LATER = timedelta(seconds=5), timedelta(minutes=30)
         (21, "heat", None, LATER, "ours"), (20, "heat", None, LATER, "theirs"), (18, "heat", None, LATER, "theirs"),
         (21, "off", None, LATER, "theirs"), (21, "off", None, SOON, "theirs"), (21, "cool", None, None, "theirs"),
         (21, "auto", None, SOON, "ours"), (21, "auto", None, LATER, "theirs"), (21, "heat", "hold", SOON, "ours"), (21, "heat", "away", LATER, "theirs"),
-        (21, "heat", None, None, "ours"), (21.4, "heat", None, None, "ours"), (16, "heat", None, None, "theirs"), (23, "heat", None, None, "theirs"),
-        (18, "heat", None, None, "wait"), (18, "auto", "hold", None, "wait"),  # however long it takes to say
+        (21, "heat", None, None, "ours"), (16, "heat", None, None, "theirs"), (23, "heat", None, None, "theirs"),
+        (18, "heat", None, None, "wait"), (18, "auto", "hold", None, "wait"), (17, "heat", None, None, "wait"),  # however long it takes to say
+        (21.5, "heat", None, None, "theirs"), (20.5, "heat", None, None, "theirs"),  # it was only given what fits, so that's a hand
     ],
 )
 def test_somebody_else_changing_it_wins(temperature, mode, preset, settled, found):
     assert rules.whose(SET, temperature, mode, preset, 0.5, settled) == found
+
+
+def test_one_that_does_not_say_its_step_may_round():
+    assert rules.whose(SET, 21.4, "heat", None, None, None) == "ours" and rules.whose(SET, 21.4, "heat", None, None, SOON) == "theirs"
+    assert rules.whose(SET, 22, "heat", None, None, None) == "theirs"
+
+
+@pytest.mark.parametrize("settled", [None, SOON, LATER])
+def test_an_earlier_press_can_be_heard_late(settled):
+    assert rules.whose(TWICE, 20, "heat", None, 0.5, settled) == "wait"
+    assert rules.whose(TWICE, 19, "heat", None, 0.5, settled) == "theirs"
 
 
 @pytest.mark.parametrize(
@@ -152,6 +165,7 @@ def test_somebody_else_changing_it_wins(temperature, mode, preset, settled, foun
         "House empty until 9", "Weekend in Paris", "Back Sunday", "Everyone at Nana's", "Everyone\u2019s out", "Skiing", "Secrets", "Birthday surprises", "Surprise party for Jo", "SUR\u200bPRISE party",
         "Secret surprise cake for Jo", "Private: solicitor", "Mum and Dad out till midnight", "Out for dinner at Nana's 6pm", "Theatre, home late", "Flight to Rome", "Nobody home", "No-one's home",
         "We're all away", "Week in Cornwall", "3 nights in York", "Back on Tuesday", "Don't tell Jo", "Ski week",
+        "Nobody in", "Family out", "All out tonight", "No one's in till 5", "Whole family away",
     ],
 )
 def test_what_a_guest_is_not_shown(title):
@@ -162,7 +176,7 @@ def test_what_a_guest_is_not_shown(title):
     "title",
     [
         "Skiing lesson at the dry slope", "Back to school", "Weekend clean", "Swimming", "Fish pie", "Takeaway", "Bring library book back", "Bank holiday", "Trip to the dentist", "School trip", "Everyone reads", "Home time 3.15",
-        "Week 3 spellings", "Emptying the bins", "Nobody's Perfect rehearsal", "Dad's birthday", "Empty the dishwasher", "Backstroke",
+        "Week 3 spellings", "Emptying the bins", "Nobody's Perfect rehearsal", "Dad's birthday", "Empty the dishwasher", "Backstroke", "All out of milk", "Family photos", "Handing in homework",
     ],
 )
 def test_ordinary_things_are_not_hidden(title):
@@ -191,10 +205,10 @@ def test_what_the_owner_typed():
     "number, dials",
     [
         ("999", "999"), (" 112 ", "112"), ("07700 900123", "07700900123"), ("(01632) 960 000", "01632960000"), ("01632-960-000", "01632960000"),
-        ("+44 7700 900123", "+447700900123"), ("+44 (0)7700 900-123", "+447700900123"),
+        ("+44 7700 900123", "+447700900123"), ("+44 (0)7700 900-123", "+447700900123"), ("(555) 123-4567", "5551234567"), ("+1 (555) 123-4567", "+15551234567"),
         # Each of these would dial something else
         ("999 or 112", ""), ("07700 900123 / 020 7946 0000", ""), ("07700 900123 (after 6)", ""), ("01632 960001 ext 12", ""), ("0044 (0)7700 900123", ""),
-        ("07700 900123 020 7946 0000", ""), ("ask Jo", ""), ("", ""), ("9", ""), ("*#06#", ""), ('999"><script>', ""), ("999,,1", ""), ("+", ""), ("\u0669\u0669\u0669", ""),
+        ("07700 900123 020 7946 0000", ""), ("ask Jo", ""), ("", ""), ("9", ""), ("*#06#", ""), ("(0) 1632 960 000", ""), ("+44 (01632) 960 000", ""), ("(after 6) 07700 900123", ""), ("(555) 123-4567 (after 6)", ""), ('999"><script>', ""), ("999,,1", ""), ("+", ""), ("\u0669\u0669\u0669", ""),
     ],
 )
 def test_only_one_plain_number_can_be_dialled(number, dials):

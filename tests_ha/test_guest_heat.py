@@ -213,10 +213,149 @@ async def test_turned_off_stays_off(hass, cold):
     assert house.hall._attr_hvac_mode == HVACMode.OFF and house.now() == 20
 
 
-async def test_one_that_does_not_do_as_it_is_told(hass, cold):
+async def test_one_that_fails_leaves_nothing_behind_in_the_end(hass, cold):
     house = await cold()
     house.hall.broken = True
-    assert await house.nana.ask("warmer", HALL) is False and hass.data[HEAT]._kept == {}
+    assert await house.nana.ask("warmer", HALL) is False
+    (shown,) = hass.data[HEAT].every()
+    assert shown["until"] is None  # nothing has changed, so there's nothing to go back
+    house.hall.broken = False
+    await house.later(minutes=61)
+    await house.later(minutes=16)
+    assert house.now() == 18 and hass.data[HEAT]._kept == {}
+
+
+async def test_one_that_did_it_and_said_it_failed(hass, cold):
+    """A slow one can run out of time after it has taken it in."""
+    house = await cold()
+    real = house.hall.async_set_temperature
+
+    async def late(temperature=None, **_):
+        await real(temperature)
+        raise TimeoutError
+
+    house.hall.async_set_temperature = late
+    assert await house.nana.ask("warmer", HALL) is True and house.now() == 20
+    house.hall.async_set_temperature = real
+    await house.later(minutes=61)
+    assert house.now() == 18 and hass.data[HEAT]._kept == {}
+
+
+async def test_two_presses_before_a_slow_one_has_heard_either(hass, cold):
+    house = await cold()
+    house.hall.deaf = True
+    for to in (20, 21):
+        assert await house.nana.ask("heat", HALL, to=to) is True
+    await house.later(minutes=4)
+    house.hall.by_hand(20)  # the first of them
+    await house.later(minutes=4)
+    assert HALL in hass.data[HEAT]._kept
+    house.hall.by_hand(21)
+    house.hall.deaf = False
+    await house.later(minutes=61)
+    assert house.now() == 18
+
+
+async def test_there_and_back_and_there_before_it_has_heard(hass, cold):
+    """20, 21 and 20 again. The first makes it look settled, and the second is still to come."""
+    house = await cold()
+    house.hall.deaf = True
+    for to in (20, 21, 20):
+        await house.nana.ask("heat", HALL, to=to)
+    for heard in (20, 21, 20):
+        await house.later(minutes=4)
+        house.hall.by_hand(heard)
+    house.hall.deaf = False
+    await house.later(minutes=61)
+    assert house.now() == 18
+
+
+async def test_a_press_while_it_is_going_back(hass, cold):
+    house = await cold()
+    await house.nana.ask("heat", HALL, to=20)
+    house.hall.deaf = True
+    await house.later(minutes=61)
+    await house.nana.ask("heat", HALL, to=21)
+    house.hall.by_hand(18)  # what it was told before that
+    await house.later(minutes=1)
+    house.hall.by_hand(21)
+    house.hall.deaf = False
+    await house.later(minutes=61)
+    assert house.now() == 18
+
+
+async def test_put_back_before_it_had_heard(hass, cold):
+    """It still says 18, which isn't the same as having gone back to it."""
+    house = await cold()
+    house.hall.deaf = True
+    await house.nana.ask("heat", HALL, to=20)
+    assert await house.nana.ask("as_before", HALL) is True
+    await house.later(minutes=3)
+    house.hall.deaf = False
+    house.hall.by_hand(20)
+    await house.later(minutes=2)
+    assert house.now() == 18
+    await house.later(minutes=16)
+    assert hass.data[HEAT]._kept == {}
+
+
+async def test_one_that_talks_all_the_time_is_still_asked_again(hass, cold):
+    """The room's temperature, more often than the wait between tries."""
+    house = await cold()
+    await house.nana.ask("warmer", HALL)
+    real, tries = house.hall.async_set_temperature, []
+
+    async def ignores(temperature=None, **_):
+        tries.append(temperature)
+        if len(tries) > 6:
+            await real(temperature)
+
+    house.hall.async_set_temperature = ignores
+    await house.later(minutes=61)
+    for n in range(60):
+        await house.later(seconds=50)
+        house.hall._attr_current_temperature = 17 + n % 2 / 10
+        house.hall.async_write_ha_state()
+        await hass.async_block_till_done()
+    assert len(tries) == 7 and house.now() == 18 and hass.data[HEAT]._kept == {}
+
+
+async def test_one_that_never_comes_back_is_said_too(hass, cold, monkeypatch):
+    house = await cold()
+    monkeypatch.setattr(guest_heat, "_MOST_TRIES", 3)
+    await house.nana.ask("warmer", HALL)
+    house.hall._attr_available = False
+    house.hall.async_write_ha_state()
+    for _ in range(6):
+        await house.later(minutes=61)
+    assert hass.data[HEAT]._kept == {} and ir.async_get(hass).async_get_issue(DOMAIN, guest_heat.STUCK)
+
+
+async def test_a_hand_on_it_while_it_was_away(hass, cold):
+    """It fails to go back, drops off, and comes back where somebody has set it."""
+    house = await cold()
+    await house.nana.ask("warmer", HALL)
+    house.hall.broken = True
+    await house.later(minutes=61)
+    house.hall._attr_available = False
+    house.hall.async_write_ha_state()
+    await house.later(seconds=30)
+    house.hall.broken, house.hall._attr_available = False, True
+    house.hall.by_hand(16.5)
+    for _ in range(6):
+        await house.later(seconds=50)
+    assert house.now() == 16.5 and hass.data[HEAT]._kept == {}
+
+
+async def test_half_a_degree_by_hand_is_a_hand(hass, cold):
+    """It said it goes in halves, so it wasn't rounding."""
+    house = await cold()
+    house.hall.deaf = True
+    await house.nana.ask("heat", HALL, to=20)
+    house.hall.deaf = False
+    house.hall.by_hand(19.5)
+    await house.later(minutes=61)
+    assert house.now() == 19.5 and hass.data[HEAT]._kept == {}
 
 
 async def test_a_thermostat_that_takes_a_while(hass, cold):
@@ -240,6 +379,8 @@ async def test_one_that_never_hears_is_told_again_at_the_end(hass, cold):
     house.hall.deaf = True
     await house.nana.ask("warmer", HALL)
     await house.later(minutes=61)
+    assert house.hall.did == [20, 18]
+    await house.later(minutes=16)  # long enough to be sure
     assert house.hall.did == [20, 18] and hass.data[HEAT]._kept == {}
 
 
@@ -253,7 +394,9 @@ async def test_a_second_change_that_never_happened(hass, cold):
         await house.later(minutes=1)
     house.hall.deaf = False
     await house.later(minutes=61)
-    assert house.now() == 18 and hass.data[HEAT]._kept == {}
+    assert house.now() == 18
+    await house.later(minutes=16)
+    assert hass.data[HEAT]._kept == {}
 
 
 async def test_stopping_between_writing_it_down_and_changing_it(hass, cold, freezer, monkeypatch):

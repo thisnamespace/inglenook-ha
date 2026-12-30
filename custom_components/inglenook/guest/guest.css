@@ -74,3 +74,6 @@ input[type="range"] { flex: 1; min-width: 0; height: 44px; margin: 0; accent-col
 #told { position: fixed; left: 16px; right: 16px; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); max-width: 588px; margin: 0 auto; padding: 14px 18px; border-radius: 14px; background: var(--ink); color: var(--page); text-align: center; visibility: hidden; }
 #told.up { visibility: visible; }
 @media (prefers-reduced-motion: reduce) { .switch::after { transition: none; } }
+.lost p + *, .lost .wide { margin-top: 12px; }
+.lost .digits { margin: 10px 0 2px; font-size: 44px; text-align: center; }
+.lost.stays { position: static; } /* it's tall, and would cover what they came to read */

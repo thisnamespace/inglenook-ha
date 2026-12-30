@@ -43,6 +43,9 @@ _ANSWER_WITHIN = 15
 _TRY_AGAIN, _TRY_LESS_OFTEN, _QUICK_TRIES, _MOST_TRIES = 60, 15 * 60, 5, 100
 # What a thermostat says when it has only just turned up can be a guess
 _FINDING_ITS_FEET = timedelta(minutes=2)
+# One that never said it had taken in a change could still do it after it has been put back
+_TO_BE_SURE = timedelta(minutes=15)
+_LOOK, _RETRY = "look", "retry"
 STUCK = "guest_heating"  # the repair issue
 _NOT_THERE = ("unavailable", "unknown")
 _SETS_IT = ("set_temperature", "set_hvac_mode", "set_preset_mode", "turn_on", "turn_off", "toggle")
@@ -52,9 +55,13 @@ def _store(hass: HomeAssistant, entry_id: str) -> Store:
     return Store(hass, 1, f"inglenook.{entry_id}.guest_heat", private=True)
 
 
-def _step(state: State) -> float:
+def _says_its_step(state: State) -> float | None:
     step = state.attributes.get("target_temp_step")
-    return float(step) if type(step) in (int, float) and step > 0 else 0.5
+    return float(step) if type(step) in (int, float) and step > 0 else None
+
+
+def _step(state: State) -> float:
+    return _says_its_step(state) or 0.5
 
 
 def _set_to(state: State | None) -> float | None:
@@ -72,11 +79,12 @@ class Heat:
         self._hass, self._options = hass, options
         self._store = _store(hass, entry_id)
         self._kept: dict[str, dict[str, Any]] = {}
-        self._timers: dict[str, Callable[[], None]] = {}
+        self._timers: dict[str, tuple[str, Callable[[], None]]] = {}  # what each is for, and how to stop it
         self._stops: list[Callable[[], None]] = []
         self._watching: Callable[[], None] | None = None
         self._mine: dict[str, str] = {}  # what's being changed from here now, and in whose name
         self._seen: dict[str, datetime | None] = {}  # since when each has been there. None is all along
+        self._starting: set[str] = set()  # about to be put back
         self._stopped = False  # another has taken over from this one
         self._busy = asyncio.Lock()
 
@@ -94,7 +102,7 @@ class Heat:
     @callback
     def async_stop(self) -> None:
         self._stopped = True
-        for stop in [*self._stops, *self._timers.values(), *([self._watching] if self._watching else [])]:
+        for stop in [*self._stops, *(stop for _, stop in self._timers.values()), *([self._watching] if self._watching else [])]:
             stop()
         self._stops, self._timers, self._watching = [], {}, None
 
@@ -124,6 +132,7 @@ class Heat:
                 continue
             kept, now = self._kept.get(entity_id), state.attributes.get("current_temperature")
             step = _step(state)
+            moved = kept is not None and not rules.same(_set_to(state) or 0, kept["before"]["temperature"])
             out.append(
                 {
                     "id": entity_id,
@@ -134,8 +143,8 @@ class Heat:
                     "low": rules.on_a_step(within[0], within, step),
                     "high": rules.on_a_step(within[1], within, step),
                     "step": max(step, 0.5),  # some can do tenths, and that's a lot of pressing
-                    "until": kept["until"] if kept and not kept["back"] else None,
-                    "before": kept["before"]["temperature"] if kept else None,
+                    "until": kept["until"] if kept and moved and not kept["back"] else None,
+                    "before": kept["before"]["temperature"] if kept and moved else None,
                 }
             )
         return out
@@ -160,27 +169,26 @@ class Heat:
             had = self._kept.get(entity_id)
             minutes = self._options.get(CONF_GUESTS, {}).get(CONF_GUEST_MINUTES, rules.MINUTES)
             now, preset = dt_util.utcnow(), state.attributes.get("preset_mode")
+            before = had["before"] if had else {"temperature": was, "mode": state.state, "preset": preset}
+            # Asked for from here, and not known to have been taken in. Being put back is one of them
+            asked = [*had["asked"], *([] if had["settled"] else [had["to"]]), *([had["to"], before["temperature"]] if had["back"] else [])] if had else []
             self._kept[entity_id] = {
                 # What it was before any guest touched it, however often they've changed it since
-                "before": had["before"] if had else {"temperature": was, "mode": state.state, "preset": preset},
+                "before": before, "asked": sorted(set(asked)),
                 "to": to, "was": was, "mode": state.state, "preset": preset, "settled": None, "back": 0,
                 "until": (now + timedelta(minutes=minutes)).isoformat(),
             }
             self._seen[entity_id] = None
+            self._stop_waiting(entity_id)
             ir.async_delete_issue(self._hass, DOMAIN, STUCK)
             await self._save()  # first, so there's no moment when nobody knows what it was
             done = await self._call(entity_id, "set_temperature", temperature=to)
             if self._stopped:
                 return done  # whoever has taken over has read what was written, and looks after it
-            if not done:
-                if had:
-                    self._kept[entity_id] = had
-                else:
-                    self._forget(entity_id)
-                await self._save()
+        # One that says it failed may have done it all the same, so what it was isn't thrown away
         self._watch()
         self._look(entity_id)
-        return done
+        return done or (now_at := _set_to(self._hass.states.get(entity_id))) is not None and rules.same(now_at, to)
 
     async def as_before(self, entity_id: str) -> bool:
         """Sooner than it would have been."""
@@ -189,10 +197,18 @@ class Heat:
     async def _put_back(self, entity_id: str) -> bool:
         """Ask for what it was. It stays written down until the thermostat says it's so."""
         async with self._busy:
+            self._starting.discard(entity_id)
             kept, state = self._kept.get(entity_id), self._hass.states.get(entity_id)
-            if kept is None or self._stopped or state is None or _set_to(state) is None:
+            if kept is None or self._stopped:
                 return False
-            kept["back"] += 1
+            self._stop_waiting(entity_id)
+            kept["back"] += 1  # one that isn't there counts, or there'd be no end to it
+            if not kept["settled"] or kept["asked"]:
+                kept["sure"] = (dt_util.utcnow() + _TO_BE_SURE).isoformat()
+            if state is None or _set_to(state) is None or not self._could_be_ours(kept, entity_id):
+                await self._save()
+                self._look(entity_id)
+                return False
             before = kept["before"]
             preset, done = before["preset"], True
             if preset != state.attributes.get("preset_mode") and preset in (state.attributes.get("preset_modes") or ()):
@@ -211,13 +227,13 @@ class Heat:
                         self._let_go(entity_id, kept)
                         return done
         self._look(entity_id)
-        return done
+        return done or (now := self._hass.states.get(entity_id)) is not None and self._is_back(kept, now)
 
     def _could_be_ours(self, kept: dict[str, Any], entity_id: str) -> bool:
         """While it's being put back it may still say what the guest set, or what it was. A
         preset brings a temperature of its own."""
         now = _set_to(self._hass.states.get(entity_id))
-        return now is None or bool(kept.get("by_preset")) or any(rules.same(now, each) for each in (kept["to"], kept["was"], kept["before"]["temperature"]))
+        return now is None or bool(kept.get("by_preset")) or any(rules.same(now, each) for each in (kept["to"], kept["was"], kept["before"]["temperature"], *kept["asked"]))
 
     @staticmethod
     def _is_back(kept: dict[str, Any], state: State) -> bool:
@@ -279,17 +295,29 @@ class Heat:
         kept, state = self._kept.get(entity_id), self._hass.states.get(entity_id)
         if kept is None or entity_id in self._mine or self._stopped:
             return
-        # One that isn't there is looked at again when it comes back
+        now = dt_util.utcnow()
+        left = (dt_util.parse_datetime(kept["until"]) - now).total_seconds()
         if state is None or state.state in _NOT_THERE or state.state in rules.HEATS and _set_to(state) is None:
             self._seen.pop(entity_id, None)
+            # It's looked at when it comes back, and tried now and then in case it never does
+            if kept["back"] or left <= 0:
+                self._later(entity_id, _TRY_AGAIN if kept["back"] < _QUICK_TRIES else _TRY_LESS_OFTEN, _RETRY)
+            else:
+                self._later(entity_id, left)
             return
-        now = dt_util.utcnow()
+        just_here = entity_id not in self._seen
         since = self._seen.setdefault(entity_id, now)
         new_here = since is not None and now - since < _FINDING_ITS_FEET
-        if kept["back"] and self._is_back(kept, state):
-            self._let_go(entity_id, kept)
-            return
         if kept["back"]:
+            if self._is_back(kept, state):
+                sure = (dt_util.parse_datetime(kept["sure"]) - now).total_seconds() if kept.get("sure") else 0
+                if new_here:
+                    sure = max(sure, (_FINDING_ITS_FEET - (now - since)).total_seconds() + 1)
+                if sure > 0:
+                    self._later(entity_id, sure)
+                else:
+                    self._let_go(entity_id, kept)
+                return
             theirs = state.state not in rules.HEATS or not self._could_be_ours(kept, entity_id)
         else:
             whose = self._whose(kept, state, now)
@@ -303,16 +331,10 @@ class Heat:
             self._later(entity_id, (_FINDING_ITS_FEET - (now - since)).total_seconds() + 1)
         elif theirs:
             self._let_go(entity_id, kept)
-        elif kept["back"] >= _MOST_TRIES:
-            _LOGGER.warning("%s wouldn't go back to what it was before a guest changed it", entity_id)
-            ir.async_create_issue(
-                self._hass, DOMAIN, STUCK, is_fixable=False, severity=ir.IssueSeverity.WARNING, translation_key=STUCK, translation_placeholders={"name": state.name}
-            )
-            self._let_go(entity_id, kept)
-        elif kept["back"]:
-            self._later(entity_id, _TRY_AGAIN if kept["back"] < _QUICK_TRIES else _TRY_LESS_OFTEN, self._try_again)
-        elif (left := (dt_util.parse_datetime(kept["until"]) - now).total_seconds()) <= 0:
-            self._hass.async_create_task(self._put_back(entity_id))
+        elif kept["back"] and not just_here:
+            self._later(entity_id, _TRY_AGAIN if kept["back"] < _QUICK_TRIES else _TRY_LESS_OFTEN, _RETRY)
+        elif kept["back"] or left <= 0:
+            self._start_back(entity_id)
         else:
             self._later(entity_id, left)
 
@@ -320,15 +342,31 @@ class Heat:
         settled = dt_util.parse_datetime(kept["settled"]) if kept["settled"] else None
         temperature = _set_to(state)
         return rules.whose(
-            rules.Set(kept["to"], kept["was"], kept["mode"], kept["preset"]), kept["to"] if temperature is None else temperature,
-            state.state, state.attributes.get("preset_mode"), _step(state), None if settled is None else now - settled,
+            rules.Set(kept["to"], kept["mode"], kept["preset"], (kept["was"], kept["before"]["temperature"]), tuple(kept["asked"])),
+            kept["to"] if temperature is None else temperature,
+            state.state, state.attributes.get("preset_mode"), _says_its_step(state), None if settled is None else now - settled,
         )
 
     @callback
-    def _try_again(self, entity_id: str) -> None:
-        self._look(entity_id)  # it may be back, or somebody else's, by now
-        if entity_id in self._kept:
+    def _start_back(self, entity_id: str) -> None:
+        if entity_id not in self._starting:
+            self._starting.add(entity_id)
             self._hass.async_create_task(self._put_back(entity_id))
+
+    @callback
+    def _try_again(self, entity_id: str) -> None:
+        kept, state = self._kept.get(entity_id), self._hass.states.get(entity_id)
+        if kept is None:
+            return
+        if kept["back"] < _MOST_TRIES:
+            self._start_back(entity_id)
+            return
+        _LOGGER.warning("%s wouldn't go back to what it was before a guest changed it", entity_id)
+        ir.async_create_issue(
+            self._hass, DOMAIN, STUCK, is_fixable=False, severity=ir.IssueSeverity.WARNING, translation_key=STUCK,
+            translation_placeholders={"name": state.name if state else entity_id},
+        )
+        self._let_go(entity_id, kept)
 
     @callback
     def _let_go(self, entity_id: str, kept: dict[str, Any]) -> None:
@@ -339,23 +377,28 @@ class Heat:
         self._watch()
 
     @callback
-    def _later(self, entity_id: str, seconds: float, then: Callable[[str], None] | None = None) -> None:
-        if stop := self._timers.pop(entity_id, None):
-            stop()
+    def _later(self, entity_id: str, seconds: float, what: str = _LOOK) -> None:
+        if what == _RETRY and self._timers.get(entity_id, ("",))[0] == _RETRY:
+            return  # one that says something every minute would never be asked again otherwise
+        self._stop_waiting(entity_id)
 
         @callback
         def now(_now: datetime) -> None:
             self._timers.pop(entity_id, None)
-            (then or self._look)(entity_id)
+            (self._try_again if what == _RETRY else self._look)(entity_id)
 
-        self._timers[entity_id] = async_call_later(self._hass, seconds, now)
+        self._timers[entity_id] = (what, async_call_later(self._hass, seconds, now))
+
+    @callback
+    def _stop_waiting(self, entity_id: str) -> None:
+        if found := self._timers.pop(entity_id, None):
+            found[1]()
 
     @callback
     def _forget(self, entity_id: str) -> None:
         self._kept.pop(entity_id, None)
         self._seen.pop(entity_id, None)
-        if stop := self._timers.pop(entity_id, None):
-            stop()
+        self._stop_waiting(entity_id)
 
     async def _save(self) -> None:
         if not self._stopped:
