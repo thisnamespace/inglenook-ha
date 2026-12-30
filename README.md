@@ -23,7 +23,8 @@ your own calendars and lists, at home. When something has to be looked up, it as
 - **Stickers for chores.** A grown-up says it's done, the child picks the sticker, and enough
   of them earn a present you chose. A frame in their room shows it, and works their lamps.
 - **A page for guests,** on their own phone and only while they're in the house: bedtimes and
-  who to call for a babysitter, the Wi-Fi for a friend. You say yes to each phone, and until when.
+  who to call for a babysitter, the Wi-Fi and the living room lights for a friend. You say
+  yes to each phone, and until when.
 - **Films and apps** on the TVs your Home Assistant already knows about.
 - **Smoke, gas, leak and burglar alarms** sent to your phones, with no AI involved.
 - **It speaks differently to children,** and knows what to say if someone isn't all right.

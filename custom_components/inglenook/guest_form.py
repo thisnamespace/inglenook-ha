@@ -111,7 +111,8 @@ def guests_form(options: Mapping[str, Any]) -> section:
 def worry(options: Mapping[str, Any]) -> str | None:
     """Something that could be meant, and is worth saying once."""
     settings = options.get(CONF_GUESTS, {})
-    if settings.get(CONF_GUESTS_ON) and (settings.get(CONF_GUEST_ALLERGIES) or "").strip() and rules.ALLERGIES not in settings.get(rules.BABYSITTER, ()):
+    typed = settings.get(CONF_GUESTS_ON) and (settings.get(CONF_GUEST_ALLERGIES) or "").strip()
+    if typed and any(rules.ALLERGIES not in settings.get(kind, ()) for kind in (rules.BABYSITTER, rules.GRANDPARENT)):
         return "guests_allergies_not_shown"
     return None
 
