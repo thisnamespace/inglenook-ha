@@ -461,6 +461,8 @@ const FRAMED = `
 .prints { flex: 1; min-height: 0; margin: .4em 0 0; display: flex; justify-content: space-evenly; align-items: center; gap: .6em; }
 .print-of { margin: 0; min-width: 0; max-height: 100%; display: flex; flex-direction: column; padding: .35em .35em .15em; background: #FFFFFF; box-shadow: .12em .28em .45em rgba(40, 20, 5, .45); position: relative; }
 .print-of img { min-height: 0; max-width: 100%; height: 6.6em; object-fit: cover; } .print-of p { font-size: .95em; text-align: center; padding: .2em 0 .1em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* As wide as the picture and not as its title, or a long title makes a letter lose its top */
+.print-of[data-pin] p { width: 0; min-width: 100%; white-space: normal; line-height: 1.1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } .print-of[data-pin] p:empty { display: none; }
 .bay .on { margin: auto; font: 400 1.35em/1.2 "Inglenook Pen", "Inglenook Hand", cursive; }
 .framed .lost { position: absolute; z-index: 2; left: 50%; top: 5.2em; transform: translateX(-50%); padding: .5em .9em; background: #FFE3DC; color: #7A2A12; font-weight: 600; box-shadow: 0 .2em .6em rgba(30, 15, 0, .5); }
 .pegs { flex: none; display: flex; justify-content: space-evenly; height: 10.6em; padding: 0 1em env(safe-area-inset-bottom, 0px); background: #EDE3CE center / cover; }
@@ -545,6 +547,7 @@ function written(words) {
   return el("span", { style: { display: "inline-block", transform: `rotate(${((by % 13) - 6) / 9}deg) translate(${((by % 7) - 3) / 40}em, ${((by % 5) - 2) / 60}em)` } }, words);
 }
 
+const ids = (pins) => pins.map((each) => each.id).join(" ");
 const dayOf = (iso) => new Date(`${iso}T12:00:00`);
 const said = (date, how) => date.toLocaleDateString("en-GB", how);
 
@@ -706,7 +709,7 @@ class InglenookBoard extends HTMLElement {
     else if (what.page === "timers") this._setTimer();
     else {
       const page = PAGES.findIndex((name) => name.toLowerCase() === what.page);
-      this._open(page > 0 && (this._board?.pins || PAGES[page] !== "Pinned") ? page : 0);
+      this._open(page > 0 && (this._board?.pins || this._pinned().length || PAGES[page] !== "Pinned") ? page : 0);
     }
   }
 
@@ -1209,9 +1212,23 @@ class InglenookBoard extends HTMLElement {
 
   // --- pinned photos --------------------------------------------------------
 
+  /** All that's up: what somebody pinned here, then what came from a phone. A phone's has the last
+   *  day it's up, which isn't a day that anything is on. Home takes those down. If home can't be
+   *  reached, this does, once that day has gone by this screen's own clock. */
+  _pinned() {
+    const now = new Date(Date.now());
+    const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+    const theirs = (this._board?.from_phones ?? []).filter((each) => !this._lost || !each.until || each.until >= today);
+    return [...(this._board?.pins ?? []), ...theirs.map((each) => ({ ...each, phone: true }))];
+  }
+
+  _named(pinned) {
+    return pinned.title || "A picture somebody pinned";
+  }
+
   /** A picture, filled in once it has been fetched as the person signed in. */
   _photo(pinned) {
-    const image = el("img", { alt: `Photo: ${pinned.title}` });
+    const image = el("img", { alt: pinned.phone ? this._named(pinned) : `Photo: ${pinned.title}` });
     if (!this._photos.has(pinned.id)) {
       const wanted = this._hass.fetchWithAuth(`/api/inglenook/pins/${encodeURIComponent(pinned.id)}`)
         .then((reply) => (reply.ok ? reply.blob() : Promise.reject(new Error("gone"))))
@@ -1224,7 +1241,7 @@ class InglenookBoard extends HTMLElement {
   }
 
   _tidyPhotos() {
-    const up = new Set((this._board.pins ?? []).map((pinned) => pinned.id));
+    const up = new Set(this._pinned().map((pinned) => pinned.id));
     for (const [id, photo] of this._photos) {
       if (up.has(id)) continue;
       this._photos.delete(id);
@@ -1237,6 +1254,10 @@ class InglenookBoard extends HTMLElement {
     if (!pinned.day) return "";
     const days = Math.round((dayOf(pinned.day) - dayOf(this._board.days[0].date)) / 86_400_000);
     return days === 0 ? "Today" : days === 1 ? "Tomorrow" : said(dayOf(pinned.day), { weekday: "short", day: "numeric", month: "short" });
+  }
+
+  _upUntil({ until }) {
+    return until ? `Up until ${said(dayOf(until), { weekday: "short", day: "numeric", month: "short" })}` : "From a phone";
   }
 
   async _choose(file) {
@@ -1407,11 +1428,13 @@ class InglenookBoard extends HTMLElement {
 
   _look() {
     const { pinned, sure } = this._looking;
-    return el("div", { class: "over", role: "dialog", "aria-label": pinned.title },
-      el("div", { style: { textAlign: "center" } }, el("h1", { style: { fontSize: "28px", lineHeight: "34px" } }, pinned.title), el("p", {}, this._when(pinned))),
+    // Anybody in the room could touch this. One from a phone comes down only from a phone, or in Home
+    // Assistant's settings
+    return el("div", { class: "over", role: "dialog", "aria-label": this._named(pinned) },
+      pinned.title ? el("div", { style: { textAlign: "center" } }, el("h1", { style: { fontSize: "28px", lineHeight: "34px" } }, pinned.title), el("p", {}, this._when(pinned))) : null,
       this._photo(pinned),
       el("div", { class: "buttons" },
-        this._hass.onTheWall ? null : el("button", { type: "button", class: "plain", "data-key": "down", onclick: () => {
+        this._hass.onTheWall || pinned.phone ? null : el("button", { type: "button", class: "plain", "data-key": "down", onclick: () => {
           if (sure) this._unpin(pinned);
           else { this._looking.sure = true; this._draw(); }
         } }, sure ? "Yes, take it down and delete it" : "Take it down"),
@@ -1457,6 +1480,7 @@ class InglenookBoard extends HTMLElement {
     if (at) this.shadowRoot.querySelector(`[data-key="${CSS_escape(at)}"]`)?.focus();
     const body = this.shadowRoot.querySelector(".body");
     if (body) body.scrollTop = scrolled;
+    this._up = ids(this._pinned()); // so one that this screen takes down by itself goes at once
     this._fit();
     this._count();
     this._clock();
@@ -1474,8 +1498,8 @@ class InglenookBoard extends HTMLElement {
       const second = this.shadowRoot.querySelector(".second");
       if (second) second.style.animationDelay ||= `-${now.getSeconds()}s`;
     }
-    const pins = this._board?.pins ?? [];
-    if (this.shadowRoot.querySelector(".cork, .scene, .framed") && pins.length > 1 && this._turn !== `${Math.floor(Date.now() / TURN_MS) % pins.length} ${pins.length}`) this._draw();
+    const pins = this._pinned();
+    if (this.shadowRoot.querySelector(".cork, .scene, .framed") && (this._up !== ids(pins) || pins.length > 1 && this._turn !== `${Math.floor(Date.now() / TURN_MS) % pins.length} ${pins.length}`)) this._draw();
     // Midnight here. Going by whether the two dates match would never stop, on a tablet
     // whose own date is wrong
     if (this._date && this._date !== now.toDateString()) this._soon();
@@ -1516,7 +1540,7 @@ class InglenookBoard extends HTMLElement {
   _cork() {
     // The button is beside the board and not around it, or a screen reader would say
     // only the button's name and nothing of the day
-    const cork = el("div", { class: "cork", onclick: (event) => this._open(this._touched(event)) });
+    const cork = el("div", { class: "cork", onclick: (event) => this._tapped(event) });
     const wake = el("button", { type: "button", class: "wake", "data-key": "wake", "aria-label": "Use the family screen" });
     cork.style.backgroundImage = `url(${this._files}/cork.webp${NEW})`;
     const board = el("div", { class: "board" });
@@ -1527,7 +1551,7 @@ class InglenookBoard extends HTMLElement {
       return cork;
     }
     const [today, ...later] = this._board.days;
-    const pins = this._board.pins ?? [];
+    const pins = this._pinned();
     // Held upright, there's an empty place beside the shopping, and none under the menu
     const upright = window.innerHeight >= window.innerWidth;
     const day = (most) => this._real("section", "sheet page", "page", { tilt: -0.7, "data-page": 0 }, this._pin(0), el("div", { class: "clip fit ink" }, el("h2", {}, this._sky(today), "Today", el("span", { class: "when" }, ` ${said(dayOf(today.date), { weekday: "short", day: "numeric" })}`)), el("div", { class: "lines" }, this._today(today, most))));
@@ -1550,7 +1574,7 @@ class InglenookBoard extends HTMLElement {
    *  marked, is worked out at home. */
   _scene({ scene, party, title, days: special }) {
     const { days, chores, shopping, has_meals: meals } = this._board;
-    const pins = this._board.pins ?? [];
+    const pins = this._pinned();
     const picture = (node, name) => { node.style.setProperty?.("--view", `url(${this._files}/seasons/${name}.webp${NEW})`); return node; };
     const list = (name, page, found, boxes) => found.length ? el("section", { "data-page": page }, el("h2", {}, name), el("div", { class: "fit" }, this._glance(found, 9, boxes))) : null;
     const day = (each, number) => {
@@ -1562,7 +1586,7 @@ class InglenookBoard extends HTMLElement {
         el("div", { class: "fit" }, this._few(events, 5, (event) => el("div", {}, el("time", {}, event.time ?? "All day"), " ", event.who.length ? el("b", { style: { color: WHO[same(event.who[0]) % WHO.length] } }, event.who.join(" and ")) : null, " ", el("br"), event.title))),
         meals ? el("p", { class: "dinner", "data-page": 2 }, el("span", {}, "Dinner"), el("b", {}, each.meals.join(", ") || "Not planned"), this._uses(each)) : null);
     };
-    return el("div", { class: `scene ${scene}${party ? " partying" : ""}`, onclick: (event) => this._open(this._touched(event)) },
+    return el("div", { class: `scene ${scene}${party ? " partying" : ""}`, onclick: (event) => this._tapped(event) },
       picture(el("header", { class: "view" }, party ? picture(el("div", { class: "party", "aria-hidden": "true" }), "birthday") : null,
         el("h1", {}, title), el("p", { class: "dates" }, el("span", {}, covers(days)), el("time", { class: "clock" })),
         this._lost ? el("p", { class: "lost", role: "status" }, "Can’t reach home, so this may be out of date") : null,
@@ -1584,7 +1608,7 @@ class InglenookBoard extends HTMLElement {
   /** Resting as a framed board: a labelled box for everything, and who's home underneath. */
   _framed({ title, days: special }) {
     const { days, chores, shopping, soon = [], hooks = [], has_meals: meals } = this._board;
-    const pins = this._board.pins ?? [];
+    const pins = this._pinned();
     const file = (name) => `${this._files}/framed/${name}.webp${NEW}`;
     const wooden = (kind) => { const piece = el("i", { class: kind, "aria-hidden": "true" }); piece.style.backgroundImage = `url(${file(kind)})`; return piece; };
     const dressing = (name) => el("img", { class: "dressing", alt: "", src: file(name) });
@@ -1621,7 +1645,7 @@ class InglenookBoard extends HTMLElement {
     const small = window.innerWidth < 600;
     const upright = window.innerHeight >= window.innerWidth;
     const photos = pins.length && !small ? bay("Photos", PINNED, 1.25, el("div", { class: "prints" }, this._two(pins).map((pinned, number) => {
-      const print = el("figure", { class: "print-of" }, this._pin(number + 1), this._photo(pinned), el("p", { class: "felt" }, [pinned.title, this._when(pinned)].filter(Boolean).join(", ")));
+      const print = el("figure", { class: "print-of", "data-pin": pinned.phone ? pinned.id : null }, this._pin(number + 1), this._photo(pinned), el("p", { class: "felt" }, [pinned.title, this._when(pinned)].filter(Boolean).join(", ")));
       print.style.transform = `rotate(${number ? 3 : -3}deg)`;
       return print;
     }))) : null;
@@ -1629,7 +1653,7 @@ class InglenookBoard extends HTMLElement {
     const playing = player ? bay("On now", PLAYING, 1, player) : null;
     const rows = (upright ? [[2.6, [week]], [1.2, [list, menu]], [1, [notes, photos ?? (small ? null : coming), playing]]] : [[1.32, [week, list, menu]], [1, [coming, notes, photos, playing]]])
       .map(([share, bays]) => [share, bays.filter(Boolean)]).filter(([, bays]) => bays.length);
-    const board = el("div", { class: upright ? "framed upright" : "framed", onclick: (event) => this._open(this._touched(event)) },
+    const board = el("div", { class: upright ? "framed upright" : "framed", onclick: (event) => this._tapped(event) },
       wooden("rail"),
       el("header", { class: "head" }, el("p", { class: "plate" }, el("span", {}, covers(days))), el("h1", { class: "sign" }, title), el("p", { class: "plate" }, el("time", { class: "clock" }))),
       rows.flatMap(([share, bays]) => {
@@ -1668,16 +1692,30 @@ class InglenookBoard extends HTMLElement {
   _shown(pins) {
     const number = Math.floor(Date.now() / TURN_MS) % pins.length;
     this._turn = `${number} ${pins.length}`;
-    return el("figure", { class: "shown", "data-page": PINNED }, this._photo(pins[number]), el("p", {}, [pins[number].title, this._when(pins[number])].filter(Boolean).join(", ")));
+    return el("figure", { class: "shown", "data-page": PINNED, "data-pin": pins[number].phone ? pins[number].id : null }, this._photo(pins[number]), el("p", {}, [pins[number].title, this._when(pins[number])].filter(Boolean).join(", ")));
   }
 
   /** The page for whatever was touched: the shopping note opens the whole shopping list. The
    *  button that wakes the board covers it all, so this looks underneath. From a keyboard, or
    *  on bare cork, it's today. */
-  _touched({ clientX, clientY, detail }) {
-    if (!detail) return 0;
+  _touched(event) {
+    return Number(this._under(event, "data-page") ?? 0);
+  }
+
+  _under({ clientX, clientY, detail }, what) {
+    if (!detail) return null;
     const under = this.shadowRoot.elementsFromPoint?.(clientX, clientY) ?? [];
-    return Number(under.map((each) => each.closest("[data-page]")).find(Boolean)?.getAttribute("data-page") ?? 0);
+    return under.map((each) => each.closest(`[${what}]`)).find(Boolean)?.getAttribute(what) ?? null;
+  }
+
+  /** A picture from a phone opens bigger straight away. Anything else opens its page. */
+  _tapped(event) {
+    const [page, its] = [this._touched(event), this._under(event, "data-pin")];
+    this._open(page);
+    const pinned = its && this._pinned().find((each) => each.id === its);
+    if (!pinned) return;
+    this._looking = { id: its, pinned };
+    this._draw();
   }
 
   _dial() {
@@ -1714,7 +1752,7 @@ class InglenookBoard extends HTMLElement {
     const number = Math.floor(Date.now() / TURN_MS) % pins.length;
     const pinned = pins[number];
     this._turn = `${number} ${pins.length}`;
-    return el("div", { class: "flyers" }, this._real("figure", "flyer", "photo", { tilt: TILTS[number % TILTS.length], "data-page": PINNED },
+    return el("div", { class: "flyers" }, this._real("figure", "flyer", "photo", { tilt: TILTS[number % TILTS.length], "data-page": PINNED, "data-pin": pinned.phone ? pinned.id : null },
       this._pin(number + 2), this._photo(pinned), el("p", { class: "felt" }, [pinned.title, this._when(pinned)].filter(Boolean).join(", "))), beside);
   }
 
@@ -1788,7 +1826,7 @@ class InglenookBoard extends HTMLElement {
 
   _app() {
     const board = this._board;
-    const has = PAGES.map((_, page) => page).filter((page) => page === this._page || ((page !== PINNED || board?.pins) && (page !== PLAYING || this._playing.length) && (page !== STICKERS || this._sheet) && (page !== GUESTS || this._desk?.may)));
+    const has = PAGES.map((_, page) => page).filter((page) => page === this._page || ((page !== PINNED || board?.pins || this._pinned().length) && (page !== PLAYING || this._playing.length) && (page !== STICKERS || this._sheet) && (page !== GUESTS || this._desk?.may)));
     const go = (page) => () => this._open(page);
     const beside = (by) => this._open(has[Math.max(0, Math.min(has.length - 1, has.indexOf(this._page) + by))]);
     const app = el("div", { class: "app" },
@@ -1853,10 +1891,10 @@ class InglenookBoard extends HTMLElement {
     if (this._page === STICKERS) return this._sheet.view();
     if (this._page === GUESTS) return this._desk?.view() ?? null;
     return [
-      ...(board.pins ?? []).map((pinned) => el("button", { type: "button", class: "photo", "data-key": pinned.id, onclick: () => { this._looking = { id: pinned.id, pinned }; this._draw(); } },
-        this._photo(pinned), el("span", {}, pinned.title), el("span", {}, this._when(pinned) || "No date"))),
-      el("section", { class: "group" }, el("p", { class: "empty" }, "A flyer, a school letter or a drawing. On a phone, open this page there to take the photo."),
-        this._hass.onTheWall ? null : el("button", { type: "button", class: "strong", "data-key": "new", style: { marginTop: "12px" }, onclick: () => { this._form = { title: "", day: "" }; this._draw(); this._inUse(); } }, "Pin a photo")),
+      ...this._pinned().map((pinned) => el("button", { type: "button", class: "photo", "data-key": pinned.id, onclick: () => { this._looking = { id: pinned.id, pinned }; this._draw(); } },
+        this._photo(pinned), el("span", {}, this._named(pinned)), el("span", {}, pinned.phone ? this._upUntil(pinned) : this._when(pinned) || "No date"))),
+      board.pins ? el("section", { class: "group" }, el("p", { class: "empty" }, "A flyer, a school letter or a drawing. On a phone, open this page there to take the photo."),
+        this._hass.onTheWall ? null : el("button", { type: "button", class: "strong", "data-key": "new", style: { marginTop: "12px" }, onclick: () => { this._form = { title: "", day: "" }; this._draw(); this._inUse(); } }, "Pin a photo")) : null,
     ];
   }
 }
