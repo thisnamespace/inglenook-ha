@@ -22,7 +22,7 @@ _MOST_BRACKETS = 20  # in an envelope, which needs one
 DRIFT = 10 * 60  # seconds a phone's clock and home's may be apart
 MOST_COUNT = 2**53 - 1  # the biggest whole number every kind of JSON agrees about
 
-KINDS = ("link", "fridge", "changes", "leave", "things", "control", "ready", "secure", "automations", "steps", "charts", "spoken", "visitors", "logos", "abilities", "do")
+KINDS = ("link", "fridge", "changes", "leave", "things", "control", "ready", "secure", "automations", "steps", "charts", "spoken", "visitors", "logos", "pin", "abilities", "do")
 
 BAD, CLOCK, CODE, NOT_LINKED, OUTSIDE = "bad_message", "clock", "code_ended", "not_linked", "outside"
 NOT_ALLOWED, COUNTER, TOO_BIG, OTHER_VERSION, SLOW_DOWN = "not_allowed", "counter", "too_big", "version", "slow_down"

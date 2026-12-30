@@ -21,7 +21,8 @@ from custom_components.inglenook.link_seal import TO_HOME, TO_PHONE, HomeKeys, N
 KEPT = json.loads((Path(__file__).parent / "home_link_vectors.json").read_text())
 HOME, PHONE = (HomeKeys(*(bytes.fromhex(KEPT[whose][key]) for key in ("seal", "sign"))) for whose in ("home", "phone"))
 VECTORS = {each["envelope"]["kind"]: each for each in KEPT["vectors"]}
-SIZES = {"link": 169, "fridge": 701, "changes": 459, "control": 105, "secure": 148, "charts": 121, "spoken": 323, "visitors": 135, "logos": 90}
+SIZES = {"link": 169, "fridge": 701, "changes": 459, "control": 105, "secure": 148, "charts": 121, "spoken": 323, "visitors": 135, "logos": 90, "pin": 478}
+MADE_AGAIN = [kind for kind in SIZES if "once" in VECTORS[kind]]  # the rest came without the one-time key they were sealed with
 
 
 def _open(way, envelope, *, box=None, **more):
@@ -51,7 +52,7 @@ def test_it_opens_and_says_what_it_should(kind):
     link_message.read_json(said)
 
 
-@pytest.mark.parametrize("kind", SIZES)
+@pytest.mark.parametrize("kind", MADE_AGAIN)
 def test_the_same_bytes_are_made_again(kind):
     """HPKE by hand, with the one-time key they used: the lengths, labels and order are RFC 9180's."""
     its = VECTORS[kind]
@@ -99,6 +100,10 @@ def test_what_must_not_open(kind):
         about = header(way, *(envelope[key] for key in ("kind", "phone", "n", "t")))
         with pytest.raises(NotOpened):
             (HOME if way == TO_HOME else PHONE).open(bytes(changed), about)
+
+
+def test_only_the_picture_came_without_its_one_time_key():
+    assert set(SIZES) - set(MADE_AGAIN) == {"pin"}
 
 
 def test_what_was_asked_aloud_is_sealed_again_inside():

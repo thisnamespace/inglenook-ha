@@ -10,9 +10,10 @@ PLAIN = frozenset({LIGHT, MUSIC, HEATING, BLIND, SCENE})  # ticked by kind, and 
 GUARDED = frozenset({LOCK, GARAGE, ALARM})  # ticked one by one, and need a pass each time
 AUTOMATIONS = "automations"
 CHARTS, SPOKEN, VISITORS, LOGOS = "charts", "spoken", "visitors", "logos"  # link_extras.py
+PIN = "pin"  # phone_pins.py
 SERVICES, PHOTOS = "services", "photos"  # two ticks for what a phone asks for as one thing (abilities.py)
 ABILITIES = ("abilities", "do")
-EXTRAS = (CHARTS, SPOKEN, VISITORS, LOGOS, SERVICES, PHOTOS)
+EXTRAS = (CHARTS, SPOKEN, VISITORS, LOGOS, PIN, SERVICES, PHOTOS)
 
 
 def also(kinds: frozenset[str]) -> list[str]:

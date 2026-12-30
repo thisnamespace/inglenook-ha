@@ -2,7 +2,7 @@
 
 How the family's app and Inglenook talk at home, version 1. `tools/pretend_phone` is the app's
 half of this page as a small Python program, and shares no code with the integration.
-`tests/home_link_vectors.json` holds eight finished messages, with the invented keys that open them.
+`tests/home_link_vectors.json` holds ten finished messages, with the invented keys that open them.
 
 In short: an administrator shows a code in Home Assistant and the app scans it. The phone says that
 it's linked, and the administrator says yes. From then on each side seals its messages to the
@@ -22,13 +22,16 @@ sign-in can work every lock.
   visitor.** Each is ticked for that phone too, and `things` says which in `also`.
 - **Collect company logos** to show beside bills, if that's ticked for it. Home gets them from the
   companies' own websites.
-- **Ask the family's own services,** if it's ticked for that: what to watch, what's coming up, how downloads are
-  doing, scripts the owner has picked, and photos they share. Nothing changes until an adult has
-  read what it does on that phone, and then tapped.
+- **Ask the family's own services,** if it's ticked for that: what to watch, what's coming up, how
+  downloads are doing, scripts the owner has picked, and photos they share. Nothing changes until an
+  adult has read what it does on that phone, and then tapped.
+- **Pin a picture to the screens it names,** and take down any that a phone pinned, if that's ticked
+  for it.
 - **Pass on steps** between two adults' phones. Home holds a sealed envelope in memory and can't
   open it.
-- **Never:** cameras, ovens and hobs, sirens, switches or TVs, or a script that works anything in the house. A scene may include a TV or a
-  plug, but not a way into the house, an alarm or anything that cooks. A child's phone works nothing.
+- **Never:** cameras, ovens and hobs, sirens, switches or TVs, or a script that works anything in
+  the house. A scene may include a TV or a plug, but not a way into the house, an alarm or anything
+  that cooks. A child's phone works nothing.
 
 A room speaker still can't touch a lock, a garage door or the alarm, whoever's speaking.
 
@@ -40,7 +43,7 @@ JSON as text, in a square code and beside it to copy. At most 1,000 characters.
 | --- | --- |
 | `inglenook`, `v` | `"home-link"` and `1` |
 | `name` | what to call this home |
-| `address` | scheme, host and port. A private IPv4 address, one in 100.64.0.0/10, or a name ending `.local` |
+| `address` | scheme, host and port. A private IPv4 address, one in 100.64.0.0/10, or a name ending `.local`. It's the one in Home Assistant's settings, or else the one the administrator has open in their browser |
 | `away` | may be left out. A 100. address to try when the first doesn't answer |
 | `seal`, `sign` | home's two public keys, X25519 and Ed25519. How the phone knows home from then on |
 | `code` | 16 random bytes, good for one phone |
@@ -118,6 +121,7 @@ A refusal isn't sealed or signed, so a phone never deletes anything because of o
 | `logos` | one of `list`, `from` or `find` | `logos`, `next`, and `ready` and `of` |
 | `abilities` | `from` | `list`, `people`, `next`, `of` |
 | `do` | `id`, `v`, `with`, `from`, and `once` and `undo` for a change | `show`, `next`, and `result` |
+| `pin` | nothing, or `once`, `do` and what it's for. Or `do` of `picture`, and `id` | `pins`, `screens`, `most`, and `result`. Or `picture` |
 
 **The fridge.** Events and meals are whole lists, and replace what that phone sent before. Chores and
 shopping are only what's changed, and the newest `at` wins. A part that isn't in `parts` is deleted.
@@ -166,6 +170,23 @@ That does say where somebody spends, so home answers and forgets.
   there's none.
 - The set is in Home Assistant's `.cache` folder, which backups leave out. It goes when no phone is
   ticked for it.
+
+**`pin`** puts a picture on the screens. `put` has an `id` that the phone makes (`pin-` and a lower case
+UUID), `jpeg`, and maybe a `title` of up to 40 characters, `until`, the last day it's up, and
+`screens`. The same `id` with a new `once` replaces it, and the old one stays up until the new one is
+ready. `take_down` has the `id`. `picture` gives one back, as home drew it.
+
+- `screens` lists the ones there are: `family-screen` for people who are signed in, and a room's own id
+  for the wall screens there. It's empty while the family screen is off, and then nothing can go up. If
+  one that's named isn't there, nothing goes up on any of them.
+- A picture is a JPEG of at most 180,000 bytes and 1,600 dots each way. That's looked at before it's
+  unpacked. It's drawn again from its pixels, and what was sent isn't kept.
+- `why` is `full`, `too_big`, `not_a_picture`, `not_allowed`, `not_clear`, `doing`, or `failed` when
+  home couldn't save it. Nothing has changed after any of them.
+- One comes down at the first midnight after `until`, by home's clock. It also comes down when its phone
+  goes, or when it's on no screen that's still there. The file is deleted.
+- `pins` has only what phones have pinned. What somebody pinned at the screen itself isn't mentioned.
+- A picture reaches a wall screen over that screen's own link, and only one it's for.
 
 **`abilities` and `do`.** An ability is something the home can do, described as data: a name, a line
 that says what it does, a few phrases that ask for it, and what it has to be told. So the app names no

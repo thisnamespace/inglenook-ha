@@ -133,8 +133,9 @@ class ScreenConnection:
 
     user = None
 
-    def __init__(self, hass: HomeAssistant, send: Callable[[dict[str, Any]], None]) -> None:
+    def __init__(self, hass: HomeAssistant, send: Callable[[dict[str, Any]], None], room: str) -> None:
         self._hass, self._send = hass, send
+        self.room = room  # its link's own, whatever the page asks for
         self.subscriptions: dict[int, Callable[[], Any]] = {}
         self.last_id = 0
 
@@ -256,7 +257,7 @@ class ScreenSocket(HomeAssistantView):
                     await socket.send_str(json.dumps(message, default=str))
 
             sending = hass.async_create_background_task(pass_on(), "inglenook screen")
-            connection = ScreenConnection(hass, send)
+            connection = ScreenConnection(hass, send, room)
             send({"type": "ready", "room": room, "age": self._age})  # so an old page knows to load again
             async for message in socket:
                 if message.type is not WSMsgType.TEXT:
@@ -290,7 +291,7 @@ class ScreenSocket(HomeAssistantView):
         if kind == _LISTEN:
             connection.stop()  # once is enough for one screen
         if kind == _PHOTO:
-            path = await self._photo(hass, str(msg.get("pin")))
+            path = await self._photo(hass, str(msg.get("pin")), room)
             raw = await hass.async_add_executor_job(path.read_bytes) if path else None
             connection.send_result(msg["id"], raw and base64.b64encode(raw).decode())
             return

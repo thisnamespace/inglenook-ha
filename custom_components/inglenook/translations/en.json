@@ -267,11 +267,13 @@
             "data": {
               "on": "Allow linked phones",
               "spoken_rooms": "Rooms whose questions adults' phones can read",
-              "who_counts": "Who counts as being in"
+              "who_counts": "Who counts as being in",
+              "take_down": "Take these pictures down now"
             },
             "data_description": {
               "spoken_rooms": "Every phone you tick for it can read some of the questions asked in these rooms, with the answers. **Tell everyone who lives here before you pick one.** Only sums, cooking, sport, the weather, what's on TV, spelling and jokes are kept, and nothing else. Leave it empty to keep nothing. Children's rooms can't be picked. Without a voice sensor it can't tell a child's voice in a shared room. After anyone says something worrying, nothing is kept for an hour, but words can be missed. \"Forget that\" deletes the last one.",
-              "who_counts": "For automations that wait for the first of you to come in or the last to go out. Pick everyone who should count. Each needs something that tells Home Assistant where they are. If one of them can't be reached, the home isn't taken to be empty. Left empty, no phone can make one like that. Where anyone is never goes to the phones."
+              "who_counts": "For automations that wait for the first of you to come in or the last to go out. Pick everyone who should count. Each needs something that tells Home Assistant where they are. If one of them can't be reached, the home isn't taken to be empty. Left empty, no phone can make one like that. Where anyone is never goes to the phones.",
+              "take_down": "These were pinned to the family's screens from a phone. What you tick here comes down when you press Submit, and its picture is deleted."
             }
           },
           "services": {
@@ -461,6 +463,7 @@
         "spoken": "Reading what was asked aloud, in the rooms you've picked",
         "visitors": "Keeping a room warm for a visitor",
         "logos": "Company logos, which home gets from each company's own website",
+        "pin": "Pinning pictures to the family's screens, and taking them down",
         "services": "Asking your own services: what to watch, what's coming up, downloads, and scripts you've picked",
         "photos": "Your shared photos: finding them, albums, and questions about them"
       }
@@ -600,7 +603,7 @@
           "data_description": {
             "person": "Pick a name or type one. It's how their two devices are known to be one person's.",
             "adult": "Only an adult's phone can hear about changes at home, or be allowed to control anything.",
-            "address": "Pick the ordinary one if in doubt. One that starts with 100 is your private network. It works while they're out as well, but only while that's switched on, on the phone."
+            "address": "The first is best if in doubt. One that starts with 100 is your private network. It works while they're out as well, but only while that's switched on, on the phone."
           }
         },
         "scan": {
@@ -630,7 +633,7 @@
             "things": "With a tap and Face ID each time"
           },
           "data_description": {
-            "kinds": "Lights, music, heating, blinds and scenes go straight away, and only what's shown to Assist is included. Heating keeps to your limits. A scene may change lights, blinds, heating, TVs, fans and plugs, but never a way into the house, an alarm or anything that cooks.\n\nCompany logos are for the app to show beside bills. Home gets the app's whole list of companies, so that says nothing about where you spend. If somebody asks for one more, that company sees your internet address, and home keeps no record of it.",
+            "kinds": "Lights, music, heating, blinds and scenes go straight away, and only what's shown to Assist is included. Heating keeps to your limits. A scene may change lights, blinds, heating, TVs, fans and plugs, but never a way into the house, an alarm or anything that cooks.\n\nCompany logos are for the app to show beside bills. Home gets the app's whole list of companies, so that says nothing about where you spend. If somebody asks for one more, that company sees your internet address, and home keeps no record of it.\n\nA pinned picture goes on the screens chosen on the phone, where anyone in the room can see it, visitors included. A phone with this ticked can take down what any phone pinned. If you untick it, what's up stays until its last day.",
             "things": "These needn't be shown to Assist. A door or a gate counts as a garage door here. A group works only if everything in it is ticked too. An alarm that needs a code uses the one kept in Home Assistant's own settings for that alarm."
           }
         }
