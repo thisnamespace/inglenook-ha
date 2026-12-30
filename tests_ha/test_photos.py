@@ -68,7 +68,7 @@ class Service:
 
     async def answer(self, request):
         path, how = request.match_info["path"], request.method
-        sent = await request.json() if request.can_read_body else None
+        sent = json.loads(said) if (said := await request.text()) else None
         assert request.headers["x-api-key"] == "a-key"
         self.asked.append((how, path, sent))
         if self.slow and path == "search/metadata":

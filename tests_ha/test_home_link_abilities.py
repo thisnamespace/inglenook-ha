@@ -363,7 +363,7 @@ async def test_words_that_look_something_up(hass, scripts, words):
     """Wherever they are, even with no word in them for a door."""
     fields = {"title": {}}
     for config in (
-        {"sequence": _says(words)}, {"variables": {"v": words}, "sequence": _says("{{ v }}")}, {"sequence": [{"action": "filmbox.request", "data": {"name": words}}]}, {"sequence": [{"if": words, "then": [OK]}]},
+        {"sequence": _says(words)}, {"variables": {"v": words}, "sequence": _says("{{ v }}")}, {"variables": {"title": words}, "sequence": _says("{{ title }}")}, {"sequence": [{"action": "filmbox.request", "data": {"name": words}}]}, {"sequence": [{"if": words, "then": [OK]}]},
         {"sequence": [{"repeat": {"for_each": words, "sequence": [OK]}}]}, {"sequence": [{"delay": words}, OK]}, {"sequence": [{**OK, "enabled": words}]}, {"sequence": [{"repeat": {"while": [words], "sequence": [OK]}}]},
     ):
         assert await why_not(hass, {"fields": fields, **config}), config

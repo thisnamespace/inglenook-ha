@@ -372,6 +372,10 @@ music, and a TV with a series on. Each
 room has a "Say in" box: type there, and the answer shows under "Heard in". For messages between
 rooms, choose "Pretend voice" as the text-to-speech of the assistant that uses Inglenook.
 
+`tools/pretend_services` goes in the same way, with `pretend_services:`. It's a calendar of programmes on
+the way, three sensors for downloads, and `pretend_services.request_film` for a script to ask, all for a
+linked phone to try. `tools/pretend_photos` has a photo library to go with it.
+
 ## How private
 
 At setup the home picks a level, and the options can go back to one. `levels.py` holds
