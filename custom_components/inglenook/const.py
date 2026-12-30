@@ -140,3 +140,4 @@ CONF_PHONES = "phone_link"
 CONF_PHONES_ON = "on"
 CONF_PHONES_SPOKEN = "spoken_rooms"
 CONF_PHONES_WHO_COUNTS = "who_counts"
+CONF_PHONES_TAKE_DOWN = "take_down"  # what to do now, and never kept

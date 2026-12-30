@@ -56,11 +56,11 @@ from .day import parse_events
 from .household import async_skies
 from .household import ask
 from .persona import DEFAULT_NAME
-from . import link_fridge, link_shared, playing, timers
+from . import link_fridge, link_shared, phone_pins, playing, timers
 from .links import PAGE_URL, Links, ScreenConnection, ScreenPage, ScreenSocket
 from .pins import CannotPin, Pins
 from .detectors import SOUNDING, sounding
-from .planner import DAYS, coming_up, items, week
+from .planner import DAYS, coming_up, items, shown, week
 from .recipes import KEEP_SECONDS, Cooking, Recipe
 from .reminder_words import SNOOZE_MINUTES, on_a_screen
 from .reminders import REMINDERS, RINGING
@@ -85,6 +85,8 @@ _LINKS = f"{DOMAIN}_links"
 _SAID_YES = f"{DOMAIN}_said_yes"  # who has said they may be on a hook
 _AHEAD = 42  # days, for what's coming up
 _OPEN_IN = f"{DOMAIN}_screens_open"  # how many screens are open in each room
+THIS_SCREEN = "family-screen"  # the one for people who are signed in. A room's own id never has a - in it
+_MOST_NAMED = 20
 
 
 def _stamp() -> str:
@@ -129,10 +131,14 @@ async def async_open_screen(hass: HomeAssistant, entry: ConfigEntry) -> None:
     kept = _yes_store(hass, entry.entry_id)
     hass.data[_SAID_YES] = set((await kept.async_load() or {}).get("people", []))
 
+    async def gone(room: str) -> None:
+        await links.forget_room(room)
+        async_dispatcher_send(hass, phone_pins.SCREENS_CHANGED)
+
     @callback
     def room_changed(event: Event) -> None:
         if event.data["action"] == "remove":
-            hass.async_create_task(links.forget_room(event.data["area_id"]))
+            hass.async_create_task(gone(event.data["area_id"]))
 
     entry.async_on_unload(hass.bus.async_listen(ar.EVENT_AREA_REGISTRY_UPDATED, room_changed))
     await panel_custom.async_register_panel(
@@ -236,7 +242,32 @@ async def _read_board(
     if (found := _settings(hass)) is None:
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "The family screen is off")
         return
-    connection.send_result(msg["id"], await async_board(hass, found[0]))
+    now = await async_board(hass, found[0])
+    # Only here, on the way to one screen. What async_board gives is drawn for a TV as well, and
+    # that's an entity
+    if theirs := phone_pins.shown_on(hass, _which(connection)):
+        now["from_phones"] = theirs
+    connection.send_result(msg["id"], now)
+
+
+def _which(connection: Any) -> str:
+    """The screen that's asking: a wall screen by its link's own room, or the one for people who
+    are signed in."""
+    return connection.room if isinstance(connection, ScreenConnection) else THIS_SCREEN
+
+
+async def async_screens(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, str] | None:
+    """Every screen that has a name, by its id: the one for people who are signed in, and each room
+    with a link of its own. A link is known only by its room, so two in the kitchen are one here.
+    None if that can't be told just now. A child's frame isn't one of these."""
+    if not entry.options.get(CONF_SCREEN, {}).get(CONF_SCREEN_ON):
+        return {}
+    links: Links | None = hass.data.get(_LINKS)
+    if links is None:
+        return None
+    areas = ar.async_get(hass)
+    rooms = {each["room"]: shown(area.name, 40) for each in await links.every() if (area := areas.async_get_area(each["room"]))}
+    return dict([(THIS_SCREEN, "Family screen"), *rooms.items()][:_MOST_NAMED])
 
 
 def _look(hass: HomeAssistant, kept: dict[str, Any], today: date, calendars: dict[str, list]) -> dict[str, Any] | None:
@@ -723,12 +754,14 @@ async def _links(
             return
     elif msg["do"] == "remove":
         await links.remove(msg.get("link", ""))
+        async_dispatcher_send(hass, phone_pins.SCREENS_CHANGED)
     connection.send_result(msg["id"], {"links": await links.every(), "path": made and f"{PAGE_URL}#{made}"})
 
 
-async def _photo(hass: HomeAssistant, pin: str) -> Path | None:
+async def _photo(hass: HomeAssistant, pin: str, screen: str) -> Path | None:
+    """One that was pinned at home, or one from a phone if it's for this screen."""
     pins = _pins(hass)
-    path = await pins.photo(pin) if pins else None
+    path = (await pins.photo(pin) if pins else None) or (phone_pins.file_on(hass, pin, screen) if is_on(hass) else None)
     return path if path and await hass.async_add_executor_job(path.is_file) else None
 
 
@@ -771,9 +804,7 @@ class PhotoView(HomeAssistantView):
     name = "api:inglenook:pin"
 
     async def get(self, request: web.Request, pin: str) -> web.StreamResponse:
-        pins = _pins(request.app["hass"])
-        path = await pins.photo(pin) if pins else None
-        if path is None or not await request.app["hass"].async_add_executor_job(path.is_file):
+        if (path := await _photo(request.app["hass"], pin, THIS_SCREEN)) is None:
             return web.Response(status=404)
         return web.FileResponse(path, headers={"Cache-Control": "private, no-store"})
 

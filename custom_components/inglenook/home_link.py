@@ -10,7 +10,8 @@ PLAIN = frozenset({LIGHT, MUSIC, HEATING, BLIND, SCENE})  # ticked by kind, and 
 GUARDED = frozenset({LOCK, GARAGE, ALARM})  # ticked one by one, and need a pass each time
 AUTOMATIONS = "automations"
 CHARTS, SPOKEN, VISITORS, LOGOS = "charts", "spoken", "visitors", "logos"  # link_extras.py
-EXTRAS = (CHARTS, SPOKEN, VISITORS, LOGOS)
+PIN = "pin"  # phone_pins.py
+EXTRAS = (CHARTS, SPOKEN, VISITORS, LOGOS, PIN)
 
 
 @dataclass(frozen=True)

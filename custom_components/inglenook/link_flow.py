@@ -35,6 +35,7 @@ from .const import (
     CONF_PHONE_THINGS,
     CONF_PHONES_ON,
     CONF_PHONES_SPOKEN,
+    CONF_PHONES_TAKE_DOWN,
     CONF_PHONES_WHO_COUNTS,
     DOMAIN,
     PHONE,
@@ -44,19 +45,26 @@ from .home_link import AUTOMATIONS, BLIND, EXTRAS, HEATING, LIGHT, MUSIC, SCENE
 from .home_link_door import RESTORED, Link, Offer, async_addresses, childrens_names, is_private
 from .link_shared import LINK
 from .names import everyone
+from .phone_pins import every_label
 from .planner import shown
 
 _CODE, _ADDRESS = "code", "address"
 KINDS = (LIGHT, MUSIC, HEATING, BLIND, SCENE, AUTOMATIONS, *EXTRAS)
 
 
-def phones_form(kept: Mapping[str, Any]) -> section:
+def phones_form(hass: HomeAssistant, kept: Mapping[str, Any]) -> section:
+    """With the pictures phones have pinned, while there are any. Ticking one takes it down, and
+    isn't kept as a setting."""
+    up = every_label(hass)
     return section(
         vol.Schema(
             {
                 vol.Required(CONF_PHONES_ON, default=kept.get(CONF_PHONES_ON, False)): BooleanSelector(),
                 vol.Optional(CONF_PHONES_SPOKEN, default=kept.get(CONF_PHONES_SPOKEN, [])): AreaSelector(AreaSelectorConfig(multiple=True)),
                 vol.Optional(CONF_PHONES_WHO_COUNTS, default=kept.get(CONF_PHONES_WHO_COUNTS, [])): EntitySelector(EntitySelectorConfig(domain="person", multiple=True)),
+                **({vol.Optional(CONF_PHONES_TAKE_DOWN, default=[]): SelectSelector(
+                    SelectSelectorConfig(options=[SelectOptionDict(value=its, label=label) for its, label in up.items()], multiple=True, mode=SelectSelectorMode.LIST)
+                )} if up else {}),
             }
         ),
         {"collapsed": True},

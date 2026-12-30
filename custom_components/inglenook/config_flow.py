@@ -79,6 +79,7 @@ from .const import (
     CONF_SCENES,
     CONF_PHONES,
     CONF_PHONES_SPOKEN,
+    CONF_PHONES_TAKE_DOWN,
     CONF_SCREEN,
     CONF_SCREEN_CALENDARS,
     CONF_SCREEN_CHORES,
@@ -122,6 +123,7 @@ from .link_flow import PhoneFlow, phones_form
 from .names import guessed
 from .permission import LEARN, MODES, TOPICS
 from .persona import DEFAULT_NAME, valid_name
+from .phone_pins import async_take_down
 from .place_rule import valid_band
 from .season import KINDS
 from .scenes import unsafe_scenes
@@ -569,6 +571,7 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 user_input[CONF_BLOCKED_SITES] = [
                     _site(s) for s in user_input.get(CONF_BLOCKED_SITES, [])
                 ]
+                await async_take_down(self.hass, user_input.get(CONF_PHONES, {}).pop(CONF_PHONES_TAKE_DOWN, []))
                 return self.async_create_entry(title="", data=user_input)
         current = user_input or self.config_entry.options
         schema = vol.Schema(
@@ -659,7 +662,7 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 ),
                 vol.Optional(CONF_SAFETY): _safety_form(self.hass, current.get(CONF_SAFETY, {})),
                 vol.Optional(CONF_GUESTS): guests_form(current),
-                vol.Optional(CONF_PHONES): phones_form(current.get(CONF_PHONES, {})),
+                vol.Optional(CONF_PHONES): phones_form(self.hass, current.get(CONF_PHONES, {})),
             }
         )
         return self.async_show_form(
