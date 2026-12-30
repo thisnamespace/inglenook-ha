@@ -118,3 +118,26 @@ async def _weather(hass: HomeAssistant, start: datetime, tomorrow: bool) -> Weat
             rain=day.get("precipitation_probability"),
         )
     return None
+
+
+# What the sky looks like, by a picture that goes with it
+_SKIES = {
+    "clear-night": "sunny", "sunny": "sunny", "partlycloudy": "part", "cloudy": "cloudy", "fog": "fog", "hail": "snow", "snowy": "snow", "snowy-rainy": "snow",
+    "rainy": "rain", "pouring": "rain", "lightning": "storm", "lightning-rainy": "storm", "windy": "windy", "windy-variant": "windy",
+}
+
+
+async def async_skies(hass: HomeAssistant, entity_id: str | None) -> dict[str, dict[str, Any]]:
+    """Each day's weather from the one picked for the screen, by date. A day it doesn't know
+    is left out, and so is a sky there's no picture for."""
+    if not entity_id:
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for each in (await ask(hass, "weather", "get_forecasts", entity_id, type="daily") or {}).get("forecast") or []:
+        try:
+            day = dt_util.as_local(datetime.fromisoformat(each["datetime"])).date().isoformat()
+            if day not in out and (picture := _SKIES.get(each.get("condition"))):
+                out[day] = {"picture": picture, "high": round(float(each["temperature"]))}
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out

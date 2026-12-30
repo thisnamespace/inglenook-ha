@@ -20,7 +20,7 @@ _TALL, _FOOT, _SIDE = 860, 1608, 168  # the scene, where the lists start, and th
 _BANDS = {"winter": "#DDE8EE", "spring": "#DDEBD6", "easter": "#DDEBD6", "summer": "#F3EBC8", "autumn": "#F1DFC9", "christmas": "#DCE6F1"}
 _MARKS = {
     "birthday": ("#FFE0C9", "#9A2610"), "christmas": ("#FBD9D3", "#9A2610"), "easter": ("#FFEFB5", "#7A3500"),
-    "new_year": ("#E3DCF5", "#4C2F7A"), "halloween": ("#FFDDBD", "#7A3500"), "bonfire": ("#D9DFF2", "#22377A"),
+    "new_year": ("#E3DCF5", "#4C2F7A"), "halloween": ("#FFDDBD", "#7A3500"), "bonfire": ("#D9DFF2", "#22377A"), "festival": ("#CFEDE6", "#0B5A52"),
 }
 
 
@@ -37,7 +37,7 @@ def draw(board: Mapping[str, Any], photos: Sequence[bytes] = ()) -> bytes:
     who = {name: picture._PEOPLE[number % len(picture._PEOPLE)] for number, name in enumerate(picture._names(days))}
     wide = (WIDTH - 2 * _SIDE - 6 * 48) // 7
     for number, day in enumerate(days):
-        _day(pen, day, look["days"].get(day["date"]), who, _SIDE + number * (wide + 48), wide, board["has_meals"])
+        _day(wall, pen, day, look["days"].get(day["date"]), who, _SIDE + number * (wide + 48), wide, board["has_meals"])
     pen.rectangle((0, _FOOT, WIDTH, HEIGHT), fill="#F6DDD0" if look["party"] else _BANDS[look["scene"]])
     left = _SIDE
     for kind, boxes in (("chores", True), ("shopping", False)):
@@ -82,12 +82,13 @@ def _title(wall: "Image.Image", title: str, days: Sequence[Mapping[str, Any]], l
         pen.text((_SIDE, base), _fit(words, size, 1700), ink, _font(size), "ls")
 
 
-def _day(pen: Any, day: Mapping[str, Any], mark: Mapping[str, str] | None, who: Mapping[str, str], left: int, wide: int, meals: bool) -> None:
+def _day(wall: "Image.Image", pen: Any, day: Mapping[str, Any], mark: Mapping[str, str] | None, who: Mapping[str, str], left: int, wide: int, meals: bool) -> None:
     on, top, bottom = date.fromisoformat(day["date"]), _TALL + 44, _FOOT - 26
     if mark:
         pen.rounded_rectangle((left - 26, top - 26, left + wide + 26, bottom), 32, fill=_MARKS[mark["kind"]][0])
     pen.rectangle((left, top, left + wide, top + 9), fill=_INK)
     pen.text((left, top + 84), f"{on:%a} {on.day}", _INK, _font(68), "ls")
+    picture.sky_on(wall, pen, day, left + wide, top + 84, 52, _INK)
     at, events = top + 112, day["events"]
     if mark:
         for line in picture._lines(mark["name"], _font(54), wide, 2):
@@ -96,6 +97,8 @@ def _day(pen: Any, day: Mapping[str, Any], mark: Mapping[str, str] | None, who: 
         at += 8
         if mark["kind"] == "birthday" and mark["name"] != "Birthdays":  # it's the day's own name already
             events = [each for each in events if each["time"] or "birthday" not in each["title"].casefold()]
+        if mark["kind"] == "festival":
+            events = [each for each in events if each["time"] or each["title"] != mark["name"]]
     foot = bottom - 20
     if meals:
         dish = picture._lines(", ".join(day["meals"]) or "Not planned", _font(50), wide, 2)

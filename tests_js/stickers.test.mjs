@@ -216,3 +216,17 @@ test("a page opened while home was restarting finds the stickers later", async (
   await wait(61);
   assert.equal(made._sheet.children[0].name, "Ella");
 });
+
+test("one a day, or one every time", async () => {
+  const toilet = { text: "Big toilet", week: [null, null, "fox", null, null, null, null], many: [0, 0, 3, 0, 0, 0, 0], picture: "bed", often: true };
+  const { press, keyed, did, wait, root } = await sheet({ children: [child({ chores: [toilet, ...child().chores] })] });
+  assert.equal(keyed("chore Big toilet").textContent, "Again, pick another");
+  assert.equal(keyed("chore Feed the cat").textContent, "Change it");
+  assert.match(keyed("day 2 Big toilet").textContent, /×3/);
+  assert.doesNotMatch(keyed("day 2 Feed the cat").textContent, /×/);
+  assert.equal(keyed("often Big toilet").getAttribute("aria-pressed"), "true");
+  press("often Teeth");
+  await wait(1);
+  assert.deepEqual(did(), [["/often", { child: "e", chore: "Teeth", often: true }]]);
+  assert.ok(root);
+});

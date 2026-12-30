@@ -51,6 +51,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pin { position: absolute !important; top: -2.5em; left: 50%; width: 5.3em; height: 5.3em; margin-left: -2.45em; z-index: 1; background: var(--pin) center / contain no-repeat; pointer-events: none; }
 .pin.left { left: 1.6%; } .pin.right { left: 98.4%; }
 
+.sky { float: right; display: inline-flex; align-items: center; gap: .15em; font-size: .82em; letter-spacing: 0; white-space: nowrap; }
+.sky img { width: 1.7em; height: 1.7em; margin: -.35em 0; }
+.page .sky { font-size: .62em; margin-top: .3em; }
+.planner .sky img { width: 1.5em; height: 1.5em; margin: -.2em 0; }
+
 .hang { grid-area: hang; display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; min-width: 0; min-height: 0; container-type: size; }
 .cork.bare { grid-template-columns: minmax(0, 1fr) 9.4em; }
 /* Both with air between them, however short the wall is */
@@ -368,6 +373,7 @@ const SCENE = `
 .seven .new_year { background: #E3DCF5; } .seven .new_year .special { color: #4C2F7A; }
 .seven .halloween { background: #FFDDBD; } .seven .halloween .special { color: #7A3500; }
 .seven .bonfire { background: #D9DFF2; } .seven .bonfire .special { color: #22377A; }
+.seven .festival { background: #CFEDE6; } .seven .festival .special { color: #0B5A52; }
 .under { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2.4em; padding: 1em 3.4em calc(1em + env(safe-area-inset-bottom, 0px)); background: var(--band, #DDE8EE); min-height: 0; }
 .under > section { display: flex; flex-direction: column; min-height: 0; }
 .under h2 { font-size: 1.34em; line-height: 1.2; margin-bottom: .2em; }
@@ -399,6 +405,7 @@ const SCENE = `
   .under .shown { display: none; }
 }
 `;
+const SKIES = { sunny: "Sunny", part: "Some cloud", cloudy: "Cloudy", fog: "Foggy", rain: "Rain", snow: "Snow", storm: "Storms", windy: "Windy" };
 const WHO = ["#A3215B", "#8A4208", "#1F6B3A", "#1D5C94", "#5A3A8C"];
 
 /** An element. Children are other elements or words, and words are only ever text. */
@@ -1367,6 +1374,13 @@ class InglenookBoard extends HTMLElement {
     return thing;
   }
 
+  /** That day's weather: a small picture, and the warmest it'll be. */
+  _sky(day) {
+    const { sky } = day;
+    if (!sky) return null;
+    return el("span", { class: "sky", "aria-label": `${SKIES[sky.picture] ?? ""}, ${sky.high} degrees` }, el("img", { alt: "", src: `${this._files}/weather/${sky.picture}.webp${NEW}` }), `${sky.high}°`);
+  }
+
   _pin(number, where = "") {
     const pin = el("span", { class: `pin ${where}`, "aria-hidden": "true" });
     pin.style.setProperty?.("--pin", `url(${this._files}/real/pin-${PINS[number % PINS.length]}.webp${NEW})`);
@@ -1399,7 +1413,7 @@ class InglenookBoard extends HTMLElement {
     const pins = this._board.pins ?? [];
     // Held upright, there's an empty place beside the shopping, and none under the menu
     const upright = window.innerHeight >= window.innerWidth;
-    const day = (most) => this._real("section", "sheet page", "page", { tilt: -0.7, "data-page": 0 }, this._pin(0), el("div", { class: "clip fit ink" }, el("h2", {}, "Today", el("span", { class: "when" }, ` ${said(dayOf(today.date), { weekday: "short", day: "numeric" })}`)), el("div", { class: "lines" }, this._today(today, most))));
+    const day = (most) => this._real("section", "sheet page", "page", { tilt: -0.7, "data-page": 0 }, this._pin(0), el("div", { class: "clip fit ink" }, el("h2", {}, this._sky(today), "Today", el("span", { class: "when" }, ` ${said(dayOf(today.date), { weekday: "short", day: "numeric" })}`)), el("div", { class: "lines" }, this._today(today, most))));
     const chores = (most) => this._board.chores.length ? this._real("section", "sheet index", "card", { tilt: 0.8, "data-page": 3 }, this._pin(1), el("div", { class: "clip fit ink" }, el("h2", {}, "Still to do"), el("div", { class: "lines" }, this._glance(this._board.chores, most, true)))) : null;
     const shopping = (most) => this._board.shopping.length ? this._real("section", "sheet sticky", "sticky", { tilt: -1.6, "data-page": 4 }, el("div", { class: "clip fit ink" }, el("h2", {}, "Shopping"), this._glance(this._board.shopping, most))) : null;
     if (pins.length) cork.classList.add("showing");
@@ -1426,9 +1440,10 @@ class InglenookBoard extends HTMLElement {
       const mark = special[each.date];
       const events = this._eventsOn(each)
         .filter((event) => number || !event.ends || Date.parse(event.ends) > Date.now())
-        .filter((event) => mark?.kind !== "birthday" || mark.name === "Birthdays" || event.time || !/birthday|b-?day/i.test(event.title)); // it's the day's own name already
+        .filter((event) => mark?.kind !== "birthday" || mark.name === "Birthdays" || event.time || !/birthday|b-?day/i.test(event.title)) // it's the day's own name already
+        .filter((event) => mark?.kind !== "festival" || event.time || event.title !== mark.name);
       return el("section", { class: mark?.kind ?? "", "data-page": number ? 1 : 0 },
-        el("h2", {}, said(dayOf(each.date), { weekday: "short", day: "numeric" })),
+        el("h2", {}, this._sky(each), said(dayOf(each.date), { weekday: "short", day: "numeric" })),
         mark ? el("p", { class: "special" }, mark.name) : null,
         el("div", { class: "fit" }, this._few(events, 5, (event) => el("div", {}, el("time", {}, event.time ?? "All day"), " ", event.who.length ? el("b", { style: { color: WHO[same(event.who[0]) % WHO.length] } }, event.who.join(" and ")) : null, " ", el("br"), event.title))),
         meals ? el("p", { class: "dinner", "data-page": 2 }, el("span", {}, "Dinner"), el("b", {}, each.meals.join(", ") || "Not planned")) : null);
@@ -1483,7 +1498,7 @@ class InglenookBoard extends HTMLElement {
 
   _later(day, number) {
     const events = this._eventsOn(day);
-    const section = el("section", { class: "fit" }, el("h3", { class: "print" }, said(dayOf(day.date), { weekday: "short", day: "numeric" })),
+    const section = el("section", { class: "fit" }, el("h3", { class: "print" }, this._sky(day), said(dayOf(day.date), { weekday: "short", day: "numeric" })),
       this._few(events, 6, (event) => el("p", { class: "ink" }, `${event.time ?? ""} ${event.title}`.trim())));
     section.style.setProperty?.("--day", DAYS[number % DAYS.length]);
     return section;

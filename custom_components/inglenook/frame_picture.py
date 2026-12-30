@@ -189,6 +189,7 @@ def _week(paper: "Image.Image", chores: Sequence[Mapping[str, Any]], today: int)
             x = left + side + across * (day + 0.5)
             if sticker:
                 _put(paper, _sticker(sticker, round(size * 1.12), down + day), x, middle)
+                _times(paper, chore, day, x + size * 0.36, middle + size * 0.34)
             elif day >= today and not chore.get("gone"):
                 space = _resized(_file(f"spaces/{picture}"), round(size * 0.66))
                 _put(paper, space if day == today else _paler(space), x, middle)
@@ -204,9 +205,20 @@ def _today(paper: "Image.Image", chores: Sequence[Mapping[str, Any]], today: int
         _put(paper, _resized(_file("pad"), round(300 * size)), x, 792)
         if sticker := chore["week"][today]:
             _put(paper, _sticker(sticker, round(236 * size), number), x, 784)
+            _times(paper, chore, today, x + 78, 850, 40)
         else:
             _put(paper, _resized(_file(f"spaces/{picture_for(chore['text'], 'chores')}"), round(142 * size)), x, 792)
         _label(paper, chore["text"], x, 934, 42 if few else 36, gap - (60 if few else 16))
+
+
+def _times(paper: "Image.Image", chore: Mapping[str, Any], day: int, x: float, y: float, size: int = 28) -> None:
+    """How many times, when it's more than one."""
+    from PIL import ImageDraw
+
+    if (many := (chore.get("many") or [0] * 7)[day]) > 1:
+        pen, half = ImageDraw.Draw(paper), size * 0.74
+        pen.ellipse((x - half, y - half, x + half, y + half), fill=(236, 72, 92), outline=_CREAM, width=4)
+        pen.text((x, y), str(many), font=_font(size), fill=_CREAM, anchor="mm")
 
 
 def _beads(paper: "Image.Image", got: int, goal: int) -> None:
