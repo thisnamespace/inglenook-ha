@@ -111,7 +111,7 @@ def _finish(wall: "Image.Image", paper: Box, pins: Sequence[str], dressing: str)
     left, top, right, bottom = paper
     for number, colour in enumerate(pins):
         pin = _file(f"real/pin-{colour}").resize((134, 134))
-        wall.paste(pin, ((left if number == 0 and len(pins) > 1 else right) - 50, top - 58), pin)
+        wall.paste(pin, ((left if number == 0 and len(pins) > 1 else right) - (66 if number == 0 and len(pins) > 1 else 50), top - 72), pin)
     piece = _file(f"framed/{dressing}").resize((112, 112))
     wall.paste(piece, (right - 86, bottom - 96), piece)
 
@@ -216,7 +216,7 @@ def _jobs(wall: "Image.Image", pen: Any, found: Sequence[str], box: Box) -> None
     pen.rectangle(box, fill="#2B2D2E")
     middle = (left + right) // 2
     pen.text((middle, top + 78), "don\u2019t forget", _PALE, _font(_SIGN, 86), "mm")
-    wide, high, gap = 340, 176, 36
+    wide, high, gap = (460, 238, 48) if len(found) < 4 else (340, 176, 36)  # a few can be bigger
     across = max(1, (right - left - 40) // (wide + gap))
     down = max(1, (bottom - top - 170) // (high + gap))
     room = across * down
@@ -226,7 +226,8 @@ def _jobs(wall: "Image.Image", pen: Any, found: Sequence[str], box: Box) -> None
     cells = [*kept, None] if len(kept) < len(found) else [*kept]  # the last is how many more
     rows = [cells[n:n + across] for n in range(0, len(cells), across)]
     spare = (bottom - top - 150 - len(rows) * high) // (len(rows) + 1)
-    words = _font(_PEN, 58)
+    line_high = 76 if len(found) < 4 else 56
+    words = _font(_PEN, line_high + 2)
     for number, row in enumerate(rows):
         y = top + 140 + spare + number * (high + spare)
         x = middle - (len(row) * wide + (len(row) - 1) * gap) // 2
@@ -237,7 +238,7 @@ def _jobs(wall: "Image.Image", pen: Any, found: Sequence[str], box: Box) -> None
             note = Image.new("RGBA", (wide, high), _NOTES[(number * across + place) % len(_NOTES)])
             on_it, lines = ImageDraw.Draw(note), picture._lines(text, words, wide - 40, 2)
             for line_number, line in enumerate(lines):
-                on_it.text((wide // 2, high // 2 + 4 + 56 * line_number - 28 * (len(lines) - 1)), line, _INK, words, "mm")
+                on_it.text((wide // 2, high // 2 + 4 + line_high * line_number - line_high // 2 * (len(lines) - 1)), line, _INK, words, "mm")
             note = note.rotate(_LEANS[(number * across + place) % len(_LEANS)], Image.Resampling.BICUBIC, expand=True)
             _shadow(wall, (x + 6, y + 6, x + wide - 6, y + high - 6))
             wall.paste(note, (x - (note.width - wide) // 2, y - (note.height - high) // 2), note)

@@ -90,7 +90,7 @@ from .const import (
     MODELS,
     count_store_key,
 )
-from . import announce_words, board, cameras, family, guard_check, manner, pages, permission as ask_first, recipes, reminder_words, reminders, safety, watch
+from . import announce_words, board, cameras, covers, family, guard_check, manner, message_words, music_words, pages, permission as ask_first, recipes, reminder_words, reminders, safety, watch
 from .alerts import PLAIN, async_alert, async_keep_telling
 from .aloud import ALARM_SOUND, LIFE_AND_LIMB, async_say, is_there, quiet_times, speakers
 from .aloud_words import NOT_ALOUD, fit_to_say, wakes_nobody
@@ -104,6 +104,8 @@ from .follow_ups import KEEP_SECONDS, FollowUps, Turn
 from .hearing import Hearing, heard_at
 from .household import ask as read_from, async_events, async_lists, async_read
 from .little_things import little_thing, say_again
+from .more_by_voice import MoreByVoice
+from .moving import async_may_move, async_meant
 from .names import everyone
 from .persona import DEFAULT_NAME, asks_for_the_day, courtesy, without_name
 from .place_rule import Config, Place, ROOM_REFUSAL, valid_band
@@ -113,6 +115,7 @@ from .routing import (
     decide_after_local,
     is_home_request,
     names_a_device,
+    not_passed_on,
     says_only_it,
     sounds_like_a_command,
     without_lead_in,
@@ -138,6 +141,7 @@ _TICK_SHOPPING = ("HassShoppingListCompleteItem", "HassListCompleteItem")
 Offered = dict[str, tuple[Player, App | Film]]
 OFFER_SECONDS = 60
 MOST_ANNOUNCEMENTS, ANNOUNCE_WITHIN = 6, 600
+REPLY_WITHIN = 5 * 60  # seconds that a room can answer the last message it was sent
 SAME_ALERT, CAN_CALL_OFF = 2 * 60, 15 * 60
 SAY_AGAIN_WITHIN = 2 * 60
 A_DAY = 24 * 60 * 60
@@ -209,7 +213,7 @@ async def _async_brain(hass: HomeAssistant, entry: ConfigEntry) -> Brain:
     return await hass.async_add_executor_job(create)
 
 
-class InglenookConversationEntity(ConversationEntity):
+class InglenookConversationEntity(MoreByVoice, ConversationEntity):
     """A conversation agent that enforces the place rule in code."""
 
     _attr_supported_features = ConversationEntityFeature.CONTROL
@@ -243,6 +247,10 @@ class InglenookConversationEntity(ConversationEntity):
         self._listened_on: dict[str, int] = {}
         # An alarm or reminder that still needs a time, and until when it's waited for
         self._announced: list[float] = []
+        # The room that last sent each room a message, and until when it can be answered.
+        # Never the words
+        self._messages: dict[str, tuple[float, str]] = {}
+        self._answered: dict[str | None, list[float]] = {}
         self._needs_a_time: dict[str, tuple[float, reminder_words.Asked]] = {}
         # "Which one?" and "What should I say?", waiting for the answer
         self._which_one: dict[str, tuple[float, list[reminders.Kept]]] = {}
@@ -297,6 +305,8 @@ class InglenookConversationEntity(ConversationEntity):
             config=config,
             resolve_targets=self._resolve_targets,
             is_place=self._is_place,
+            covers_meant=lambda result: async_meant(self.hass, result),
+            may_move=lambda entity_id: async_may_move(self.hass, entity_id),
         )
 
     async def async_will_remove_from_hass(self) -> None:
@@ -373,7 +383,7 @@ class InglenookConversationEntity(ConversationEntity):
             # A recipe's step may have been turned by touch since
             return self._turn_the_recipe(user_input) or last
         self._last_said.pop(origin, None)
-        urgent = safety.spot(user_input.text)
+        urgent = safety.spot(user_input.text) or self._urgent_in_a_message(user_input)
         if urgent:
             result = await self._handle_urgent(user_input, urgent)
         elif too_long:
@@ -428,12 +438,16 @@ class InglenookConversationEntity(ConversationEntity):
             return camera
         if turned := self._turn_the_page(user_input):
             return turned
+        if skipped := await self._next_episode(user_input):
+            return skipped
         scene = a_scene(user_input.text, self._scene_names())
         if not scene and self._ticked(WATCH) and (tv := await self._answer_about_tv(user_input)):
             return tv
 
         guard = self._guard(self._config(child=bool(self._listener(user_input))))
 
+        if done := await self._blinds_or_fan(user_input) or await self._play_music(user_input):
+            return done
         if both := await self._two_at_once(user_input, chat_log, guard):
             return both
         if shopped := await self._on_the_familys_list(user_input, guard):
@@ -453,6 +467,8 @@ class InglenookConversationEntity(ConversationEntity):
             handled = response.intent
             if handled is not None and handled.intent_type == intent.INTENT_NEVERMIND:
                 self._forget(self._speaker(user_input))
+            if handled is not None and handled.intent_type == intent.INTENT_SET_POSITION and response.response_type is not intent.IntentResponseType.ERROR:
+                response.async_set_speech(covers.now_at(handled.slots["position"]["value"]))
             if self._listener(user_input):
                 self._remember_who_asked(user_input, handled)
                 self._soften(response)
@@ -466,13 +482,16 @@ class InglenookConversationEntity(ConversationEntity):
                 return music
             if reminder_words.while_ringing(user_input.text):
                 return self._speak(user_input, reminder_words.NOTHING_RINGING)
-            return self._speak(user_input, ROOM_REFUSAL)
+            none_here = guard.nothing_there and not asks_for_forbidden(user_input.text) and two_things(user_input.text) is None
+            return self._speak(user_input, covers.NO_BLINDS if none_here else ROOM_REFUSAL)
 
         if sum_done := convert(user_input.text, uk=self.hass.config.country != "US"):
             return self._speak(user_input, sum_done)
 
         if asks_for_forbidden(user_input.text):
             return self._speak(user_input, ROOM_REFUSAL)
+        if self._ticked("blinds") and self._area_id(user_input) is None and covers.names_no_room(user_input.text):
+            return self._speak(user_input, covers.WHICH_ROOM)
         if await self._is_about_the_home(user_input):
             # Not there, or not shown to a room. It doesn't say which
             ringing = reminder_words.while_ringing(user_input.text)  # "stop", with nothing to stop
@@ -489,7 +508,7 @@ class InglenookConversationEntity(ConversationEntity):
     def _as_home_assistant_needs_it(self, user_input: ConversationInput) -> ConversationInput:
         """In words it knows, and from beside the TV if that's what it's about."""
         text = user_input.text
-        text = a_scene(text, self._scene_names()) or reworded(text) or off_a_list(text) or text
+        text = a_scene(text, self._scene_names()) or reworded(text) or covers.reworded(text) or self._about_whats_on(text) or off_a_list(text) or text
         user_input = replace(user_input, text=text)
         beside = self._tvs.across_the_room(user_input.text, self._reach(user_input))
         return replace(user_input, satellite_id=beside, device_id=None) if beside else user_input
@@ -550,12 +569,19 @@ class InglenookConversationEntity(ConversationEntity):
             return None
         asked = [replace(user_input, text=part) for part in parts]
         agent = get_agent_manager(self.hass).default_agent
+        here = []
         for part in asked:
             results = await agent.async_recognize_intents(part, strict_intents_only=True)
-            if not results or any(guard(result) for result in results):
+            alone = self._room_guard(user_input)
+            dropped = [guard(result) | alone(result) for result in results]
+            if not results or any(dropped) and not (alone.nothing_there and len(results) == 1):
                 return None
+            if not alone.nothing_there:
+                here.append(part)
+        if not here:
+            return self._speak(user_input, covers.NO_BLINDS)
         response = None
-        for part in asked:
+        for part in here:  # "the blinds and the curtains", in a room that only has blinds
             response = await conversation.async_handle_intents(self.hass, part, chat_log, intent_filter=guard)
             if response is None or response.response_type is intent.IntentResponseType.ERROR:
                 return self._speak(user_input, HALF_DONE)
@@ -961,17 +987,20 @@ class InglenookConversationEntity(ConversationEntity):
     async def _announce(self, user_input: ConversationInput) -> ConversationResult | None:
         """"Tell everyone dinner's ready", on the other speakers. It never leaves the home."""
         areas = {area.name: area.id for area in ar.async_get(self.hass).async_list_areas()}
-        told, place = announce_words.asked(user_input.text, areas, everyone(self.hass, self._entry.options)), _waiting_place(user_input)
+        told, place = self._message(user_input), _waiting_place(user_input)
         until, waiting = self._to_say.pop(place, (0.0, None))
         if told is None and waiting and self.hass.loop.time() < until:
             if ask_first.reply_to_ask(user_input.text) == ask_first.NO:
                 return self._speak(user_input, ask_first.LEFT_IT)
             if not asks_for_forbidden(user_input.text):
-                told = replace(waiting, words=announce_words.worded(user_input.text))
+                said = message_words.question(user_input.text) if waiting.asks else announce_words.worded(user_input.text)
+                told = replace(waiting, words=said)
         if told is None:
             return None
         if not self._ticked(ANNOUNCE):
             return self._speak(user_input, announce_words.ANNOUNCE_OFF)
+        if told.answers and not told.rooms:
+            return self._speak(user_input, message_words.NOTHING_TO_ANSWER)
         if told.unknown:
             return self._speak(user_input, announce_words.NOT_A_ROOM)
         if not told.words:
@@ -979,11 +1008,19 @@ class InglenookConversationEntity(ConversationEntity):
             return self._speak(user_input, announce_words.WHAT_TO_SAY, listen=self._ticked(LISTEN))
         if not fit_to_say(told.words):
             return self._speak(user_input, NOT_ALOUD)
+        if not_passed_on(told.words) or not_passed_on(told.raw):
+            return self._speak(user_input, ROOM_REFUSAL)
+        child = bool(self._listener(user_input))
         now, here = self.hass.loop.time(), self._area_id(user_input)
-        self._announced = [when for when in self._announced if now - when < ANNOUNCE_WITHIN]
-        if len(self._announced) >= MOST_ANNOUNCEMENTS:
+        # An answer counts against its own room, or a busy evening could stop anyone replying
+        lately = self._answered.setdefault(here, []) if told.answers else self._announced
+        lately[:] = [when for when in lately if now - when < ANNOUNCE_WITHIN]
+        if len(lately) >= MOST_ANNOUNCEMENTS:
             return self._speak(user_input, announce_words.TOO_OFTEN)
         quiet = quiet_times(self._entry.options)
+        # A grown-up may still speak to one room by name. A child can't wake another
+        if child and not told.answers and told.rooms and quiet.now(dt_util.now().time()) and here not in told.rooms and quiet.rooms.issuperset(told.rooms):
+            return self._speak(user_input, message_words.QUIET_THERE)
         resting = quiet.rooms if quiet.now(dt_util.now().time()) and not told.rooms else frozenset()
         # Not back to whoever is saying it
         could = [
@@ -993,8 +1030,10 @@ class InglenookConversationEntity(ConversationEntity):
         chosen = [speaker for speaker in could if speaker.area_id not in resting]
         if not chosen:
             return self._speak(user_input, announce_words.NOWHERE)
-        self._announced.append(now)
+        lately.append(now)
         words = announce_words.as_said(told.words, self._room(user_input))
+        if told.asks or told.answers:
+            words = message_words.prefixed(told.words, self._room(user_input), asks=told.asks, answers=told.answers)
         telling = [
             self.hass.async_create_background_task(async_say(self.hass, speaker, words), "inglenook announcement")
             for speaker in chosen
@@ -1003,9 +1042,41 @@ class InglenookConversationEntity(ConversationEntity):
         done, talking = await asyncio.wait(telling, timeout=ANNOUNCE_WAIT)
         if not talking and not any(task.result() for task in done):
             return self._speak(user_input, announce_words.NOT_HEARD)
+        if here:  # each of those rooms can answer this one for a few minutes
+            heard_it = [speaker for speaker, task in zip(chosen, telling) if task in talking or task.result()]
+            self._messages |= {each.area_id: (now + REPLY_WITHIN, here) for each in heard_it if each.area_id and each.area_id != here}
         names = {area_id: name for name, area_id in areas.items()}
+        if told.answers:
+            return self._speak(user_input, message_words.say_answered(names.get(told.rooms[0], ""), child=child))
         left_out = sorted({names.get(s.area_id, "") for s in could if s not in chosen} - {""})
-        return self._speak(user_input, announce_words.say_done(told, left_out, child=bool(self._listener(user_input))))
+        if told.asks and not left_out:
+            return self._speak(user_input, message_words.say_sent(told, child=child))
+        return self._speak(user_input, announce_words.say_done(told, left_out, child=child))
+
+    def _message(self, user_input: ConversationInput) -> announce_words.Announcement | None:
+        """An announcement, a message to one room, or an answer to the last one."""
+        text, areas = user_input.text, {area.name: area.id for area in ar.async_get(self.hass).async_list_areas()}
+        people = everyone(self.hass, self._entry.options)
+        if told := message_words.asked(text, areas, people) or announce_words.asked(text, areas, people):
+            return told
+        if (reply := message_words.replied(text)) is None:
+            return None
+        words, sure = reply
+        here, now = self._area_id(user_input), self.hass.loop.time()
+        until, sender = self._messages.get(here or "", (0.0, ""))
+        known = bool(sender) and now < until
+        if not known and not sure:
+            return None
+        return announce_words.Announcement(words, (sender,) if known else (), answers=True, raw=words)
+
+    def _urgent_in_a_message(self, user_input: ConversationInput) -> safety.Urgent | None:
+        """"Tell the kitchen help me." The words are looked at by themselves, because that's
+        somebody calling for help and not a message to pass on."""
+        told = self._message(user_input)
+        if told is None:
+            return None
+        # "Help" on its own is somebody asking what this can do. Sent to a room, it isn't
+        return safety.spot("help me" if _as_heard(told.raw) == "help" else told.raw)
 
     def _turn_the_recipe(self, user_input: ConversationInput) -> ConversationResult | None:
         """"Next step", from the recipe that's up in this room. Nothing is sent."""
@@ -1217,10 +1288,7 @@ class InglenookConversationEntity(ConversationEntity):
         if wanted is None:
             return None
         what, where = wanted
-        for player in self._tvs.around(where, self._reach(user_input), screens=False):
-            if (music := await self._tvs.find_music(player, what)) and await self._tvs.play(player, music):
-                return self._speak(user_input, watch.playing_music(music.title))
-        return self._speak(user_input, manner.COULD_NOT)
+        return await self._find_and_play(user_input, music_words.Wanted(music_words.MUSIC, what, where=where), True)
 
     def _is_another_device(self, name: str) -> bool:
         name = name.removeprefix("the ")

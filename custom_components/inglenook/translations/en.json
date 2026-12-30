@@ -60,7 +60,7 @@
     "step": {
       "init": {
         "title": "What a room may use",
-        "description": "Anyone in the room can use what you tick. Choose which lights, speakers and radiators in Settings > Voice assistants > Expose. Locks, doors and alarms are never available from a room. A camera is only if you pick it below.",
+        "description": "Anyone in the room can use what you tick. Choose which lights, blinds, fans, speakers and radiators in Settings > Voice assistants > Expose. Locks, doors and alarms are never available from a room. A camera is only if you pick it below.",
         "data": {
           "name": "What to call your assistant",
           "level": "Start again from a privacy level",
@@ -176,7 +176,7 @@
             },
             "data_description": {
               "younger_rooms": "Leave out shared rooms, such as the kitchen, unless you want it to speak to everyone there as a child.",
-              "music_by_name": "It plays music only, never a film, but it can't tell if a song is explicit. Only switch this on if the music account blocks explicit songs.",
+              "music_by_name": "It plays music only, never a film or the radio. It skips a song whose title says it's explicit, but most don't say. Only switch this on if the music account blocks explicit songs.",
               "voice_sensors": "From a voice recognition service on your own machine. It should give a name, or just \"child\" or \"adult\". A wrong guess can only make your assistant gentler. Tell guests if you use one.",
               "younger_names": "Kept in Home Assistant and never sent.",
               "apps": "The list comes from your own TVs. An app opens as it is, so set up its own child profile first. Your assistant can't see what's playing inside it."
@@ -227,7 +227,9 @@
       "options": {
         "lights": "Lights",
         "music": "Speakers and TVs: on, off, pause, skip, volume",
-        "play_by_name": "Play music by name",
+        "blinds": "Blinds, curtains and awnings. Never a door, a garage or a gate",
+        "fans": "Fans",
+        "play_by_name": "Play music, playlists and the radio by name",
         "timers": "Timers",
         "weather": "Weather",
         "lists": "Lists: add and read",
@@ -238,7 +240,7 @@
         "web_search": "Web search, for general questions",
         "follow_ups": "Follow-up questions (sends the last few questions again)",
         "alarms": "Alarms and reminders (kept at home, and said out loud in the room they were set in)",
-        "announce": "Announcements: \"tell everyone dinner's ready\", on the other speakers",
+        "announce": "Announcements and messages between rooms: \"tell everyone dinner's ready\", \"ask Sam in the study if he wants tea\"",
         "watch": "TVs: open an app, find and play a film",
         "day": "The day ahead: \"good morning\" and \"what's on today\" (stays at home)",
         "listen": "Listen for a reply after asking something, with no wake word"

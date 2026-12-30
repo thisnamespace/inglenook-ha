@@ -165,10 +165,6 @@ def opening(app: str, tv: str, *, child: bool = False) -> str:
     return f"Here comes {app}!" if child else f"Opening {app} on {_the(tv)}."
 
 
-def playing_music(what: str) -> str:
-    return f"Here's {what}!"
-
-
 def playing(film: str, tv: str) -> str:
     return f"Playing {film} on {_the(tv)}."
 

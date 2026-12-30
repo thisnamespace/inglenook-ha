@@ -81,7 +81,7 @@ class Invented(MediaPlayerEntity):
 
 
 LISTS = Can.SELECT_SOURCE | Can.TURN_ON
-LIBRARY = Can.BROWSE_MEDIA | Can.PLAY_MEDIA
+LIBRARY = BROWSE_ONLY = Can.BROWSE_MEDIA | Can.PLAY_MEDIA
 SEARCHES = Can.SEARCH_MEDIA | Can.PLAY_MEDIA
 FILMS = _item("Everything", MediaClass.DIRECTORY, [
     _item("Songs", MediaClass.ALBUM, []),

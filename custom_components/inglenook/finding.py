@@ -298,19 +298,6 @@ class Finder:
         films = {film.title: film for film in await self.films(player)}
         return [films[name] for name in films_like(title, films)]
 
-    async def find_music(self, player: Player, wanted: str) -> Film | None:
-        """The first match that is music. Home Assistant's own "play" takes the first
-        of anything, so a child asking for a song could be given a film."""
-        if not {Can.SEARCH_MEDIA, Can.PLAY_MEDIA} <= set(player.can):
-            return None
-        reply = await self._ask(
-            player, "search_media", search_query=wanted, media_filter_classes=sorted(_MUSIC)
-        )
-        for item in getattr(reply, "result", None) or []:
-            if item.can_play and item.media_class in _MUSIC:
-                return Film(item.title, item.media_content_id, item.media_content_type)
-        return None
-
     def knows_film(self, player: Player, title: str) -> bool:
         """Is this in a library already read? Quick, so it can be asked of anything."""
         kept = self._films.get(player.library)

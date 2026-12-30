@@ -425,7 +425,7 @@ const FRAMED = `
 .bay { flex: var(--wide, 1) 1 0; min-width: 0; min-height: 0; position: relative; display: flex; flex-direction: column; padding: .5em .65em .6em; }
 .bay > h2 { flex: none; font-size: 1em; line-height: 1.85; letter-spacing: .13em; text-align: center; text-transform: uppercase; color: #FFFFFF; background: linear-gradient(100deg, #2B2B2D, #1A1A1B 60%, #262627); box-shadow: 0 .14em .3em rgba(30, 15, 0, .5); overflow: hidden; }
 .leaf { flex: 1; min-height: 0; position: relative; margin-top: .22em; background: linear-gradient(160deg, #FFFFFF, #F6F4EF); box-shadow: 0 1px 1px rgba(0, 0, 0, .25), .12em .28em .5em rgba(40, 20, 5, .42); }
-.framed .pin { width: 2.7em; height: 2.7em; margin: 0; top: -1.15em; } .framed .pin.left { left: -.95em; } .framed .pin.right { left: auto; right: -1.35em; }
+.framed .pin { width: 2.7em; height: 2.7em; margin: 0; top: -1.5em; } .framed .pin.left { left: -1.35em; } .framed .pin.right { left: auto; right: -1.35em; }
 .dressing { position: absolute; width: 2.3em; height: 2.3em; right: -.2em; bottom: -.1em; z-index: 1; filter: drop-shadow(.08em .16em .12em rgba(40, 20, 5, .45)); pointer-events: none; }
 .framed .pen { font-family: "Inglenook Felt", "Inglenook Hand", cursive; font-size: 1.24em; line-height: 1.02; }
 .diary { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -454,6 +454,7 @@ const FRAMED = `
 .chalk h2 { flex: none; font: 400 1.7em/1.35 "Inglenook Sign", "Inglenook Hand", cursive; text-align: center; color: #F3F1EA; }
 .chalk .fit { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: center; align-content: space-evenly; gap: .4em .8em; padding: .2em .3em .5em; }
 .note { width: 6.4em; min-height: 2.9em; padding: .35em .4em; display: grid; place-items: center; text-align: center; overflow-wrap: anywhere; color: #2B2B33; background: var(--note); box-shadow: .06em .2em .3em rgba(0, 0, 0, .45); }
+.few .note { font-size: 1.75em; } .some .note { font-size: 1.45em; }
 .chalk p { color: #F3F1EA; font-size: 1.05em; } .chalk .more { align-self: center; }
 .prints { flex: 1; min-height: 0; margin: .4em 0 0; display: flex; justify-content: space-evenly; align-items: center; gap: .6em; }
 .print-of { margin: 0; min-width: 0; max-height: 100%; display: flex; flex-direction: column; padding: .35em .35em .15em; background: #FFFFFF; box-shadow: .12em .28em .45em rgba(40, 20, 5, .45); position: relative; }
@@ -1584,7 +1585,7 @@ class InglenookBoard extends HTMLElement {
     })), dressing("hibiscus")) : null;
     const coming = soon.length ? bay("Coming up", 1, 1.2, el("div", { class: "leaf soon" }, this._pin(3, "left"), this._pin(0, "right"), el("div", { class: "fit" }, this._few(soon, 7, (each) => el("div", {}, el("time", {}, said(dayOf(each.date), { day: "numeric", month: "short" })), " ", pen(each.title))))), dressing("flower")) : null;
     const jobs = chores.flatMap((each) => each.items ?? []);
-    const notes = chores.length ? bay(null, 3, 1.75, el("div", { class: "chalk" }, el("h2", {}, "don’t forget"), el("div", { class: "fit" },
+    const notes = chores.length ? bay(null, 3, 1.75, el("div", { class: `chalk ${jobs.length < 4 ? "few" : jobs.length < 7 ? "some" : ""}`.trim() }, el("h2", {}, "don’t forget"), el("div", { class: "fit" },
       chores.some((each) => each.items === null) ? el("p", { class: "quiet" }, "Couldn’t read this list.") : jobs.length ? this._few(jobs, 10, (job) => {
         const note = pen(job.text, { class: "note" });
         const at = same(job.text);

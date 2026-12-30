@@ -6,7 +6,8 @@ Home Assistant's own handler can only ever reach one kind of device (music,
 heating).
 
 This is the whole list. There is no box for locks, doors, alarms, cameras, sirens
-or plugs, so none can be ticked. Which devices of each kind can be used is set on
+or plugs, so none can be ticked. Home Assistant calls a garage door a "cover", the same as a
+blind, so for those the guard also asks what kind each one is (covers.py). Which devices of each kind can be used is set on
 Home Assistant's own Expose page.
 
 Check the names against the home-assistant-intents on the machine. A name that
@@ -20,6 +21,8 @@ Intents = Mapping[str, frozenset[str] | None]
 
 _LIGHT = frozenset({"light"})
 _PLAYER = frozenset({"media_player"})
+_COVER = frozenset({"cover"})
+_FAN = frozenset({"fan"})
 
 CONTROLS: Mapping[str, Intents] = {
     "lights": {
@@ -37,6 +40,17 @@ CONTROLS: Mapping[str, Intents] = {
         "HassMediaNext": None,
         "HassMediaPrevious": None,
         "HassSetVolume": None,
+    },
+    # Never by its device type alone. routing.py checks that each one is a blind
+    "blinds": {
+        "HassTurnOn": _COVER,
+        "HassTurnOff": _COVER,
+        "HassSetPosition": _COVER,
+    },
+    "fans": {
+        "HassTurnOn": _FAN,
+        "HassTurnOff": _FAN,
+        "HassFanSetSpeed": None,
     },
     "play_by_name": {"HassMediaSearchAndPlay": None},
     "timers": {
@@ -91,7 +105,8 @@ DEFAULT_CONTROLS = frozenset(
     {"lights", "music", "timers", "weather", "lists", "heating", QUESTIONS}
 )
 
-# The device types a scene may change and still be run from a room
+# The device types a scene may change and still be run from a room. Not a cover of any
+# kind, so that no scene is a way round what's asked of a blind
 _SCENE_MAY_CHANGE = _LIGHT | _PLAYER
 
 

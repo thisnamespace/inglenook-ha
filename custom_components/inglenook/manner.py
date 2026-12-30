@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Collection
 
-from . import aloud_words, announce_words, brain, cameras, pages, permission, persona, recipes, reminder_words
+from . import aloud_words, announce_words, brain, cameras, covers, message_words, music_words, pages, permission, persona, recipes, reminder_words
 from .place_rule import ROOM_REFUSAL
 from .family import NOT_A_DAY
 from .voice_words import DAY_OFF, HALF_DONE, KEEP_ASKING, LIST_NOT_READ, LIST_NOT_SAVED, NO_MEALS, NO_TV, NOT_AT_HOME, NOT_FROM_HERE, NOT_GUARDED, NOT_ON_THE_LIST, TOO_LONG, WHAT_TO_DO
@@ -54,6 +54,24 @@ _CHILD: dict[str, str] = {
     announce_words.NOT_A_ROOM: "I can only talk in rooms. Try saying, tell everyone!",
     announce_words.TOO_OFTEN: "Phew, that's a lot of messages! Let's have a little rest.",
     announce_words.WHAT_TO_SAY: "What shall I say?",
+    covers.NO_BLINDS: "I can't see any blinds or curtains in here!",
+    covers.WHICH_ROOM: "Which room? You could say, the kitchen blinds!",
+    covers.ALL_THE_WAY: "Those can only go all the way up or all the way down!",
+    covers.CANNOT_STOP: "Hmm, I can't stop those in the middle.",
+    covers.ONE_SPEED: "That fan only knows one speed!",
+    covers.DID_NOT_WORK: "Oops, that didn't work. Can a grown-up have a look?",
+    covers.STOPPED: "Okay, they've stopped!",
+    covers.IS_FASTER: "Whoosh! The fan's faster now.",
+    covers.IS_SLOWER: "Okay, the fan's slower now!",
+    music_words.NO_SPEAKER: "I can't find anything in here to play it on.",
+    music_words.WHERE: "Which room shall I play it in?",
+    music_words.NOTHING_TO_PLAY: "Hmm, I can't find any music on that!",
+    music_words.NO_RADIO: "I can't find the radio. A grown-up might know!",
+    music_words.NOT_IN_A_CHILDS_ROOM: "I can't put the radio on in here. How about some music?",
+    music_words.NO_EPISODE: "I can't see a programme on just now!",
+    music_words.NEXT_EPISODE: "Here comes the next one!",
+    message_words.NOTHING_TO_ANSWER: "Nobody's sent a message in here. Try saying, tell the kitchen!",
+    message_words.QUIET_THERE: "Shh, it's quiet time in there! Let's not wake them.",
     aloud_words.NOT_ALOUD: "I can't say that one out loud. Can you think of another way?",
     reminder_words.ALARMS_OFF: "I can't set alarms yet. A grown-up can switch them on for you.",
     reminder_words.WHAT_TIME: "What time would you like?",

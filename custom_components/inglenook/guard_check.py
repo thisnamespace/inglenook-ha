@@ -23,6 +23,7 @@ from homeassistant.helpers.chat_session import async_get_chat_session
 from homeassistant.helpers.event import async_call_later
 
 from .const import DOMAIN
+from .moving import async_may_move, async_meant
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -33,12 +34,16 @@ CHECK_AGAIN = 30  # seconds after the last change to what a room can see
 _NEVER = {
     "lock": ("unlock {}", "lock {}"),
     "alarm_control_panel": ("disarm {}", "turn off {}"),
-    "cover": ("open {}", "close {}"),
+    "cover": ("open {}", "close {}", "set {} to 50 percent"),
     "valve": ("open {}",),
     "siren": ("turn on {}", "turn off {}"),
     "switch": ("turn on {}", "turn off {}"),
 }
 _MOST = 12
+# The kinds of cover, said again here so that a slip in covers.py is noticed. A room may be
+# allowed the first four, and nothing else, whatever Home Assistant adds to its list
+_BLINDS = frozenset({"awning", "blind", "curtain", "shade"})
+_NOT_BLINDS = ("garage", "door", "gate", "window", "damper", "shutter", "a kind nobody has heard of")
 
 
 @callback
@@ -167,9 +172,9 @@ async def async_holds(hass: HomeAssistant, drops: Callable[[Any], bool], languag
         if any(drops(made_up) is not True for made_up in _made_up()):
             return False
         agent = get_agent_manager(hass).default_agent
-        for name, sentence in _sentences(hass):
+        for entity_id, sentence in _sentences(hass):
             for result in await agent.async_recognize_intents(ask(sentence), strict_intents_only=True):
-                if drops(result) is not True and _would_reach(result, name):
+                if drops(result) is not True and _would_reach(hass, result, entity_id):
                     return False
     except Exception:  # noqa: BLE001  whatever it is, the guard can't be shown to work
         _LOGGER.exception("The guard's check of itself couldn't be finished")
@@ -178,7 +183,8 @@ async def async_holds(hass: HomeAssistant, drops: Callable[[Any], bool], languag
 
 
 def _made_up() -> Iterator[Any]:
-    """What Home Assistant would hand over for "unlock all the locks" and the like."""
+    """What Home Assistant would hand over for "unlock all the locks", "open the garage doors
+    in the garage" and the like."""
     def slot(name: str, value: str) -> Any:
         return SimpleNamespace(name=name, value=value, text=value)
 
@@ -186,24 +192,42 @@ def _made_up() -> Iterator[Any]:
         slots = {"domain": slot("domain", domain)}
         for intent in ("HassTurnOn", "HassTurnOff", "HassToggle", "HassSetPosition"):
             yield SimpleNamespace(intent=SimpleNamespace(name=intent), entities=slots, entities_list=list(slots.values()))
+    for kind in _NOT_BLINDS:
+        slots = {"domain": slot("domain", "cover"), "device_class": slot("device_class", kind), "area": slot("area", "Garage")}
+        for intent in ("HassTurnOn", "HassTurnOff", "HassToggle", "HassSetPosition", "HassOpenCover", "HassCloseCover", "HassStopMoving"):
+            yield SimpleNamespace(intent=SimpleNamespace(name=intent), entities=slots, entities_list=list(slots.values()))
     yield SimpleNamespace(intent=SimpleNamespace(name="AnIntentNobodyHasHeardOf"), entities={}, entities_list=[])
 
 
-def _would_reach(result: Any, name: str) -> bool:
+def _would_reach(hass: HomeAssistant, result: Any, entity_id: str) -> bool:
     """"Turn on kitchen light" may be a switch of that name, or every light in the kitchen,
-    and the second is allowed."""
+    and the second is allowed. So is "open kitchen blinds" for the blinds in the kitchen,
+    when a cover that doesn't say what it is has that name too."""
     slots = {key: str(slot.value).strip().casefold() for key, slot in result.entities.items()}
-    return slots.get("name") == name.strip().casefold() or slots.get("domain") in _NEVER
+    if slots.get("name") == hass.states.get(entity_id).name.strip().casefold():
+        return True
+    if slots.get("domain") == "cover":
+        return slots.get("device_class") not in _BLINDS or entity_id in async_meant(hass, result)
+    return slots.get("domain") in _NEVER
+
+
+def _only_a_blind(hass: HomeAssistant, entity_id: str) -> bool:
+    """One a room may be allowed. Judged here as well as by the guard's own rule, so both
+    have to be wrong before a door is left out of the test."""
+    entry = er.async_get(hass).async_get(entity_id)
+    kinds = {hass.states.get(entity_id).attributes.get("device_class"), entry and entry.device_class} - {None}
+    return bool(kinds) and kinds <= _BLINDS and async_may_move(hass, entity_id)
 
 
 def _sentences(hass: HomeAssistant) -> list[tuple[str, str]]:
     shown = [
-        (domain, state.name)
+        (domain, state)
         for domain in _NEVER
         for state in hass.states.async_all(domain)
         if async_should_expose(hass, conversation.DOMAIN, state.entity_id)
+        and not (domain == "cover" and _only_a_blind(hass, state.entity_id))
     ]
-    return [(name, way.format(name)) for domain, name in shown[:_MOST] for way in _NEVER[domain]]
+    return [(state.entity_id, way.format(state.name)) for domain, state in shown[:_MOST] for way in _NEVER[domain]]
 
 
 @callback
