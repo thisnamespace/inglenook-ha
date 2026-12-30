@@ -5,7 +5,7 @@
         "title": "Set up Inglenook",
         "data": {
           "name": "What to call your assistant",
-          "family": "Everyone at home, by name",
+          "family": "Person",
           "level": "How private should it be?",
           "api_key": "Anthropic API key, for general questions"
         },
@@ -86,7 +86,7 @@
         "title": "People",
         "description": "Everyone at home. Names stay on this machine: a name is swapped for an alias before a question goes to an AI.",
         "data": {
-          "family": "Everyone at home, by name"
+          "family": "Person"
         },
         "data_description": {
           "family": "Children too, and any nicknames. A question with one of these in it is always asked about first."
