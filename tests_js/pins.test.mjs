@@ -107,7 +107,7 @@ test("the last day it's up isn't put on the calendar", async () => {
 });
 
 test("the Pinned page has them, and can add one only where that's allowed", async () => {
-  const pinned = (root) => { root.querySelectorAll("nav button").find((each) => each.textContent.trim() === "Pinned").press(); return root.querySelector(".body"); };
+  const pinned = (root) => { root.querySelector('[data-key="page9"]').press(); root.querySelectorAll(".row").find((each) => /Pinned/.test(each.textContent)).press(); return root.querySelector(".body"); };
   const off = await screen({ from_phones: [GALA, PLAIN] }, { wall: false });
   off.touch(".page");
   const page = pinned(off.root);

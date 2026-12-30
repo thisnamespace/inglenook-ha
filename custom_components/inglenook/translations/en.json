@@ -5,7 +5,7 @@
         "title": "Set up Inglenook",
         "data": {
           "name": "What to call your assistant",
-          "family": "Everyone at home, by name",
+          "family": "Person",
           "level": "How private should it be?",
           "api_key": "Anthropic API key, for general questions"
         },
@@ -59,83 +59,97 @@
   "options": {
     "step": {
       "init": {
-        "title": "What a room may use",
-        "description": "Anyone in the room can use what you tick. Choose which lights, blinds, fans, speakers and radiators in Settings > Voice assistants > Expose. Locks, doors and alarms are never available from a room. A camera is only if you pick it below.",
+        "title": "Inglenook",
+        "description": "{said}Choose one to change. Each is saved by itself. A child's sticker chart and each linked phone are on Inglenook's own page.",
+        "menu_options": {
+          "people": "People",
+          "rooms": "Rooms",
+          "connections": "Connections",
+          "screens": "Screens",
+          "phones": "Phones",
+          "guests": "Guests",
+          "ai": "AI and privacy",
+          "safety": "Safety and medical"
+        },
+        "menu_option_descriptions": {
+          "people": "{people}",
+          "rooms": "{rooms}",
+          "connections": "{connections}",
+          "screens": "{screens}",
+          "phones": "{phones}",
+          "guests": "{guests}",
+          "ai": "{ai}",
+          "safety": "{safety}"
+        }
+      },
+      "people": {
+        "title": "People",
+        "description": "Everyone at home. Names stay on this machine: a name is swapped for an alias before a question goes to an AI.",
+        "data": {
+          "family": "Person"
+        },
+        "data_description": {
+          "family": "Children too, and any nicknames. A question with one of these in it is always asked about first."
+        },
+        "sections": {
+          "children": {
+            "name": "Children",
+            "description": "Everything it says to a child is worded for them, and suggestions suit their age. It goes by the room, and by the voice if you have a sensor for that. It won't take a child's yes to look something up, and never looks up anything personal for one.",
+            "data": {
+              "younger_rooms": "Rooms of younger children (up to about 7)",
+              "older_rooms": "Rooms of older children (about 8 to 12)",
+              "voice_sensors": "Sensors that hear who is speaking",
+              "younger_names": "Which are the younger children?",
+              "older_names": "Which are the older children?",
+              "apps": "Apps a child may open on a TV",
+              "music_by_name": "Let them play music by name",
+              "radio": "Let them have the radio"
+            },
+            "data_description": {
+              "younger_rooms": "Leave out shared rooms, such as the kitchen, or it speaks to everyone there as a child.",
+              "voice_sensors": "From a voice recognition service on your own machine. It should give a name, or just \"child\" or \"adult\". A wrong guess can only make your assistant gentler. Tell guests if you use one.",
+              "younger_names": "As the sensor gives them. Only needed with a sensor. Never sent.",
+              "apps": "The list comes from your own TVs. An app opens as it is, so set up its own child profile first. Your assistant can't see what's playing inside it.",
+              "music_by_name": "For a child's own music account, put that account in their room in Home Assistant. It plays music only, never a film. It skips a song whose title says it's explicit, but most don't say. Only switch this on if the account blocks explicit songs.",
+              "radio": "Live radio, in their rooms and for them. Nobody can check what's on next."
+            }
+          },
+          "coming_and_going": {
+            "name": "Coming and going",
+            "description": "Who's home never goes to an AI or to a phone.",
+            "data": {
+              "hooks": "Whose hooks to have on the framed board",
+              "who_counts": "Who counts as being in"
+            },
+            "data_description": {
+              "hooks": "A bag on the hook means home. An empty one says out, or a place you've set up in Home Assistant, and what their calendar says. Anyone with their own sign-in also has to say yes for themselves, on the family screen's page on their own phone. There are no hooks unless one of them is home, so the screen never says the house is empty.",
+              "who_counts": "For automations on a phone that wait for the first of you in or the last out. Each needs something that tells Home Assistant where they are. If one can't be reached, the home isn't taken to be empty. Left empty, no phone can make one."
+            }
+          }
+        }
+      },
+      "rooms": {
+        "title": "Rooms",
+        "description": "What anyone in a room can ask for. Choose which lights, blinds, fans, speakers and radiators in Settings > Voice assistants > Expose. Locks, doors and alarms are never available from a room.",
         "data": {
           "name": "What to call your assistant",
-          "level": "Start again from a privacy level",
           "controls": "A room may use",
           "scenes": "Scenes a room may run",
           "climate_min": "Lowest heating (°C)",
           "climate_max": "Highest heating (°C)",
-          "model": "Model for questions and web search",
-          "daily_limit": "General questions a day",
-          "family": "Everyone at home, by name",
-          "private_words": "Words to keep private",
-          "blocked_sites": "Websites never to use",
-          "shared_space": "Rooms that are one open space",
-          "calendars": "Calendars to read out",
-          "lists": "Lists to read out with good morning",
-          "asking": "Before looking something up",
-          "always_look_up": "Look these up without asking",
-          "never_look_up": "Never look these up"
+          "shared_space": "Rooms that are one open space"
         },
         "data_description": {
+          "name": "Any name, unless someone at home has it. The voice is in Settings > Voice assistants, and has to be one that runs at home, such as Piper. So does speech-to-text.",
           "controls": "With follow-up questions ticked, you can say \"next step\" or \"what about tomorrow?\" to the same speaker. Each one sends up to 6 earlier questions and answers from that speaker to Anthropic again, with private words hidden. They're forgotten after 5 quiet minutes, or when you say \"never mind\". With listening ticked, anything heard in those few seconds is treated as a request, so a TV in the background could set it off.",
-          "scenes": "Each does whatever it was made to do: lights, blinds, heating, TVs, fans and plugs, in any room and at its own temperature. One that touches a lock, a garage door, a gate, an alarm or anything that cooks can't be picked, and nor can one that runs a script.",
-          "climate_min": "Heating stays off voice until you set both. A room can then only set it between these two.",
-          "daily_limit": "Each one sends the words of the question to Anthropic, with private words hidden. 0 turns this off. With web search ticked, each question can also use up to 2 searches, which Anthropic charges for.",
-          "family": "Children too, and any nicknames. They're always swapped for an alias before a question is sent, and a question with one in it is always asked about first.",
-          "private_words": "Your surname or street, for example. They're always swapped for an alias before a question is sent, and so are the names of people in Home Assistant. Leave towns out, or \"weather in\" your town can't be looked up.",
-          "blocked_sites": "For example, example.com",
-          "shared_space": "A kitchen that opens onto a family room, say. Something asked for in one shows on a screen or TV in another, if there isn't one where it was asked. Lights and heating still go by the one room. Not a child's room.",
-          "model": "Haiku suits most household questions. Prices are Anthropic's for the model itself. Web searches cost the same with any of them.",
-          "name": "Any name you like, unless someone at home has it. Choose the voice in Settings > Voice assistants, under text-to-speech. It has to be one that runs at home, such as Piper, and so does speech-to-text.",
-          "calendars": "For the day ahead. Anyone in the room will hear these. They're read out at home and never sent to an AI. Trips are left out, because they say when the house is empty.",
-          "lists": "Also read out at home and never sent.",
-          "asking": "Looking something up sends the question to Anthropic. When it learns, it offers to stop asking after two yeses to the same kind of thing. Questions that sound personal, or are about health or money, are asked about every time, unless you choose \"Don't ask\".",
-          "always_look_up": "What it has learned is added here. Take one out to be asked again.",
-          "never_look_up": "It says it has been asked not to.",
-          "level": "This ticks the boxes below to match and shows them to you. Nothing is saved until you submit again."
+          "scenes": "Each does whatever it was made to do, in any room and at its own temperature. One that runs a script, or touches a lock, a garage door, a gate, an alarm or anything that cooks, can't be picked.",
+          "climate_min": "Heating stays off voice until you set both.",
+          "shared_space": "A kitchen that opens onto a family room, say. Something asked for in one shows on a screen in the other, if there isn't one where it was asked. Lights and heating still go by the one room. Not a child's room."
         },
         "sections": {
-          "screen": {
-            "name": "The family's screen",
-            "description": "Adds a page called Family screen to Home Assistant, for a tablet or any browser at home. Until someone touches it, it's a corkboard, a framed board or a picture for the season. Anyone in the room can see it, so trips are left out, because they say when the house is empty. Nothing on it is sent to an AI.",
-            "data": {
-              "on": "Show the family screen",
-              "look": "What it looks like when nobody's using it",
-              "special_days": "Days to mark on the framed board and the picture for the season",
-              "calendars": "Calendars to show",
-              "meals": "Calendars that hold the meal plan",
-              "chores": "Lists of chores",
-              "shopping": "Shopping lists",
-              "weather": "Weather to show",
-              "hooks": "Whose hooks to have on the framed board",
-              "pins": "Let people pin photos to it",
-              "playing": "Show what's playing in the room, with buttons for it",
-              "picture": "Make a picture of the week, for a TV on the wall",
-              "rest_after": "Go back to resting after (minutes)",
-              "picture_tv": "The TV on the wall",
-              "picture_send": "What to do to send it there"
-            },
-            "data_description": {
-              "special_days": "Easter, Christmas and the rest are worked out from the date. A birthday is an all-day event in one of the calendars below, such as \"Pip's birthday\". Only the name is used, never an age, and one that says surprise gives nothing away.",
-              "calendars": "Each event shows the name of its calendar, so name them after people. Don't pick one kept for travel.",
-              "meals": "With \"the day ahead\" ticked above, these answer \"what's for dinner?\" aloud too, and so do the calendars and lists here, even with the screen off.",
-              "hooks": "A bag on the hook means they're home. An empty one says out, or the name of a place you've set up in Home Assistant, and what their calendar says. Anyone here with their own sign-in also has to say yes for themselves, on the family screen's page on their own phone. There are no hooks unless one of them is home, so the screen never says that the house is empty.",
-              "chores": "Things can be ticked off on the screen. Nothing else can be changed there.",
-              "pins": "A flyer or a school letter, say. Anyone who can sign in to Home Assistant can add one or take one down. They're kept on this machine and in its backups, never sent to an AI, and deleted when they come down.",
-              "playing": "Music and films on the speakers and TVs shown to Assist, in the same room as the screen or the space it shares. It needs music and TVs ticked above. Home Assistant fetches the covers, often from the music service.",
-              "picture": "One still picture of the board at rest, redrawn when something changes. Anything in Home Assistant that can show a picture can use it. A copy sent to a TV stays there until it's deleted from the TV.",
-              "picture_tv": "A new picture then waits until this TV is showing art. It isn't sent while someone is watching, or while the TV is asleep.",
-              "picture_send": "The action that gives your TV a picture, from the integration for your TV. Use {{ picture }} for the file. The set-up guide has an example that also deletes the old one.",
-              "weather": "Each day gets a small picture and the warmest it'll be. Home Assistant already has the forecast, so nothing new is asked for."
-            }
-          },
           "aloud": {
             "name": "Speaking up",
-            "description": "When it may speak in a room without being spoken to there. Alarms and reminders still ring, and so does an announcement made for one room by name.",
+            "description": "When it may speak without being spoken to. Alarms, reminders and an announcement made for one room by name still sound.",
             "data": {
               "quiet_from": "Quiet from",
               "quiet_to": "Quiet until",
@@ -144,141 +158,43 @@
             },
             "data_description": {
               "quiet_rooms": "The children's rooms, until you change it.",
-              "welcome": "When one of these sees somebody just after a person's phone has come home, they're greeted by name on that room's speaker, and told what's for dinner if the day ahead is ticked. Not in quiet times. Leave it empty for no greeting."
+              "welcome": "Just after somebody's phone comes home, they're greeted by name on that room's speaker, and told what's for dinner if the day ahead is ticked. Not in quiet times."
             }
-          },
-          "cameras": {
-            "name": "Cameras on a screen",
-            "description": "Say \"show me the baby monitor\" and it goes on a screen in the same room. Anyone in that room can ask, guests included, but not in a child's room or if it hears a child. The picture is never sent to an AI. It's a convenience, so keep a proper baby monitor.",
+          }
+        }
+      },
+      "connections": {
+        "title": "Connections",
+        "description": "What it can read from Home Assistant, and where that goes. Trips are left out of all of it, because they say when the house is empty. None of it goes to an AI.",
+        "sections": {
+          "shown": {
+            "name": "On the family's screen",
+            "description": "Anyone in the room can see these.",
             "data": {
-              "cameras": "Cameras a room may show",
-              "players": "TVs and screens that may show them",
-              "dashboards": "Rooms with a family screen or dashboard that may show them",
-              "minutes": "Close the picture after (minutes)"
+              "calendars": "Calendars to show",
+              "meals": "Calendars that hold the meal plan",
+              "chores": "Lists of chores",
+              "shopping": "Shopping lists",
+              "weather": "Weather to show"
             },
             "data_description": {
-              "cameras": "It answers to the camera's name in Home Assistant, and to its aliases.",
-              "players": "They have to be able to play a video stream. Put each one in its room in Home Assistant.",
-              "dashboards": "On the family's screen, touch it, choose This screen and pick the room. For a dashboard of your own, the set-up guide has the card to add."
+              "calendars": "Each event shows its calendar's name, so name them after people. Don't pick one kept for travel.",
+              "meals": "With \"the day ahead\" ticked under Rooms, these answer \"what's for dinner?\" aloud too, and so do the calendars and lists here, even with the screen off.",
+              "chores": "They can be ticked off on the screen. Nothing else can be changed there.",
+              "weather": "Each day gets a small picture and the warmest it'll be. Home Assistant already has the forecast, so nothing new is asked for."
             }
           },
-          "children": {
-            "name": "Children",
-            "description": "When your assistant is talking to a child, everything it says is worded for them: lights, music, meals, films, homework, all of it. Suggestions suit their age. It won't take a child's yes to look something up. It only looks up the kinds of thing under \"Look these up without asking\", and never anything personal. It goes by the room, and by the voice in any room if you have a sensor for that.",
+          "said": {
+            "name": "Read out in a room",
+            "description": "With good morning, and when somebody asks about the day. Anyone in the room will hear these.",
             "data": {
-              "younger_rooms": "Rooms of younger children (up to about 7)",
-              "older_rooms": "Rooms of older children (about 8 to 12)",
-              "music_by_name": "Let them play music by name",
-              "radio": "Let them have the radio",
-              "voice_sensors": "Sensors that hear who is speaking",
-              "younger_names": "Younger children's names, as the sensor gives them",
-              "older_names": "Older children's names, as the sensor gives them",
-              "apps": "Apps a child may open on a TV"
-            },
-            "data_description": {
-              "younger_rooms": "Leave out shared rooms, such as the kitchen, unless you want it to speak to everyone there as a child.",
-              "music_by_name": "For a child's own music account, put that account in their room in Home Assistant. It plays music only, never a film. It skips a song whose title says it's explicit, but most don't say. Only switch this on if the account blocks explicit songs.",
-              "radio": "Live radio, in their rooms and for them. Nobody can check what's on next.",
-              "voice_sensors": "From a voice recognition service on your own machine. It should give a name, or just \"child\" or \"adult\". A wrong guess can only make your assistant gentler. Tell guests if you use one.",
-              "younger_names": "Kept in Home Assistant and never sent.",
-              "apps": "The list comes from your own TVs. An app opens as it is, so set up its own child profile first. Your assistant can't see what's playing inside it."
-            }
-          },
-          "safety": {
-            "name": "Safety and medical",
-            "description": "If someone says there's an emergency, or that they're not all right, your assistant answers at once. Nothing they say is sent to an AI, stored, or put in an alert. If someone says they're being hurt, no phone is alerted, because it could belong to the person doing it. This is a helping hand, not an alarm: it can miss things, and an alert needs the internet, so keep your smoke and carbon monoxide alarms. Don't enter anyone's medical details here.",
-            "data": {
-              "phones": "Phones to alert",
-              "alert_emergency": "Alert them in an emergency",
-              "alert_crisis": "Alert them if someone may want to harm themselves",
-              "emergency_number": "Emergency number",
-              "gas_line": "Gas emergency line",
-              "listener": "Someone to talk to",
-              "child_listener": "Someone for a child to talk to",
-              "harm_helpline": "Help for someone being hurt at home",
-              "wake_for": "Wake people for",
-              "tell_for": "Tell people about, with an ordinary notification",
-              "say_aloud": "Say it on every speaker too, for smoke, carbon monoxide and gas",
-              "leave_out": "Sensors to leave out"
-            },
-            "data_description": {
-              "phones": "The parents' phones, for example. They need the Home Assistant app.",
-              "listener": "Read out just as you type it, after \"You can call\".",
-              "child_listener": "Also given when it isn't clear who is speaking.",
-              "alert_crisis": "Your assistant always tells the person that it has done this.",
-              "wake_for": "The home's own detectors, sent to the phones above through silent mode, with no AI involved. An iPhone asks once whether to allow this. Try it with the \"Inglenook test alert\" button.",
-              "tell_for": "\"A detector isn't working\" means one of these has gone quiet for an hour, or is low on battery.",
-              "say_aloud": "In every room at any hour, the children's included, with what to do.",
-              "leave_out": "A leak sensor in a washing machine tray, say. Everything else that says it's a smoke, gas, carbon monoxide or leak sensor, or a burglar alarm, is included."
-            }
-          },
-          "guests": {
-            "name": "Guests",
-            "description": "A page for a babysitter, a grandparent or a visiting friend, on their own phone, with no app. It works only while they're on your home's network, and only until the time you choose. You make a code on the family screen's Guests page and say yes to each phone. They can never use a lock, a door, an alarm or a camera, or see who's home or when the house will be empty. Nothing here is sent to an AI. People who come to work on the house shouldn't be given one.",
-            "data": {
-              "on": "Let guests in",
-              "babysitter": "A babysitter has",
-              "grandparent": "Grandparents and regulars have",
-              "friend": "A visiting friend has",
-              "contacts": "Who to call",
-              "bedtimes": "Bedtimes",
-              "children": "About each child",
-              "food": "Meal and snack times",
-              "allergies": "Allergies",
-              "calendars": "Calendars a guest may see",
-              "rooms": "Rooms for babysitters and grandparents",
-              "shared_rooms": "Shared rooms, for visiting friends",
-              "thermostats": "Thermostats a guest may turn up or down",
-              "heating_minutes": "Put the heating back after (minutes)",
-              "wifi_name": "Wi-Fi name",
-              "wifi_password": "Wi-Fi password",
-              "who_lets_in": "Who else may let guests in",
-              "port": "Port for the guests' page",
-              "address": "Address for guests' phones",
-              "certificate": "Certificate file",
-              "certificate_key": "Certificate's key file"
-            },
-            "data_description": {
-              "on": "This opens one more port on this machine, for the home's network only, with nothing on it but the guests' page. It needs the family's screen switched on, because that's where you make a code.",
-              "babysitter": "Allergies are shown unless you untick them. Heating lets them change the temperature for a while, between your limits, with nobody asked.",
-              "grandparent": "The same choices, set apart from a babysitter's.",
-              "friend": "The Wi-Fi, if you've typed it below, with lights and music in the shared rooms you pick. Until you pick some, they can't work any. Heating is for you to add.",
-              "contacts": "Shown as you type them, after your emergency number from Safety and medical. Give one plain number each, and touching it calls it.",
-              "bedtimes": "For each child: a first name, a time, and anything worth knowing.",
-              "children": "Their bedtime routine, and what they like and don't. Shown to babysitters and grandparents as you type it. Put allergies in the box for those instead, so they're at the top of the page.",
-              "food": "Each time they eat, with anything worth knowing, such as grapes cut lengthways. Tonight's meal comes from the calendar by itself.",
-              "allergies": "Shown to babysitters and grandparents word for word, unless you untick it above, and never to a visiting friend. If it's left blank, the page says to ask. It's kept with Inglenook's settings on this machine and in its backups, and never sent to an AI. Check it before each visit.",
-              "calendars": "Today's events, and the week's if you tick it. Trips are left out, and so is anything that sounds as if the house will be empty, or like a surprise or a secret. It goes by the words, so it will miss some. Don't pick a calendar with anything a guest shouldn't read. Meals come from the calendars on the family's screen, and go through the same check.",
-              "rooms": "They can work the lights and speakers in these rooms that are shown to Assist, and none anywhere else. TVs are left out, and the volume stops at 70%.",
-              "shared_rooms": "Somewhere everybody goes, such as the living room. Not a child's room.",
-              "thermostats": "They stay between the lowest and highest heating above. One that's off stays off, and nobody can change a schedule from the page. A visiting friend has only those in their shared rooms.",
-              "heating_minutes": "It goes back to what it was, even if Home Assistant has restarted. If anyone else changes it first, theirs is kept.",
-              "wifi_name": "Give the guest network's, if you have one.",
-              "who_lets_in": "Administrators always can. Each person needs their own sign-in to Home Assistant.",
-              "port": "If your guests have a Wi-Fi network of their own, allow it to reach this machine on this port and no other. Don't open it to the internet.",
-              "address": "Leave it blank and it uses this machine's number on the network. Fill it in if that's wrong, or to match a certificate, such as guests.example.com. In a container without the machine's own network it's always needed.",
-              "certificate": "Without one the page isn't encrypted, so somebody else on the same network could read it. For one, give the full path of a certificate file on this machine that phones already trust, and its key below.",
-              "certificate_key": "The full path. Restart Inglenook after a certificate is renewed."
-            }
-          },
-          "phone_link": {
-            "name": "Phones linked to home",
-            "description": "Lets the family's app put things on the family screen, with no sign-in to Home Assistant. Switch this on and save, then choose \"Link a phone\" on Inglenook's own page. A linked phone works only on your home network or your own private one, never over the internet. It can put events, meals, chores and shopping on the screen, where anyone in the room can see them. Trips are left out. What each adult's phone may control is chosen for that phone, and is nothing until you do. Nothing from a phone goes to an AI. Switching this off deletes what phones have put on the screen and keeps the links.",
-            "data": {
-              "on": "Allow linked phones",
-              "spoken_rooms": "Rooms whose questions adults' phones can read",
-              "who_counts": "Who counts as being in",
-              "take_down": "Take these pictures down now"
-            },
-            "data_description": {
-              "spoken_rooms": "Every phone you tick for it can read some of the questions asked in these rooms, with the answers. **Tell everyone who lives here before you pick one.** Only sums, cooking, sport, the weather, what's on TV, spelling and jokes are kept, and nothing else. Leave it empty to keep nothing. Children's rooms can't be picked. Without a voice sensor it can't tell a child's voice in a shared room. After anyone says something worrying, nothing is kept for an hour, but words can be missed. \"Forget that\" deletes the last one.",
-              "who_counts": "For automations that wait for the first of you to come in or the last to go out. Pick everyone who should count. Each needs something that tells Home Assistant where they are. If one of them can't be reached, the home isn't taken to be empty. Left empty, no phone can make one like that. Where anyone is never goes to the phones.",
-              "take_down": "These were pinned to the family's screens from a phone. What you tick here comes down when you press Submit, and its picture is deleted."
+              "calendars": "Calendars to read out",
+              "lists": "Lists to read out"
             }
           },
           "services": {
-            "name": "Your own services, for linked phones",
-            "description": "Lets a linked phone ask what's on the way, how a download is doing, or for anything you've made a script for. Pick here what's offered. Then choose which phones may ask, beside each phone's name. On the phone each one is off until an adult has read what it does. The sign-in for each service stays in Home Assistant. Nothing a phone asks for goes to an AI, a room speaker or a screen. Home Assistant itself notes each script that's run, and what it was told, in its own history.",
+            "name": "Services a linked phone can ask",
+            "description": "Pick what's offered here. Then choose which phones may ask, beside each phone's name. A phone shows an adult what each one does before it's first used. Each sign-in stays in Home Assistant, which also keeps its own history of every script that's run and what it was told.",
             "data": {
               "coming": "Calendars of programmes and films on the way",
               "downloads": "Sensors for downloads and space left",
@@ -289,30 +205,248 @@
             "data_description": {
               "coming": "Not the family's own calendars. Some services that follow programmes add a calendar of their own.",
               "downloads": "How far along they are, what's waiting, or how much space is left, say.",
-              "scripts": "Its name, its description and its boxes are what the phone shows, and it always waits for a tap there. To give an answer, have it hand back one called text. It can only ask services on your own network, and work with what the phone sent and what they answer. One that works anything in the house, looks up anything about your home, runs another script, sends a message, or mentions a door, a lock, an alarm or a camera isn't offered. Change it later, and an adult has to say yes to it again on the phone.",
-              "photos": "Every phone you tick for photos sees the albums you share with the people you pick here, and no others. It can find photos, make an album for the same people, and save a description. It never deletes, moves or hides a photo. Screenshots are left out, but a photograph of a letter or a bank card can't be told from any other photograph.",
-              "films": "A phone can ask for something to watch that suits an age, what's half watched, and whether you've got a film. It only looks, and never plays, changes or gets anything. What's half watched belongs to the one person Home Assistant is signed in as, and it says so. Home videos and hidden libraries are left out."
+              "scripts": "The phone shows its name, description and boxes, and waits for a tap. To give an answer, have it hand back one called text. It can only ask services on your own network. One that works the house, looks up anything about your home, runs another script, sends a message, or mentions a door, a lock, an alarm or a camera isn't offered. Change it, and an adult has to say yes again.",
+              "photos": "Every phone you tick for photos sees the albums you share with the people you pick, and no others. It can find photos, make an album for the same people and save a description. It never deletes, moves or hides one. Screenshots are left out, but a photograph of a letter or a bank card can't be told from any other.",
+              "films": "Suggestions for an age, what's half watched, and whether you've got a film. It only looks. What's half watched belongs to the one person Home Assistant is signed in as, and it says so. Home videos and hidden libraries are left out."
+            }
+          }
+        }
+      },
+      "screens": {
+        "title": "Screens",
+        "description": "A page called Family screen, for a tablet or any browser at home. Until somebody touches it, it's a corkboard, a framed board or a picture for the season. Anyone in the room can see it. What it shows is under Connections.",
+        "data": {
+          "on": "Show the family screen",
+          "look": "What it looks like when nobody's using it",
+          "special_days": "Days to mark on the framed board and the picture for the season",
+          "playing": "Show what's playing in the room, with buttons for it",
+          "pins": "Let people pin photos to it",
+          "rest_after": "Go back to resting after (minutes)"
+        },
+        "data_description": {
+          "special_days": "Worked out from the date. A birthday is an all-day event such as \"Pip's birthday\". It never shows an age, and one that says surprise gives nothing away.",
+          "playing": "In the same room as the screen, or the space it shares. It needs music and TVs ticked under Rooms. Home Assistant fetches the covers, often from the music service.",
+          "pins": "Anyone who can sign in to Home Assistant can add one or take one down. They're kept on this machine and in its backups, and deleted when they come down."
+        },
+        "sections": {
+          "tv": {
+            "name": "A picture on the TV",
+            "description": "The board at rest, as one still picture.",
+            "data": {
+              "picture": "Make a picture of the week",
+              "picture_tv": "The TV on the wall",
+              "picture_send": "What to do to send it there"
+            },
+            "data_description": {
+              "picture": "Redrawn when something changes. A copy sent to a TV stays there until it's deleted from the TV.",
+              "picture_tv": "A new picture waits until this TV is showing art, so it never interrupts anyone.",
+              "picture_send": "The action from your TV's integration. Use {{ picture }} for the file. The set-up guide has an example."
+            }
+          },
+          "cameras": {
+            "name": "Cameras on a screen",
+            "description": "Say \"show me the baby monitor\" and it goes on a screen in the same room. Anyone there can ask, guests included, but not in a child's room or if it hears a child. The picture never goes to an AI. It's a convenience, so keep a proper baby monitor.",
+            "data": {
+              "cameras": "Cameras a room may show",
+              "players": "TVs and screens that may show them",
+              "dashboards": "Rooms with a family screen or dashboard that may show them",
+              "minutes": "Close the picture after (minutes)"
+            },
+            "data_description": {
+              "cameras": "It answers to the camera's name in Home Assistant, and to its aliases.",
+              "players": "They have to be able to play a video stream. Put each one in its room in Home Assistant.",
+              "dashboards": "On the family's screen, touch it, choose Family and then This screen, and pick the room. For a dashboard of your own, the set-up guide has the card to add."
+            }
+          }
+        }
+      },
+      "phones": {
+        "title": "Phones",
+        "description": "Lets the family's app work with this home, with no sign-in to Home Assistant. It works on your home network or your own private one, never over the internet. A phone can put events, meals, chores and shopping on the family's screen. Anything it may control is chosen for that phone, and is nothing until you do.\n\nTo add one, switch this on, then choose \"Link a phone\" on Inglenook's own page. Switching it off takes what phones have sent off the screen, and keeps the links. Nothing from a phone goes to an AI.",
+        "data": {
+          "on": "Allow linked phones",
+          "spoken_rooms": "Rooms whose questions adults' phones can read",
+          "take_down": "Take these pictures down now"
+        },
+        "data_description": {
+          "spoken_rooms": "Every phone you tick for it can read some of the questions asked in these rooms, with the answers. **Tell everyone who lives here before you pick one.** Only sums, cooking, sport, the weather, what's on TV, spelling and jokes are kept, and nothing else. Children's rooms can't be picked. Without a voice sensor it can't tell a child's voice in a shared room. After anyone says something worrying, nothing is kept for an hour, but words can be missed. \"Forget that\" deletes the last one.",
+          "take_down": "Pinned to the screens from a phone. What you tick comes down when you submit, and its picture is deleted."
+        }
+      },
+      "guests": {
+        "title": "Guests",
+        "description": "A page for a babysitter, a grandparent or a visiting friend, on their own phone, with no app. It works only on your home's network, and only until the time you choose. They can never use a lock, a door, an alarm or a camera, or see who's home or when the house will be empty. None of it goes to an AI. Don't give one to people who come to work on the house.\n\nYou make a code on the family screen, under Family and then Guests, and say yes to each phone.",
+        "data": {
+          "on": "Let guests in",
+          "babysitter": "A babysitter has",
+          "grandparent": "Grandparents and regulars have",
+          "friend": "A visiting friend has"
+        },
+        "data_description": {
+          "on": "This opens one more port on this machine, for the home's network only, with nothing on it but the guests' page. The family screen has to be on.",
+          "babysitter": "Allergies are shown unless you untick them. Heating lets them change it for a while, between your limits, with nobody asked.",
+          "friend": "The Wi-Fi, and lights and music in the shared rooms you pick. Until you pick some, they can't work any."
+        },
+        "sections": {
+          "told": {
+            "name": "What they need to know",
+            "description": "Shown word for word, as you type it.",
+            "data": {
+              "contacts": "Who to call",
+              "bedtimes": "Bedtimes",
+              "children": "About each child",
+              "food": "Meal and snack times",
+              "allergies": "Allergies",
+              "calendars": "Calendars a guest may see"
+            },
+            "data_description": {
+              "contacts": "They come after your emergency number. Give one plain number each, and touching it calls it.",
+              "bedtimes": "For each child: a first name, a time, and anything worth knowing.",
+              "children": "Their bedtime routine, and what they like and don't. Put allergies in their own box, so they're at the top of the page.",
+              "food": "Each time they eat, with anything worth knowing, such as grapes cut lengthways. Tonight's meal comes from the calendar by itself.",
+              "allergies": "For babysitters and grandparents, and never for a visiting friend. If it's blank, the page says to ask. It's kept with Inglenook's settings on this machine and in its backups. **Check it before each visit.**",
+              "calendars": "Trips are left out, and so is anything that sounds like an empty house, a surprise or a secret. It goes by the words, so it will miss some. Don't pick a calendar with anything a guest shouldn't read. Meals from the family's screen go through the same check."
+            }
+          },
+          "works": {
+            "name": "What they can work",
+            "data": {
+              "rooms": "Rooms for babysitters and grandparents",
+              "shared_rooms": "Shared rooms, for visiting friends",
+              "thermostats": "Thermostats a guest may turn up or down",
+              "heating_minutes": "Put the heating back after (minutes)"
+            },
+            "data_description": {
+              "rooms": "The lights and speakers in these rooms that are shown to Assist, and none anywhere else. TVs are left out, and the volume stops at 70%.",
+              "shared_rooms": "Somewhere everybody goes, such as the living room. Not a child's room.",
+              "thermostats": "Between the lowest and highest heating under Rooms. One that's off stays off. A visiting friend has only those in their shared rooms.",
+              "heating_minutes": "It goes back to what it was, even if Home Assistant has restarted. If anyone else changes it first, theirs is kept."
+            }
+          },
+          "network": {
+            "name": "Wi-Fi and their way in",
+            "data": {
+              "wifi_name": "Wi-Fi name",
+              "wifi_password": "Wi-Fi password",
+              "who_lets_in": "Who else may let guests in",
+              "port": "Port for the guests' page",
+              "address": "Address for guests' phones",
+              "certificate": "Certificate file",
+              "certificate_key": "Certificate's key file"
+            },
+            "data_description": {
+              "wifi_name": "Give the guest network's, if you have one.",
+              "who_lets_in": "Administrators always can. Each person needs their own sign-in to Home Assistant.",
+              "port": "If your guests have a Wi-Fi network of their own, allow it to reach this machine on this port and no other. Don't open it to the internet.",
+              "address": "Leave it blank and it uses this machine's number on the network. Fill it in if that's wrong, or to match a certificate, such as guests.example.com. In a container without the machine's own network it's always needed.",
+              "certificate": "Without one the page isn't encrypted, so somebody else on the same network could read it. For one, give the full path of a certificate file on this machine that phones already trust, and its key below.",
+              "certificate_key": "The full path. Restart Inglenook after a certificate is renewed."
+            }
+          }
+        }
+      },
+      "ai": {
+        "title": "AI and privacy",
+        "description": "The home's own questions never go to an AI. Looking something up sends the words to Anthropic, with private words hidden.",
+        "data": {
+          "asking": "Before looking something up",
+          "daily_limit": "General questions a day",
+          "model": "Model for questions and web search",
+          "always_look_up": "Look these up without asking",
+          "never_look_up": "Never look these up",
+          "level": "Start again from a privacy level"
+        },
+        "data_description": {
+          "asking": "When it learns, it offers to stop asking after two yeses to the same kind of thing. Anything that sounds personal, or is about health or money, is asked about every time, unless you choose \"Don't ask\".",
+          "daily_limit": "0 turns this off. With web search ticked under Rooms, each question can also use up to 2 searches, which Anthropic charges for.",
+          "model": "Haiku suits most household questions. Prices are Anthropic's for the model itself. Web searches cost the same with any of them.",
+          "always_look_up": "What it has learned is added here. Take one out to be asked again.",
+          "level": "This ticks boxes to match, here and under Rooms. You'll see them before anything is saved."
+        },
+        "sections": {
+          "private": {
+            "name": "Words and websites",
+            "data": {
+              "private_words": "Words to keep private",
+              "blocked_sites": "Websites never to use"
+            },
+            "data_description": {
+              "private_words": "Your surname or street, for example. The names under People, and of people in Home Assistant, are hidden already. Leave towns out, or \"weather in\" your town can't be looked up.",
+              "blocked_sites": "For example, example.com"
+            }
+          }
+        }
+      },
+      "level": {
+        "title": "Look it over",
+        "description": "This is what that level ticks. Change anything you like. Nothing is saved until you submit.",
+        "data": {
+          "controls": "A room may use",
+          "asking": "Before looking something up"
+        }
+      },
+      "safety": {
+        "title": "Safety and medical",
+        "description": "If someone says there's an emergency, or that they're not all right, it answers at once. Nothing they say is sent to an AI, stored, or put in an alert. If someone says they're being hurt, no phone is alerted, because it could belong to the person doing it.\n\nThis is a helping hand, not an alarm. It can miss things, and an alert needs the internet, so keep your smoke and carbon monoxide alarms. Don't enter anyone's medical details here.",
+        "data": {
+          "phones": "Phones to alert",
+          "alert_emergency": "Alert them in an emergency",
+          "alert_crisis": "Alert them if someone may want to harm themselves"
+        },
+        "data_description": {
+          "phones": "The parents' phones, for example. They need the Home Assistant app.",
+          "alert_crisis": "It always tells the person that it has done this."
+        },
+        "sections": {
+          "numbers": {
+            "name": "Numbers it gives",
+            "description": "Read out just as you type them.",
+            "data": {
+              "emergency_number": "Emergency number",
+              "gas_line": "Gas emergency line",
+              "listener": "Someone to talk to",
+              "child_listener": "Someone for a child to talk to",
+              "harm_helpline": "Help for someone being hurt at home"
+            },
+            "data_description": {
+              "listener": "After \"You can call\".",
+              "child_listener": "Also given when it isn't clear who is speaking."
+            }
+          },
+          "sensors": {
+            "name": "Smoke, gas, leaks and alarms",
+            "data": {
+              "wake_for": "Wake people for",
+              "tell_for": "Tell people about, with an ordinary notification",
+              "say_aloud": "Say it on every speaker too, for smoke, carbon monoxide and gas",
+              "leave_out": "Sensors to leave out"
+            },
+            "data_description": {
+              "wake_for": "The home's own detectors, sent to the phones above through silent mode, with no AI involved. An iPhone asks once whether to allow this. Try it with the \"Inglenook test alert\" button.",
+              "tell_for": "\"A detector isn't working\" means one of these has gone quiet for an hour, or is low on battery.",
+              "say_aloud": "In every room at any hour, the children's included, with what to do.",
+              "leave_out": "A leak sensor in a washing machine tray, say. Everything else that says it's a smoke, gas, carbon monoxide or leak sensor, or a burglar alarm, is included."
             }
           }
         }
       }
     },
     "error": {
-      "bad_band": "Enter both temperatures, with the lowest below the highest, or leave both blank.",
+      "bad_band": "Under Rooms, enter both temperatures, with the lowest below the highest, or leave both blank.",
       "bad_scene": "A room can't run these, because they change something else or don't say what they change: {scenes}",
       "bad_site": "Enter each website like example.com.",
-      "childs_room_kept": "Questions from a child's room can't be kept, so take it out of the list under Phones linked to home.",
-      "childs_room": "A child's room can't be part of an open space.",
+      "childs_room_kept": "Questions from a child's room can't be kept, so take it out of the list under Phones.",
+      "childs_room": "A child's room can't be one of the rooms that are one open space, under Rooms.",
       "bad_name": "Use letters only, and not the name of someone at home or of another company's assistant.",
       "bad_action": "Home Assistant doesn't understand the action for sending the picture. Try it in an automation first.",
-      "guests_need_screen": "Guests need the family's screen switched on too. That's where you make a code for them.",
+      "guests_need_screen": "Guests need the family screen on too, under Screens. That's where you make a code for them.",
       "guests_need_number": "Type your emergency number under Safety and medical first, as one plain number. A babysitter's page has to have it.",
       "guests_allergies_not_shown": "You've typed allergies, but they aren't ticked for both babysitters and grandparents, so one of those pages won't show them. Submit again to leave it like that.",
       "guests_children_not_shown": "You've typed things about the children, or when they eat, that aren't ticked for both babysitters and grandparents, so one of those pages won't show them. Submit again to leave it like that.",
       "guests_too_long": "Something typed for guests is too long. Keep each box under 1,000 letters, and each list to 20.",
       "services_script": "A phone can't be let run {script}, because {why}.",
-      "guests_need_limits": "Set the lowest and highest heating before letting a guest change it.",
-      "guests_childs_room": "A child's room can't be a shared room for visiting friends.",
+      "guests_need_limits": "Set the lowest and highest heating under Rooms before letting a guest change it.",
+      "guests_childs_room": "A child's room can't be a shared room for visiting friends, under Guests.",
       "guests_port": "Home Assistant uses that port itself. Choose another for guests.",
       "guests_address": "Give only the name or number for guests' phones, with no http or port.",
       "guests_certificate": "A certificate needs its key, and the address it was made for.",
@@ -424,31 +558,63 @@
     },
     "guest_contacts": {
       "fields": {
-        "name": {"name": "Name"},
-        "number": {"name": "Phone number"},
-        "note": {"name": "Note", "description": "Next door, say."}
+        "name": {
+          "name": "Name"
+        },
+        "number": {
+          "name": "Phone number"
+        },
+        "note": {
+          "name": "Note",
+          "description": "Next door, say."
+        }
       }
     },
     "guest_children": {
       "fields": {
-        "name": {"name": "Child's first name"},
-        "routine": {"name": "Bedtime routine", "description": "Bath, two stories, then leave the door open."},
-        "likes": {"name": "Likes"},
-        "dislikes": {"name": "Doesn't like", "description": "Not allergies. Those have their own box."}
+        "name": {
+          "name": "Child's first name"
+        },
+        "routine": {
+          "name": "Bedtime routine",
+          "description": "Bath, two stories, then leave the door open."
+        },
+        "likes": {
+          "name": "Likes"
+        },
+        "dislikes": {
+          "name": "Doesn't like",
+          "description": "Not allergies. Those have their own box."
+        }
       }
     },
     "guest_food": {
       "fields": {
-        "what": {"name": "What", "description": "Snack, say."},
-        "time": {"name": "Time"},
-        "note": {"name": "Note", "description": "Fruit from the bowl. Cut grapes lengthways."}
+        "what": {
+          "name": "What",
+          "description": "Snack, say."
+        },
+        "time": {
+          "name": "Time"
+        },
+        "note": {
+          "name": "Note",
+          "description": "Fruit from the bowl. Cut grapes lengthways."
+        }
       }
     },
     "guest_bedtimes": {
       "fields": {
-        "name": {"name": "Child's first name"},
-        "time": {"name": "Time"},
-        "note": {"name": "Note", "description": "One story, then the night light."}
+        "name": {
+          "name": "Child's first name"
+        },
+        "time": {
+          "name": "Time"
+        },
+        "note": {
+          "name": "Note",
+          "description": "One story, then the night light."
+        }
       }
     },
     "phone_kinds": {
@@ -548,7 +714,7 @@
       "step": {
         "user": {
           "title": "A child's stickers",
-          "description": "A grown-up says a chore is done on the Stickers page of the family screen, and the child picks a sticker for it. You choose the chores and presents on that page. A frame in their room can show it all. It's kept on this machine and never sent to an AI.",
+          "description": "A grown-up says a chore is done on the family screen, under Family and then Stars and stickers, and the child picks a sticker for it. You choose the chores and presents on that page. A frame in their room can show it all. It's kept on this machine and never sent to an AI.",
           "data": {
             "name": "First name",
             "room": "Their room",
@@ -644,7 +810,7 @@
         "not_yet": "No phone has used this code yet. If the phone says the code has ended, close this and start again."
       },
       "abort": {
-        "phones_off": "Linked phones are switched off. Press Configure on Inglenook, open \"Phones linked to home\", and allow them first.",
+        "phones_off": "Linked phones are switched off. Press Configure on Inglenook, choose Phones, and allow them first.",
         "too_late": "That code has run out. Start again for a new one.",
         "too_many": "There are 20 linked phones already. Delete one first.",
         "no_address": "Home Assistant doesn't know its own address on your network. Set it in Settings, System, Network.",

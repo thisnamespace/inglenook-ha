@@ -2,6 +2,7 @@
 space. Everything here is invented."""
 from homeassistant.components.media_player import MediaPlayerDeviceClass, MediaPlayerEntityFeature as Can, MediaPlayerState
 from homeassistant.helpers import area_registry as ar
+from settings import box, boxes, opened, save  # noqa: F401
 from test_day import home  # noqa: F401  (a fixture)
 from test_kitchen_screen import LAID_OUT, _area, _ask, _can_time, _looks
 from test_screen_by_voice import _hears, _hears_nothing, house  # noqa: F401  (a fixture)
@@ -107,12 +108,8 @@ async def test_a_childs_room_cannot_be_added(hass, house, no_provider):  # noqa:
     kitchen = await screen("Kitchen")
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     picked = _share(hass, "Kitchen", "Pips room")
-    form = await hass.config_entries.options.async_init(entry.entry_id)
-    kept = {str(key): key.default() for key in form["data_schema"].schema if callable(getattr(key, "default", None))}
-    reply = await hass.config_entries.options.async_configure(
-        form["flow_id"], {**kept, CONF_SHARED: picked[CONF_SHARED], "children": picked["children"]}
-    )
-    assert reply["errors"] == {CONF_SHARED: "childs_room"}
+    reply = await save(hass, entry, {CONF_SHARED: picked[CONF_SHARED], "children": picked["children"]})
+    assert reply["errors"] == {"base": "childs_room"}
     # Nor does it work if it gets in some other way
     hass.config_entries.async_update_entry(entry, options=picked)
     await hass.async_block_till_done()

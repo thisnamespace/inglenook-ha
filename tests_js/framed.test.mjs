@@ -80,7 +80,8 @@ test("a touch wakes it, and it goes back to resting by itself", async () => {
 test("on their own phone, each person says yes or no for themselves", async () => {
   const { root, asked, wait } = await resting({ hooks: [] }, { wall: false, hook: false });
   root.querySelector(".wake").press();
-  root.querySelector('[data-key="this"]').press();
+  root.querySelector('[data-key="page9"]').press();
+  root.querySelectorAll(".row").find((each) => /This screen/.test(each.textContent)).press();
   await wait(1);
   const tick = root.querySelector('[data-key="hook"]');
   assert.equal(tick.hasAttribute("checked"), false);
@@ -94,11 +95,13 @@ test("on their own phone, each person says yes or no for themselves", async () =
 test("nobody is asked if there's no hook for them, and a wall screen never asks", async () => {
   const { root, wait } = await resting({}, { wall: false });
   root.querySelector(".wake").press();
-  root.querySelector('[data-key="this"]').press();
+  root.querySelector('[data-key="page9"]').press();
+  root.querySelectorAll(".row").find((each) => /This screen/.test(each.textContent)).press();
   await wait(1);
   assert.equal(root.querySelector('[data-key="hook"]'), null);
   const wall = await resting({ hooks: HOOKS });
   wall.root.querySelector(".wake").press();
-  assert.equal(wall.root.querySelector('[data-key="this"]'), null);
+  wall.root.querySelector('[data-key="page9"]').press();
+  assert.doesNotMatch(wall.root.querySelector(".body").textContent, /This screen/);
   assert.deepEqual(wall.asked, []);
 });

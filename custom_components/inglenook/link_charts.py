@@ -1,6 +1,6 @@
 """The children's sticker charts, for a linked adult's phone that has been ticked for them.
 
-It can do what the Stickers page does and no more, through the same code (frames.py). Each child
+It can do what the Stars and stickers page does and no more, through the same code (frames.py). Each child
 is on their own: nothing here adds children up or puts them in order, and a day with no sticker
 is an empty space that says nothing.
 """

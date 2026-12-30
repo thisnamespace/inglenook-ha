@@ -34,13 +34,12 @@ from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_FAMILY,
     CONF_NAME,
     CONF_SCREEN_HOOKS,
     CONF_SCREEN,
     CONF_SCREEN_CALENDARS,
     CONF_SCREEN_CHORES,
-    CONF_SCREEN_DAYS,
-    CONF_SCREEN_LOOK,
     CONF_SCREEN_DAYS,
     CONF_SCREEN_LOOK,
     CONF_SCREEN_MEALS,
@@ -301,6 +300,13 @@ async def async_photos(hass: HomeAssistant, pins: list[dict[str, Any]], most: in
     return await hass.async_add_executor_job(read)
 
 
+def _everyone(entry: ConfigEntry, calendars: dict[str, list]) -> list[str]:
+    """Whose calendars are on the board, always in the same order so each keeps a colour. Only the
+    family, if the owner has said who that is, or a calendar of bank holidays would get a face."""
+    family = {name.strip().casefold() for name in entry.options.get(CONF_FAMILY, [])}
+    return [name for name in calendars if name and (not family or name.strip().casefold() in family)]
+
+
 async def async_board(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     """Everything on the board, read now and stored nowhere."""
     kept = entry.options.get(CONF_SCREEN, {})
@@ -324,6 +330,7 @@ async def async_board(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]
     return {
         "name": entry.options.get(CONF_NAME, DEFAULT_NAME),
         "days": days,
+        "everyone": _everyone(entry, calendars),
         "unread": unread,
         "has_meals": bool(kept.get(CONF_SCREEN_MEALS)) or shared.has_meals,
         "chores": shared.with_lists("chores", await asyncio.gather(*(_list(hass, each) for each in kept.get(CONF_SCREEN_CHORES, [])))),

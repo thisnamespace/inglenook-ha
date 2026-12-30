@@ -21,6 +21,7 @@ from homeassistant.components.media_player import (
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.helpers.entity_component import DATA_INSTANCES
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from settings import box, boxes, opened, save  # noqa: F401
 from test_children import EVERYTHING
 from test_day import MARY, home  # noqa: F401  (a fixture)
 from test_entity import _speaker_in
@@ -490,14 +491,10 @@ async def test_a_child_cannot_answer_for_a_grown_up(hass, tvs, no_provider):
 async def test_the_settings_list_what_this_homes_tvs_have(hass, tvs, no_provider):
     say, _ = await tvs((tv := _apps("Pips TV"), "Pips room"))
     entry = hass.config_entries.async_entries(DOMAIN)[0]
-    form = await hass.config_entries.options.async_init(entry.entry_id)
-    children = next(part for key, part in form["data_schema"].schema.items() if key == CONF_CHILDREN)
-    apps = next(field for key, field in children.schema.schema.items() if key == "apps")
+    apps = box(await opened(hass, entry, "people"), "apps")
     assert apps.config["options"] == ["Moonflix", "Zed iPlay", "Zed Sounds"]
     kept = {key: value for key, value in entry.options[CONF_CHILDREN].items()}
-    await hass.config_entries.options.async_configure(
-        form["flow_id"], {CONF_CONTROLS: [WATCH], CONF_CHILDREN: {**kept, "apps": ["Moonflix"]}}
-    )
+    await save(hass, entry, {CONF_CONTROLS: [WATCH], CONF_CHILDREN: {**kept, "apps": ["Moonflix"]}})
     await hass.async_block_till_done()
     assert await say("open moonflix", "Pips room") == "Here comes Moonflix!"
     assert tv.did == [("open", "Moonflix")]

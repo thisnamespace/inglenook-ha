@@ -10,6 +10,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from speakers import Clock
+from settings import box, boxes, opened, save  # noqa: F401
 from test_day import home  # noqa: F401  (a fixture)
 from test_screen import PICKED, screen  # noqa: F401  (a fixture)
 
@@ -135,11 +136,7 @@ async def test_the_wall_is_not_always_changing(hass, wall):
 async def test_the_settings_refuse_what_home_assistant_would(hass, wall):
     await wall()
     entry = hass.config_entries.async_entries(DOMAIN)[0]
-    form = await hass.config_entries.options.async_init(entry.entry_id)
-    given = {key: key.default() for key in form["data_schema"].schema if hasattr(key, "default") and callable(key.default)}
-    given = {str(k): v for k, v in given.items() if k != "level"}
-    given[CONF_SCREEN] = {**entry.options[CONF_SCREEN], CONF_SCREEN_SEND: [{"nonsense": 1}]}
-    done = await hass.config_entries.options.async_configure(form["flow_id"], given)
+    done = await save(hass, entry, {CONF_SCREEN: {**entry.options[CONF_SCREEN], CONF_SCREEN_SEND: [{"nonsense": 1}]}})
     assert done["errors"] == {"base": "bad_action"}
 
 

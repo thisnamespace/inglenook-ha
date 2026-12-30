@@ -14,6 +14,7 @@ from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pretend import linked, pretend, why  # noqa: F401  (a fixture)
 from pytest_homeassistant_custom_component.common import MockModule, mock_integration
+from settings import save
 from test_day import home  # noqa: F401  (a fixture)
 from test_screen import screen  # noqa: F401  (a fixture)
 
@@ -523,18 +524,17 @@ async def test_nothing_is_changed_for_a_phone_that_has_gone_since(hass, offered,
 async def test_the_settings_say_why_a_script_cannot_be_picked(hass, scripts):
     entry = scripts.it.entry
 
-    async def save(*picked, before=()):
+    async def put(*picked, before=()):
         hass.config_entries.async_update_entry(entry, options={**entry.options, "services": {"scripts": list(before)}})
         await hass.async_block_till_done()
-        form = await hass.config_entries.options.async_init(entry.entry_id)
-        said = await hass.config_entries.options.async_configure(form["flow_id"], {"name": "Mary", "model": "claude-haiku-5-5", "daily_limit": 50, "services": {"scripts": list(picked)}} | {CONF_PHONES: entry.options[CONF_PHONES]})
+        said = await save(hass, entry, {"services": {"scripts": list(picked)}})
         await hass.async_block_till_done()
         return (said["errors"], said["description_placeholders"]) if said["type"] == "form" else None
 
-    wrong, about = await save("script.quiet", "script.sly")
+    wrong, about = await put("script.quiet", "script.sly")
     assert wrong == {"base": "services_script"} and about["script"] == "\u201cPick a film\u201d" and about["why"] == "it has to do with a way in, an alarm or a camera"
-    assert "too long, or mention a way in" in (await save("script.let_in"))[1]["why"]
-    assert "can't ask for" in (await save("script.colour"))[1]["why"]
-    assert await save("script.quiet", "script.ask_for_a_film") is None
-    assert await save("script.sly", before=("script.sly",)) is None  # it doesn't stop anything else being saved, and is never offered
+    assert "too long, or mention a way in" in (await put("script.let_in"))[1]["why"]
+    assert "can't ask for" in (await put("script.colour"))[1]["why"]
+    assert await put("script.quiet", "script.ask_for_a_film") is None
+    assert await put("script.sly", before=("script.sly",)) is None  # it doesn't stop anything else being saved, and is never offered
     assert entry.options["services"]["scripts"] == ["script.sly"]

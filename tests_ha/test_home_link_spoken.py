@@ -13,6 +13,7 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 from homeassistant.util import dt as dt_util
 from pretend import linked, pretend, why  # noqa: F401  (a fixture)
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from settings import box, boxes, opened, save  # noqa: F401
 from test_day import home  # noqa: F401  (a fixture)
 from test_screen import screen  # noqa: F401  (a fixture)
 
@@ -123,9 +124,8 @@ async def test_never_from_a_childs_room_whatever_was_picked(hass, rooms, provide
     assert await fetch() == []
     entry = hass.config_entries.async_entries("inglenook")[0]
     assert link_shared.rooms_kept(hass, entry.options) == (ar.async_get(hass).async_get_area_by_name("Kitchen").id,)
-    form = await hass.config_entries.options.async_init(entry.entry_id)
     room = ar.async_get(hass).async_get_area_by_name("Ella's room").id
-    done = await hass.config_entries.options.async_configure(form["flow_id"], {CONF_CHILDREN: {"younger_rooms": [room]}, CONF_PHONES: {"on": True, "spoken_rooms": [room]}})
+    done = await save(hass, entry, {CONF_CHILDREN: {"younger_rooms": [room]}, CONF_PHONES: {"on": True, "spoken_rooms": [room]}})
     assert done["errors"] == {"base": "childs_room_kept"}
 
 

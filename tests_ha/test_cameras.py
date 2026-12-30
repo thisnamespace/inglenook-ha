@@ -7,6 +7,7 @@ from homeassistant.helpers import area_registry as ar, entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from settings import box, boxes, opened, save  # noqa: F401
 from test_children import EVERYTHING
 from test_day import MARY, home  # noqa: F401  (a fixture)
 from test_entity import _speaker_in
@@ -187,10 +188,10 @@ async def test_a_level_picked_at_setup(hass, no_provider, level, asks):
 async def test_going_back_to_a_level_shows_the_boxes_before_saving(hass, house, no_provider):
     await house()
     entry = hass.config_entries.async_entries(DOMAIN)[0]
-    form = await hass.config_entries.options.async_init(entry.entry_id)
+    form = await opened(hass, entry, "ai")
     before = dict(entry.options)
     form = await hass.config_entries.options.async_configure(form["flow_id"], {CONF_LEVEL: "private"})
-    assert form["type"] == "form" and entry.options == before
+    assert form["step_id"] == "level" and entry.options == before
     ticked = next(key.default() for key in form["data_schema"].schema if key == CONF_CONTROLS)
     assert QUESTIONS not in ticked and WEB_SEARCH not in ticked
     await hass.config_entries.options.async_configure(form["flow_id"], {CONF_CONTROLS: ticked})

@@ -146,7 +146,7 @@ apart from Home Assistant's own, and pauses it if the phone may no longer work s
 `{"ok":true}` or has a `why`. `once` is a new word for each tap. If the answer's lost, the phone
 sends the same thing with the same word, and home does it once.
 
-- **`charts`** can do what the Stickers page does: `give`, `take_back`, `chores`, `often`,
+- **`charts`** can do what the Stars and stickers page does: `give`, `take_back`, `chores`, `often`,
   `presents`, `given`, `theme`, `sticker`, `forget_sticker` and `picture`. One child's chart never
   mentions another's, and a day with no sticker says nothing. The family's own stickers are drawn
   again from their pixels, and stay until the last adult's phone has gone.

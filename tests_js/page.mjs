@@ -124,5 +124,5 @@ export async function load(file, age, swap = (text) => text) {
 }
 
 export const BOARD = {
-  days: ["2027-01-12", "2027-01-13"].map((date) => ({ date, meals: [], events: [] })), unread: false, has_meals: false, chores: [], shopping: [], pins: null, rest_after: 120,
+  days: ["2027-01-12", "2027-01-13"].map((date) => ({ date, meals: [], events: [] })), everyone: ["Ella", "Pip", "Sam"], unread: false, has_meals: false, chores: [], shopping: [], pins: null, rest_after: 120,
 };
