@@ -37,7 +37,7 @@ JSON as text, in a square code and beside it to copy. At most 1,000 characters.
 | --- | --- |
 | `inglenook`, `v` | `"home-link"` and `1` |
 | `name` | what to call this home |
-| `address` | scheme, host and port. A private IPv4 address, one in 100.64.0.0/10, or a name ending `.local` |
+| `address` | scheme, host and port. A private IPv4 address, one in 100.64.0.0/10, or a name ending `.local`. It's the one in Home Assistant's settings, or else the one the administrator has open in their browser |
 | `away` | may be left out. A 100. address to try when the first doesn't answer |
 | `seal`, `sign` | home's two public keys, X25519 and Ed25519. How the phone knows home from then on |
 | `code` | 16 random bytes, good for one phone |
