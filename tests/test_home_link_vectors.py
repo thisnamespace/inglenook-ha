@@ -21,7 +21,7 @@ from custom_components.inglenook.link_seal import TO_HOME, TO_PHONE, HomeKeys, N
 KEPT = json.loads((Path(__file__).parent / "home_link_vectors.json").read_text())
 HOME, PHONE = (HomeKeys(*(bytes.fromhex(KEPT[whose][key]) for key in ("seal", "sign"))) for whose in ("home", "phone"))
 VECTORS = {each["envelope"]["kind"]: each for each in KEPT["vectors"]}
-SIZES = {"link": 169, "fridge": 701, "changes": 459, "control": 105, "secure": 148, "charts": 121, "spoken": 323, "visitors": 135}
+SIZES = {"link": 169, "fridge": 701, "changes": 459, "control": 105, "secure": 148, "charts": 121, "spoken": 323, "visitors": 135, "logos": 90}
 
 
 def _open(way, envelope, *, box=None, **more):

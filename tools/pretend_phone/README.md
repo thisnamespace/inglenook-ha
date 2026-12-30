@@ -42,6 +42,8 @@ home folder, so several can run at once.
     python tools/pretend_phone --as jos-phone spoken
     python tools/pretend_phone --as jos-phone visitor
     python tools/pretend_phone --as jos-phone visitor spare_room 19 --nights 3
+    python tools/pretend_phone --as jos-phone logos
+    python tools/pretend_phone --as jos-phone logos example.com
     python tools/pretend_phone --as jos-phone leave
 
 A real phone asks for Face ID or Touch ID before `secure`. This one only says that it did, which

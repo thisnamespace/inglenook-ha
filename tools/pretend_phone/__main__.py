@@ -264,6 +264,8 @@ def main() -> int:
     each.add_argument("room", nargs="?")
     each.add_argument("temperature", nargs="?", type=float, help="leave it out to say the visit's over")
     each.add_argument("--nights", type=int, default=2)
+    each = do.add_parser("logos", help="collect the companies' logos, or get one site's")
+    each.add_argument("site", nargs="*")
     do.add_parser("leave", help="unlink this phone")
     each = do.add_parser("family", help="two devices for Sam and one for Jo, and the whole story")
     each.add_argument("--leave", action="store_true", help="unlink all three at the end")
@@ -303,6 +305,11 @@ def main() -> int:
             stay = {"room": typed.room, "from": _day(0), "until": _day(typed.nights), "temperature": typed.temperature}
             body = {"once": str(uuid.uuid4()), **({"end": typed.room} if typed.temperature is None else {"add": stay})}
         show(ask(phone, "visitors", body))
+    elif typed.do == "logos":
+        if not typed.site:  # a real app sends a list of its own
+            ask(phone, "logos", {"list": [{"id": "example", "site": "example.com"}, {"id": "example-org", "site": "example.org"}]})
+        said = ask(phone, "logos", {"find": typed.site} if typed.site else {"from": 0})
+        show({**said, "logos": {each["id"]: f"a picture, {len(each['png']) * 3 // 4:,} bytes" for each in said["logos"]}})
     elif typed.do == "leave":
         ask(phone, "leave")
         phone.file.unlink()

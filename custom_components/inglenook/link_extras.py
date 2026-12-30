@@ -1,5 +1,6 @@
-"""The three things a linked adult's phone can do that aren't the fridge or working the home:
-the children's sticker charts, what was asked aloud, and keeping a room warm for a visitor.
+"""The things a linked adult's phone can do that aren't the fridge or working the home: the
+children's sticker charts, what was asked aloud, keeping a room warm for a visitor, and company
+logos.
 
 Each is ticked for one phone at a time, and none is to begin with. home_link_door.py has already
 checked whose message it is.
@@ -15,9 +16,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from . import link_charts, link_seal as seal
-from .home_link import CHARTS, SPOKEN, VISITORS, Phone, Refused
+from .home_link import CHARTS, EXTRAS, LOGOS, SPOKEN, VISITORS, Phone, Refused
 from .link_shared import rooms_picked
 from .link_spoken import Spoken, after_a_restart, async_forget_spoken
+from .logos import Logos, async_forget_logos
 from .visitors import Visitors, async_put_back
 
 _LOGGER = logging.getLogger(__name__)
@@ -36,6 +38,7 @@ class Extras:
         self._stays: dict[str, Any] = {}
         self._visitors = Visitors(hass, entry.options, self._stays, self._save_stays)
         self._spoken = Spoken(hass, entry.entry_id)
+        self._logos = Logos(hass, entry)
         self._listeners: dict[str, bytes] = {}  # the phones that may read what's asked aloud, and the key to seal to
         self._doing: set[tuple[str, str]] = set()
         self._closed = False
@@ -45,6 +48,7 @@ class Extras:
         await self._spoken.async_load(rooms_picked(self._entry.options))
         after_a_restart(self._hass)
         self._visitors.async_start()
+        await self._logos.async_load()
 
     async def _save_stays(self) -> None:
         if not self._closed:
@@ -53,6 +57,7 @@ class Extras:
     async def async_close(self) -> None:
         self._visitors.async_stop()
         self._closed = True
+        await self._logos.async_close()
         await self._spoken.close()
 
     async def phones_changed(self, phones: Collection[Phone], keys: dict[str, dict[str, Any]]) -> None:
@@ -61,6 +66,7 @@ class Extras:
         self._listeners = {each: seal.from_text(keys[each]["seal"]) for each in may(SPOKEN)}
         await self._spoken.only(self._listeners, {each.id for each in phones})
         await self._visitors.only(may(VISITORS))
+        await self._logos.only(may(LOGOS))
 
     async def forget_own_stickers(self) -> None:
         """The last adult's phone has gone. Until then they stay, so getting a new one loses nothing."""
@@ -83,10 +89,12 @@ class Extras:
     # --- a message -------------------------------------------------------------
 
     async def answer(self, phone: Phone, its: dict[str, Any], kind: str, body: dict[str, Any]) -> dict[str, Any]:
-        if phone.child or not phone.linked or kind not in phone.may.kinds or kind not in (CHARTS, SPOKEN, VISITORS):
+        if phone.child or not phone.linked or kind not in phone.may.kinds or kind not in EXTRAS:
             raise Refused("not_allowed")
         if kind == SPOKEN:
             return await self._spoken.fetch(phone.id, body)
+        if kind == LOGOS:
+            return await self._logos.answer(phone.id, body)
         frames, more, asks = self._frames(), {}, any(key in body for key in (("do",) if kind == CHARTS else ("add", "end")))
         if asks and body.get("do") == "picture" and kind == CHARTS and frames:  # changes nothing, so it's safe to ask twice
             why, more = await link_charts.async_change(self._hass, frames, body)
@@ -143,3 +151,4 @@ async def async_forget_extras(hass: HomeAssistant, entry: ConfigEntry) -> None:
         await async_put_back(hass, entry.options, stays)
     await store.async_remove()
     await async_forget_spoken(hass, entry.entry_id)
+    await async_forget_logos(hass, entry.entry_id)
