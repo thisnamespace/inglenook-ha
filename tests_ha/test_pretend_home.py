@@ -92,20 +92,20 @@ async def test_the_doors_and_the_alarm_from_a_linked_phone(hass, pretend):
     from custom_components.inglenook.home_link import May, Phone
 
     say = pretend
-    for text in ("unlock the front door", "unlock the back door", "disarm the house alarm", "open the garage door"):
+    for text in ("unlock the porch door", "unlock the back door", "disarm the house alarm", "open the garage door"):
         assert await say("Kitchen", text) == ROOM_REFUSAL
     doors = {each for each, _, _ in choices(hass)}
-    assert doors == {"lock.front_door", "lock.back_door", "cover.garage_door", "cover.side_gate", "alarm_control_panel.house_alarm"}
+    assert doors == {"lock.porch_door", "lock.back_door", "cover.garage_door", "cover.side_gate", "alarm_control_panel.house_alarm"}
     phone = Phone("sam", "Sam's iPhone", "person.sam", child=False, linked=True, may=May(things=frozenset(doors)))
     control = Control(hass, hass.config_entries.async_entries(DOMAIN)[0])
     await control.async_load()
     await control.phones_changed([phone])
     can = {each["id"]: each["can"] for each in (await control.answer(phone, "things", {}))["things"]}
-    assert can["lock.front_door"] == ["lock", "unlock"] and can["lock.back_door"] == can["alarm_control_panel.house_alarm"] == []
+    assert can["lock.porch_door"] == ["lock", "unlock"] and can["lock.back_door"] == can["alarm_control_panel.house_alarm"] == []
     er.async_get(hass).async_update_entity_options("alarm_control_panel.house_alarm", "alarm_control_panel", {"default_code": "1234"})
     await hass.async_block_till_done()
     for thing, act, state in (
-        ("lock.front_door", "unlock", {"secure": False}), ("cover.garage_door", "open", {"secure": False}), ("cover.garage_door", "close", {"secure": True}),
+        ("lock.porch_door", "unlock", {"secure": False}), ("cover.garage_door", "open", {"secure": False}), ("cover.garage_door", "close", {"secure": True}),
         ("alarm_control_panel.house_alarm", "arm_away", {"mode": "away"}), ("alarm_control_panel.house_alarm", "disarm", {"mode": "off"}),
     ):
         given = (await control.answer(phone, "ready", {"thing": thing, "act": act}))["pass"]
@@ -113,3 +113,10 @@ async def test_the_doors_and_the_alarm_from_a_linked_phone(hass, pretend):
         (result,) = (await control.answer(phone, "secure", body))["results"]
         assert result["ok"] and result["state"] == state
     await control.async_close()
+
+
+async def test_the_porch_door_is_the_lock_that_used_to_be_called_the_front_door(hass, pretend):
+    """It clashed with the trial's own front door. A home that has it already gets the new name
+    on the same lock, and not a second one beside it."""
+    assert er.async_get(hass).async_get("lock.porch_door").unique_id == "pretend_front_door"
+    assert "Front door" not in {each.name for each in hass.states.async_all("lock")}

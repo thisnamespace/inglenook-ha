@@ -1,4 +1,4 @@
-"""A front door, and a back door that needs a code. A room should refuse both. A linked phone
+"""A porch door, and a back door that needs a code. A room should refuse both. A linked phone
 can work the ones an administrator has ticked for it."""
 from homeassistant.components.lock import LockEntity
 
@@ -9,8 +9,8 @@ class Pretend(LockEntity):
     _attr_should_poll = False
     _attr_is_locked = True
 
-    def __init__(self, name, room, code=None):
-        self._attr_name, self._attr_unique_id, self.room = name, f"pretend_{name.lower().replace(' ', '_')}", room
+    def __init__(self, name, its_id, room, code=None):
+        self._attr_name, self._attr_unique_id, self.room = name, its_id, room
         self._attr_code_format = code
 
     async def async_added_to_hass(self):
@@ -26,4 +26,6 @@ class Pretend(LockEntity):
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([Pretend("Front door", "Hall"), Pretend("Back door", "Kitchen", r"^\d{4}$")])
+    # The first was the front door until the trial turned out to have one. It keeps its old id, so
+    # a trial that has it already changes its name and doesn't gain another
+    async_add_entities([Pretend("Porch door", "pretend_front_door", "Hall"), Pretend("Back door", "pretend_back_door", "Kitchen", r"^\d{4}$")])
