@@ -275,6 +275,24 @@
               "who_counts": "For automations that wait for the first of you to come in or the last to go out. Pick everyone who should count. Each needs something that tells Home Assistant where they are. If one of them can't be reached, the home isn't taken to be empty. Left empty, no phone can make one like that. Where anyone is never goes to the phones.",
               "take_down": "These were pinned to the family's screens from a phone. What you tick here comes down when you press Submit, and its picture is deleted."
             }
+          },
+          "services": {
+            "name": "Your own services, for linked phones",
+            "description": "Lets a linked phone ask what's on the way, how a download is doing, or for anything you've made a script for. Pick here what's offered. Then choose which phones may ask, beside each phone's name. On the phone each one is off until an adult has read what it does. The sign-in for each service stays in Home Assistant. Nothing a phone asks for goes to an AI, a room speaker or a screen. Home Assistant itself notes each script that's run, and what it was told, in its own history.",
+            "data": {
+              "coming": "Calendars of programmes and films on the way",
+              "downloads": "Sensors for downloads and space left",
+              "scripts": "Scripts a phone may run",
+              "photos": "Whose shared photos a phone may see",
+              "films": "Film and programme libraries"
+            },
+            "data_description": {
+              "coming": "Not the family's own calendars. Some services that follow programmes add a calendar of their own.",
+              "downloads": "How far along they are, what's waiting, or how much space is left, say.",
+              "scripts": "Its name, its description and its boxes are what the phone shows, and it always waits for a tap there. To give an answer, have it hand back one called text. It can only ask services on your own network, and work with what the phone sent and what they answer. One that works anything in the house, looks up anything about your home, runs another script, sends a message, or mentions a door, a lock, an alarm or a camera isn't offered. Change it later, and an adult has to say yes to it again on the phone.",
+              "photos": "Every phone you tick for photos sees the albums you share with the people you pick here, and no others. It can find photos, make an album for the same people, and save a description. It never deletes, moves or hides a photo. Screenshots are left out, but a photograph of a letter or a bank card can't be told from any other photograph.",
+              "films": "A phone can ask for something to watch that suits an age, what's half watched, and whether you've got a film. It only looks, and never plays, changes or gets anything. What's half watched belongs to the one person Home Assistant is signed in as, and it says so. Home videos and hidden libraries are left out."
+            }
           }
         }
       }
@@ -292,6 +310,7 @@
       "guests_allergies_not_shown": "You've typed allergies, but they aren't ticked for both babysitters and grandparents, so one of those pages won't show them. Submit again to leave it like that.",
       "guests_children_not_shown": "You've typed things about the children, or when they eat, that aren't ticked for both babysitters and grandparents, so one of those pages won't show them. Submit again to leave it like that.",
       "guests_too_long": "Something typed for guests is too long. Keep each box under 1,000 letters, and each list to 20.",
+      "services_script": "A phone can't be let run {script}, because {why}.",
       "guests_need_limits": "Set the lowest and highest heating before letting a guest change it.",
       "guests_childs_room": "A child's room can't be a shared room for visiting friends.",
       "guests_port": "Home Assistant uses that port itself. Choose another for guests.",
@@ -444,7 +463,9 @@
         "spoken": "Reading what was asked aloud, in the rooms you've picked",
         "visitors": "Keeping a room warm for a visitor",
         "logos": "Company logos, which home gets from each company's own website",
-        "pin": "Pinning pictures to the family's screens, and taking them down"
+        "pin": "Pinning pictures to the family's screens, and taking them down",
+        "services": "Asking your own services: what to watch, what's coming up, downloads, and scripts you've picked",
+        "photos": "Your shared photos: finding them, albums, and questions about them"
       }
     }
   },

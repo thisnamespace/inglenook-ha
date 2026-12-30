@@ -1,0 +1,48 @@
+# A real Immich, with nothing of anybody's in it, for trying the photos. make.py fills it with
+# pictures it draws. It can be seen only from this computer, and from the Home Assistant beside it.
+#
+#   TRIAL_NETWORK=<the network that Home Assistant is on> docker compose up -d
+#
+# To be rid of it and everything in it: docker compose down -v
+name: pretend-photos
+
+services:
+  immich-server:
+    image: ghcr.io/immich-app/immich-server:v3.4.3
+    environment: &database
+      DB_HOSTNAME: photos-database
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      DB_DATABASE_NAME: immich
+      REDIS_HOSTNAME: photos-redis
+      IMMICH_MACHINE_LEARNING_URL: http://photos-looking:3003
+    volumes: [pictures:/data]
+    ports: ["127.0.0.1:2283:2283"]
+    networks: { inside: {}, trial: { aliases: [pretend-photos] } }
+    depends_on: [redis, database]
+    restart: unless-stopped
+
+  machine-learning:
+    image: ghcr.io/immich-app/immich-machine-learning:v3.4.3
+    volumes: [models:/cache]
+    networks: { inside: { aliases: [photos-looking] } }
+    restart: unless-stopped
+
+  redis:
+    image: docker.io/valkey/valkey:9
+    networks: { inside: { aliases: [photos-redis] } }
+    restart: unless-stopped
+
+  database:
+    image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0
+    environment: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: immich, POSTGRES_INITDB_ARGS: "--data-checksums" }
+    volumes: [database:/var/lib/postgresql/data]
+    networks: { inside: { aliases: [photos-database] } }
+    shm_size: 128mb
+    restart: unless-stopped
+
+volumes: { pictures: {}, models: {}, database: {} }
+
+networks:
+  inside: {}
+  trial: { name: "${TRIAL_NETWORK:?Say which network Home Assistant is on}", external: true }

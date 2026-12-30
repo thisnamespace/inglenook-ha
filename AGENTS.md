@@ -34,7 +34,12 @@ These rules do not bend.
    details of anyone's home, and no plans or promises about what's coming. Tests
    and pictures use invented people: Sam, Ella, Pip.
 8. **Nothing is tied to one home.** Go by what Home Assistant says a device can
-   do. No make of device, TV app or service is named in the code.
+   do. No make of device, TV app or service is named in the code, but for
+   `connectors/`: one small file for each service that a family may already have
+   in Home Assistant and that has to be spoken to in its own way. It uses the
+   sign-in that Home Assistant holds and keeps no key. Nothing outside that
+   folder knows which there are, a home without one isn't asked about it, and
+   everything else works without any.
 
 ## How to work
 - Tests for the place rule come **before** the feature, and run in CI on every

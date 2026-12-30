@@ -372,6 +372,10 @@ music, and a TV with a series on. Each
 room has a "Say in" box: type there, and the answer shows under "Heard in". For messages between
 rooms, choose "Pretend voice" as the text-to-speech of the assistant that uses Inglenook.
 
+`tools/pretend_services` goes in the same way, with `pretend_services:`. It's a calendar of programmes on
+the way, three sensors for downloads, and `pretend_services.request_film` for a script to ask, all for a
+linked phone to try. `tools/pretend_photos` has a photo library to go with it.
+
 ## How private
 
 At setup the home picks a level, and the options can go back to one. `levels.py` holds
@@ -1163,6 +1167,50 @@ it opens it bigger. 12 can be up at once, from all the phones together.
   Anyone who can sign in to Home Assistant can open the ones on the family screen. If the screen's
   address starts with http and not https, somebody on your network could see the picture on its way
   there. Home Assistant's own log can hold titles if somebody turns on its most detailed logging.
+
+**Your own services**
+
+These are off until you pick what's offered, under "Your own services, for linked phones", and then
+tick the phones that may ask. Each phone also shows an adult what a thing does before it's first
+used there. They're for adults' phones only.
+
+- **What to watch,** if Plex is set up in Home Assistant. Pick the library.
+  - "What shall we watch" suggests a few that haven't been started, for the age of the youngest
+    watching. The age comes from the film's rating: a U counts as 4 and a PG as 8, as the British
+    board has them. One with no rating, or one that isn't known, is suggested only when you say 18.
+    A rating is only as right as the one in your library.
+  - "Carry on watching" shows what's half watched by the person Home Assistant is signed in as, and
+    says whose it is. It can't see anybody else's. If it can't tell whose it is, it shows nothing.
+  - "Have we got it" looks for a title, whatever its rating.
+  - Suggestions leave out what the signed-in person has started.
+- **What's coming up.** Pick calendars of programmes and films, not the family's own.
+- **How downloads are doing.** Pick the sensors that say how far along they are, or how much space is
+  left.
+- **Anything you've made a script for,** such as asking for a film. Its name, description and boxes are
+  what the phone shows, and it always waits for a tap there. To give an answer, have the script hand
+  back `text`. It can only ask services on your own network, and work with what the phone sent and what
+  they answer. One that works something in the house, looks up anything about your home, such as
+  who's in, runs another script, sends a message, or mentions a door, a lock, an alarm or a camera
+  can't be picked. If you change one so that it does, it goes from the list. It can't check what a
+  service does with what it's told, so pick only scripts whose work you'd be happy for any of those
+  phones to ask for. Home Assistant notes each script that's run, and what it was told, in its history.
+- **Photos you share,** if Immich is set up in Home Assistant. Pick whose shared albums the phones may
+  see. **Everyone with a ticked phone sees all of them,** so an album you share with one person for a
+  surprise shouldn't be one of these. A phone can find photos, see the ones from this day in other
+  years, make an album, and be asked where or what a photo is and save the answer as its description.
+  It never deletes, moves or hides a photo. A new album is shared only with people you picked who
+  could see all of its photos already.
+  - It sees only what the key in Home Assistant can. For everything here the key needs `album.read`,
+    `asset.read` and `asset.view`, then `asset.update` for descriptions, and `album.create` and
+    `album.delete` for albums. Whatever it hasn't got is left off the list.
+  - Only photos of the person whose key it is can be described or put in a new album.
+  - Archived and locked photos, screenshots and scans are left out. A photograph of a letter or a bank
+    card can't be told from any other photograph.
+  - A big library can take a minute to read the first time, and the phone says it couldn't be
+    reached. Ask again.
+  - Somebody who could only look at those photos can only look at a new album of them.
+  - A photo or a person you've told it to leave alone can be brought back on the phone for a day. After
+    that, unpick everyone here, save, and pick them again, and all of them come back.
 
 **Good to know**
 

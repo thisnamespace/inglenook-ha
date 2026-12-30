@@ -80,6 +80,7 @@ from .const import (
     CONF_PHONES,
     CONF_PHONES_SPOKEN,
     CONF_PHONES_TAKE_DOWN,
+    CONF_SERVICES,
     CONF_SCREEN,
     CONF_SCREEN_CALENDARS,
     CONF_SCREEN_CHORES,
@@ -120,6 +121,7 @@ from .finding import every_app
 from .guest_form import guests_form, problem as guests_problem, worries as guests_worries
 from .levels import BALANCED, LEVELS
 from .link_flow import PhoneFlow, phones_form
+from .services_form import services_form, services_problem
 from .names import guessed
 from .permission import LEARN, MODES, TOPICS
 from .persona import DEFAULT_NAME, valid_name
@@ -531,6 +533,7 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
     ) -> config_entries.ConfigFlowResult:
         errors: dict[str, str] = {}
         refused: list[str] = []
+        placeholders: dict[str, str] = {}
         if self._worried is None:  # what they left like that last time isn't brought up again
             self._worried = set(guests_worries(self.config_entry.options))
         level = user_input.pop(CONF_LEVEL, None) if user_input else None
@@ -558,6 +561,8 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 self._worried.add(wrong)
             elif refused:
                 errors[CONF_SCENES] = "bad_scene"
+            elif said := await services_problem(self.hass, user_input, self.config_entry.options):
+                errors["base"], placeholders = "services_script", said
             elif not all(_SITE.fullmatch(_site(s)) for s in user_input.get(CONF_BLOCKED_SITES, [])):
                 errors[CONF_BLOCKED_SITES] = "bad_site"
             else:
@@ -663,11 +668,12 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(CONF_SAFETY): _safety_form(self.hass, current.get(CONF_SAFETY, {})),
                 vol.Optional(CONF_GUESTS): guests_form(current),
                 vol.Optional(CONF_PHONES): phones_form(self.hass, current.get(CONF_PHONES, {})),
+                vol.Optional(CONF_SERVICES): await services_form(self.hass, current.get(CONF_SERVICES, {})),
             }
         )
         return self.async_show_form(
             step_id="init",
             data_schema=schema,
             errors=errors,
-            description_placeholders={"scenes": ", ".join(refused)},
+            description_placeholders={"scenes": ", ".join(refused), **placeholders},
         )

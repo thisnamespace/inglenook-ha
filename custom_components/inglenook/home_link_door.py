@@ -68,7 +68,7 @@ from .const import (
     PHONE,
 )
 from .home_control import ticked
-from .home_link import EXTRAS, May, Phone, Refused
+from .home_link import ABILITIES, EXTRAS, May, Phone, Refused, also
 from .household import ask
 from .link_extras import Extras, async_forget_extras
 from .link_shared import LINK, Shared
@@ -217,9 +217,13 @@ class Link:
         """The settings have changed, or Inglenook has gone. A message may still be half done in
         here. It's told to stop, and once this returns nothing it does is written down. Otherwise
         it could undo what the next one of these knows, or bring back what was just deleted,
-        home's own keys included."""
-        self._stopping = self._closed = True
-        self._offer = None
+        home's own keys included.
+
+        A change to one of the family's services comes first. It'll have happened whatever's done
+        here, so the word for it has to be noted, or the phone would ask again and get it twice."""
+        self._stopping, self._offer = True, None
+        await self.extras.async_finish()
+        self._closed = True
         async with self._writing:
             pass
         await self.extras.async_close()
@@ -471,12 +475,12 @@ class Link:
             return {"deleted": True}
         if kind == "steps":
             return self._steps.swap(phone, body, _now()) if not who.child else {"put": [], "found": []}
-        if kind in EXTRAS:
+        if kind in EXTRAS or kind in ABILITIES:
             return await self.extras.answer(who, its, kind, body)
         if kind in _WORKS:
             answer = await self.control.answer(who, kind, body)
-            also = [each for each in EXTRAS if each in who.may.kinds]
-            return {**answer, "also": also} if kind == "things" and also else answer
+            more = also(who.may.kinds) if kind == "things" else []
+            return {**answer, "also": more} if more else answer
         if kind == "changes":
             if who.child:
                 return _no_changes(body)

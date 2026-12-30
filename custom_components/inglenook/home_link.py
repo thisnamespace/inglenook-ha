@@ -11,7 +11,14 @@ GUARDED = frozenset({LOCK, GARAGE, ALARM})  # ticked one by one, and need a pass
 AUTOMATIONS = "automations"
 CHARTS, SPOKEN, VISITORS, LOGOS = "charts", "spoken", "visitors", "logos"  # link_extras.py
 PIN = "pin"  # phone_pins.py
-EXTRAS = (CHARTS, SPOKEN, VISITORS, LOGOS, PIN)
+SERVICES, PHOTOS = "services", "photos"  # two ticks for what a phone asks for as one thing (abilities.py)
+ABILITIES = ("abilities", "do")
+EXTRAS = (CHARTS, SPOKEN, VISITORS, LOGOS, PIN, SERVICES, PHOTOS)
+
+
+def also(kinds: frozenset[str]) -> list[str]:
+    """What a phone is told it has, in the words it asks with."""
+    return [each for each in EXTRAS if each in kinds and each not in (SERVICES, PHOTOS)] + [*ABILITIES] * bool(kinds & {SERVICES, PHOTOS})
 
 
 @dataclass(frozen=True)
