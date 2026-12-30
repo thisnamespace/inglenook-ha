@@ -1,5 +1,5 @@
-"""An invented home with nothing real in it, for trying Inglenook by typing: blinds, a garage
-door that has to refuse, fans, speakers with music and radio, a TV with a series on, and a
+"""An invented home with nothing real in it, for trying Inglenook by typing: blinds, locks, an
+alarm and a garage door that have to refuse, fans, speakers with music and radio, a TV with a series on, and a
 room speaker in each room with a box to type what somebody says there.
 
 Add one line to configuration.yaml, `pretend_home:`, and restart.
@@ -11,7 +11,9 @@ from homeassistant.helpers.config_validation import empty_config_schema
 
 DOMAIN = "pretend_home"
 CONFIG_SCHEMA = empty_config_schema(DOMAIN)
-PLATFORMS = [Platform.ASSIST_SATELLITE, Platform.COVER, Platform.FAN, Platform.MEDIA_PLAYER, Platform.SENSOR, Platform.TEXT, Platform.TTS]
+PLATFORMS = [
+    Platform.ALARM_CONTROL_PANEL, Platform.ASSIST_SATELLITE, Platform.COVER, Platform.FAN, Platform.LOCK, Platform.MEDIA_PLAYER, Platform.SENSOR, Platform.TEXT, Platform.TTS,
+]
 ROOMS = ("Kitchen", "Study", "Den", "Ella's room")
 
 

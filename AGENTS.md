@@ -11,6 +11,9 @@ These rules do not bend.
    or hobs, buying, sending messages, or when the house will be empty. The
    answer is always "Ask me that on your phone". In a child's room it is always
    "That's one to ask a grown-up".
+   A grown-up's own linked phone isn't a room. It may work a lock, a garage door or the
+   alarm, if an administrator has ticked that one for that phone, and only with a pass each
+   time (home_control.py). Nothing for a room, a guest or a screen may import that.
    One exception, the owner's to make: a camera they have picked may go on a
    screen they have picked, in the same room. Never for a child, and the
    picture never goes to a model.

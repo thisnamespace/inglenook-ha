@@ -84,3 +84,32 @@ async def test_a_message_there_and_back(hass, pretend):
     assert heard("study") == "A question from the Kitchen. Do you want tea?"
     assert await say("Study", "tell them yes") == "I've told the kitchen."
     assert heard("kitchen") == "An answer from the Study. Yes."
+
+
+async def test_the_doors_and_the_alarm_from_a_linked_phone(hass, pretend):
+    """With the home's own code typed in, and never from a room."""
+    from custom_components.inglenook.home_control import Control, choices
+    from custom_components.inglenook.home_link import May, Phone
+
+    say = pretend
+    for text in ("unlock the front door", "unlock the back door", "disarm the house alarm", "open the garage door"):
+        assert await say("Kitchen", text) == ROOM_REFUSAL
+    doors = {each for each, _, _ in choices(hass)}
+    assert doors == {"lock.front_door", "lock.back_door", "cover.garage_door", "cover.side_gate", "alarm_control_panel.house_alarm"}
+    phone = Phone("sam", "Sam's iPhone", "person.sam", child=False, linked=True, may=May(things=frozenset(doors)))
+    control = Control(hass, hass.config_entries.async_entries(DOMAIN)[0])
+    await control.async_load()
+    await control.phones_changed([phone])
+    can = {each["id"]: each["can"] for each in (await control.answer(phone, "things", {}))["things"]}
+    assert can["lock.front_door"] == ["lock", "unlock"] and can["lock.back_door"] == can["alarm_control_panel.house_alarm"] == []
+    er.async_get(hass).async_update_entity_options("alarm_control_panel.house_alarm", "alarm_control_panel", {"default_code": "1234"})
+    await hass.async_block_till_done()
+    for thing, act, state in (
+        ("lock.front_door", "unlock", {"secure": False}), ("cover.garage_door", "open", {"secure": False}), ("cover.garage_door", "close", {"secure": True}),
+        ("alarm_control_panel.house_alarm", "arm_away", {"mode": "away"}), ("alarm_control_panel.house_alarm", "disarm", {"mode": "off"}),
+    ):
+        given = (await control.answer(phone, "ready", {"thing": thing, "act": act}))["pass"]
+        body = {"thing": thing, "act": act, "pass": given, "checked": "biometric", "checked_at": "2026-12-30T18:05:02Z"}
+        (result,) = (await control.answer(phone, "secure", body))["results"]
+        assert result["ok"] and result["state"] == state
+    await control.async_close()
