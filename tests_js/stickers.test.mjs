@@ -190,7 +190,7 @@ async function board({ wall = false, stickers }) {
   await load("board.js", "7", (text) => text.replace("import(`./stickers.js${NEW}`)", `import(${JSON.stringify(new URL("../custom_components/inglenook/screen/stickers.js", import.meta.url).href)})`));
   const asked = [];
   const made = document.createElement("inglenook-board");
-  made.hass = { onTheWall: wall, room: "k", areas: {}, states: {}, async callWS({ type }) { asked.push(type); return type === "inglenook/board" ? BOARD : stickers(); }, connection: { async subscribeMessage() { return () => {}; } } };
+  made.hass = { onTheWall: wall, room: "k", areas: {}, states: {}, async callWS({ type }) { asked.push(type); return type === "inglenook/board" ? BOARD : type === "inglenook/guests" ? { may: false } : stickers(); }, connection: { async subscribeMessage() { return () => {}; } } };
   const wait = async (seconds) => { await page.wait(seconds); for (let turn = 0; turn < 20; turn += 1) await new Promise(setImmediate); };
   await wait(1);
   return { made, wait, asked: () => asked.filter((type) => type.startsWith("inglenook/stickers")).length };

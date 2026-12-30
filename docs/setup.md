@@ -787,6 +787,122 @@ along the top until it's over. The burglar alarm doesn't.
 The fonts in `screen/fonts` are Patrick Hand (SIL Open Font License) and Permanent Marker
 (Apache License 2.0). Their licences are beside them.
 
+### Guests
+
+A babysitter, a grandparent or a visiting friend can have a page on their own phone while
+they're in the house, with no app and no sign-in. It's off until you turn it on under Guests
+in Inglenook's settings, and it needs the family's screen on, because that's where you let
+somebody in.
+
+**Letting somebody in**
+
+1. On the family screen, signed in, choose Guests and "Let a guest in". Say who it is, what
+   kind of guest, and until when: tonight, tomorrow night, a week, or a date up to 31 days
+   away. Each runs to 4 in the morning after that day.
+2. They join the home's Wi-Fi and point their camera at the square, or type the address and
+   the code. A code works once, for ten minutes.
+3. Both screens show the same four figures. If they match, say yes. If they don't, say no:
+   somebody else may have used the code.
+
+Only then does their phone get a key. Being on the Wi-Fi isn't enough, and nor is the code.
+Administrators can let guests in, and so can anybody you pick in the settings. "End it" on the
+same page closes an open page at once and deletes everything kept about that guest. So does
+reaching the end time.
+
+**What each kind of guest has**
+
+| | To begin with | You can add |
+| --- | --- | --- |
+| Babysitter | Today, tonight's meal, bedtimes, who to call, allergies, lights, music | Heating, the Wi-Fi, the rest of the week |
+| Grandparents and regulars | The same | Heating, the Wi-Fi, the rest of the week |
+| Visiting friend | The Wi-Fi, if you've typed it, and lights and music in the shared rooms you pick | Heating |
+
+- **Today and tonight's meal** come from the calendars you pick, and the meals on the family
+  screen. Trips are left out, and so is anything that sounds as if the house will be empty, or
+  like a surprise or a secret. **It goes by the words, and it will miss some.** "House empty
+  until 9" and "Weekend in Paris" are left out. "Paris" by itself isn't. Don't pick a calendar
+  that holds anything a guest shouldn't read. It also leaves out a few harmless things, so an
+  empty list says "Nothing to show".
+- **An emergency number** is always on a babysitter's or a grandparent's page, whatever you
+  tick. It's the one under Safety and medical, which is only filled in for the UK. Anywhere
+  else, type yours there first, as one plain number.
+- **Who to call** adds the names and numbers you typed. Touching one calls it, if it's one
+  plain number. "020 7946 0000 ext 12" is shown and can't be touched, since it would dial
+  something else.
+- **Allergies** are shown exactly as you typed them, never shortened and never sent to an AI.
+  They're only as right as the last time you checked them. Left blank, the page says that nothing
+  has been written and who to ask. A visiting friend can't be given them.
+- **Lights and music** are the lights and speakers shown to Assist, in the rooms you pick. TVs are
+  left out. A group is left out if anything it says is in it is in another room. Speakers
+  playing together are paused together, wherever they are. **The volume stops at 70%.** Friends
+  have their own list of shared rooms, which can't include a child's. It starts empty, so they
+  can't work anything until you pick some.
+- **Heating** goes between the limits you set for a room, on the thermostats you pick, and goes
+  back after an hour unless you change that. A friend has only the ones in their shared rooms.
+  It still goes back if Home Assistant restarts, if the guest has left, or if you turn guests
+  off. If a thermostat doesn't do as it's told, it's asked again for about a day, and then
+  Repairs says so. If anybody else changes it first, theirs is kept. The exception is a mode or
+  a preset changed on the thermostat itself in the first minute, which looks like the
+  thermostat's own doing. With several presses close together, setting it by hand to one of
+  those same temperatures looks like a press that was heard late. One that's off stays off.
+  Nobody can change a schedule from here: the page says who to ask.
+- **Never:** locks, doors, alarms, cameras, switches, who's home, chores, stickers, photos or
+  shopping. `guest_rules.py` lists the few things the page can ask for, and home refuses the rest.
+
+The list shows when each guest's page was last open. Nothing else about what they did is kept
+by Inglenook, though Home Assistant's own history still shows that a light went on. There's
+nothing here for people who come to work on the house.
+
+**Only at home**
+
+- The page has a port of its own, 8140 unless you change it. Nothing of Home Assistant's is on
+  it, its sign-in page included. If you have a guest Wi-Fi network, allow it to reach this
+  machine on that port and no other. If your router keeps guests from everything at home, the
+  page can't open until you do.
+- It answers only addresses on a home network. The family's private network, such as Tailscale,
+  doesn't count. Nor does anything from this machine's own addresses, or with a header that says
+  a proxy passed it on.
+- It answers only to this machine's number, or the address typed in the settings.
+- **Never forward the port from the internet, or point a tunnel at it.** A tunnel or a proxy
+  that runs somewhere else at home, or in a container, and adds no header looks just like a
+  phone. So does a private network's subnet router. Everybody who comes through one would count
+  as being at home, though they'd still need a code and your yes.
+- **In a container without the machine's own network,** every visitor seems to have the same
+  address. It can't tell who's at home, five wrong codes from anybody stop everybody's for ten
+  minutes, and the limits on connections are shared. Give the container host networking.
+  Otherwise type the machine's address in the settings, or no page opens.
+- It uses IPv4 only.
+
+**What isn't protected**
+
+- **It isn't encrypted unless you give it a certificate.** Somebody else on the same Wi-Fi, with
+  the right tools, could read what the page shows: names, numbers, bedtimes, allergies, the
+  Wi-Fi password. They could also change what a guest sees, or act as that guest. To limit that,
+  a key only works from the address it was given to. From another, a grown-up has to say yes
+  again. It makes a copied key less use, and doesn't stop somebody who can take over the address
+  too.
+- For a certificate, phones have to trust it already, so it has to be for a name you own that
+  leads to this machine at home. Addresses that don't count as home are turned away before the
+  certificate is shown. Give both file paths and that name in the settings. If they can't be
+  read the page stays shut, and it says so under Repairs. Reload Inglenook after a certificate
+  is renewed.
+- A guest can photograph their screen, or hand their phone to somebody.
+- **If the home can't be reached,** after a power cut say, who to call, allergies and bedtimes
+  stay on an open page, marked as maybe out of date. The rest goes after ten minutes. **They
+  stay for a day at most,** or until the guest's time is up if that's sooner. So a guest who
+  takes their phone home with the page open can still read them until then, and taking somebody
+  off can only reach a phone that's on the Wi-Fi. After that only the emergency number is left.
+  Loading the page again needs the home.
+- **Anybody at a screen that's signed in as an administrator can let a guest in,** or as anybody
+  you've picked. On a wall, use a link of its own (below), which can't.
+- A router can give a phone a new address, and some phones ask for one. Then it needs another
+  yes. Who to call, allergies and bedtimes stay up on an open page while it waits.
+- What you type is kept with Inglenook's settings, as it is, on this machine and in its backups.
+  Anyone who runs your Home Assistant can read it.
+
+If something else is using the port, the page doesn't open, Repairs says so, and the rest
+carries on. It's written for a phone from about 2017, and has only been tried in a new Chrome.
+
 ## Cameras on a screen
 
 None until the home picks the cameras and the screens. Then "show me the baby monitor"

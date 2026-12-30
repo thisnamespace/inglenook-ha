@@ -209,6 +209,51 @@
               "say_aloud": "In every room at any hour, the children's included, with what to do.",
               "leave_out": "A leak sensor in a washing machine tray, say. Everything else that says it's a smoke, gas, carbon monoxide or leak sensor, or a burglar alarm, is included."
             }
+          },
+          "guests": {
+            "name": "Guests",
+            "description": "A page for a babysitter, a grandparent or a visiting friend, on their own phone, with no app. It works only while they're on your home's network, and only until the time you choose. You make a code on the family screen's Guests page and say yes to each phone. They can never use a lock, a door, an alarm or a camera, or see who's home or when the house will be empty. Nothing here is sent to an AI. People who come to work on the house shouldn't be given one.",
+            "data": {
+              "on": "Let guests in",
+              "babysitter": "A babysitter has",
+              "grandparent": "Grandparents and regulars have",
+              "friend": "A visiting friend has",
+              "contacts": "Who to call",
+              "bedtimes": "Bedtimes",
+              "allergies": "Allergies",
+              "calendars": "Calendars a guest may see",
+              "rooms": "Rooms for babysitters and grandparents",
+              "shared_rooms": "Shared rooms, for visiting friends",
+              "thermostats": "Thermostats a guest may turn up or down",
+              "heating_minutes": "Put the heating back after (minutes)",
+              "wifi_name": "Wi-Fi name",
+              "wifi_password": "Wi-Fi password",
+              "who_lets_in": "Who else may let guests in",
+              "port": "Port for the guests' page",
+              "address": "Address for guests' phones",
+              "certificate": "Certificate file",
+              "certificate_key": "Certificate's key file"
+            },
+            "data_description": {
+              "on": "This opens one more port on this machine, for the home's network only, with nothing on it but the guests' page. It needs the family's screen switched on, because that's where you make a code.",
+              "babysitter": "Allergies are shown unless you untick them. Heating lets them change the temperature for a while, between your limits, with nobody asked.",
+              "grandparent": "The same choices, set apart from a babysitter's.",
+              "friend": "The Wi-Fi, if you've typed it below, with lights and music in the shared rooms you pick. Until you pick some, they can't work any. Heating is for you to add.",
+              "contacts": "Shown as you type them, after your emergency number from Safety and medical. Give one plain number each, and touching it calls it.",
+              "bedtimes": "For each child: a first name, a time, and anything worth knowing.",
+              "allergies": "Shown to babysitters and grandparents word for word, unless you untick it above, and never to a visiting friend. If it's left blank, the page says to ask. It's kept with Inglenook's settings on this machine and in its backups, and never sent to an AI. Check it before each visit.",
+              "calendars": "Today's events, and the week's if you tick it. Trips are left out, and so is anything that sounds as if the house will be empty, or like a surprise or a secret. It goes by the words, so it will miss some. Don't pick a calendar with anything a guest shouldn't read. Meals come from the calendars on the family's screen, and go through the same check.",
+              "rooms": "They can work the lights and speakers in these rooms that are shown to Assist, and none anywhere else. TVs are left out, and the volume stops at 70%.",
+              "shared_rooms": "Somewhere everybody goes, such as the living room. Not a child's room.",
+              "thermostats": "They stay between the lowest and highest heating above. One that's off stays off, and nobody can change a schedule from the page. A visiting friend has only those in their shared rooms.",
+              "heating_minutes": "It goes back to what it was, even if Home Assistant has restarted. If anyone else changes it first, theirs is kept.",
+              "wifi_name": "Give the guest network's, if you have one.",
+              "who_lets_in": "Administrators always can. Each person needs their own sign-in to Home Assistant.",
+              "port": "If your guests have a Wi-Fi network of their own, allow it to reach this machine on this port and no other. Don't open it to the internet.",
+              "address": "Leave it blank and it uses this machine's number on the network. Fill it in if that's wrong, or to match a certificate, such as guests.example.com. In a container without the machine's own network it's always needed.",
+              "certificate": "Without one the page isn't encrypted, so somebody else on the same network could read it. For one, give the full path of a certificate file on this machine that phones already trust, and its key below.",
+              "certificate_key": "The full path. Restart Inglenook after a certificate is renewed."
+            }
           }
         }
       }
@@ -219,7 +264,16 @@
       "bad_site": "Enter each website like example.com.",
       "childs_room": "A child's room can't be part of an open space.",
       "bad_name": "Use letters only, and not the name of someone at home or of another company's assistant.",
-      "bad_action": "Home Assistant doesn't understand the action for sending the picture. Try it in an automation first."
+      "bad_action": "Home Assistant doesn't understand the action for sending the picture. Try it in an automation first.",
+      "guests_need_screen": "Guests need the family's screen switched on too. That's where you make a code for them.",
+      "guests_need_number": "Type your emergency number under Safety and medical first, as one plain number. A babysitter's page has to have it.",
+      "guests_allergies_not_shown": "You've typed allergies, but they aren't ticked for both babysitters and grandparents, so one of those pages won't show them. Submit again to leave it like that.",
+      "guests_need_limits": "Set the lowest and highest heating before letting a guest change it.",
+      "guests_childs_room": "A child's room can't be a shared room for visiting friends.",
+      "guests_port": "Home Assistant uses that port itself. Choose another for guests.",
+      "guests_address": "Give only the name or number for guests' phones, with no http or port.",
+      "guests_certificate": "A certificate needs its key, and the address it was made for.",
+      "guests_allergies": "Keep the allergies under 2,000 letters, so nobody has to hunt through them."
     }
   },
   "selector": {
@@ -308,9 +362,49 @@
         "bonfire": "Bonfire Night, in the UK",
         "festival": "Other festivals, when they're in one of the calendars below"
       }
+    },
+    "guest_parts": {
+      "options": {
+        "today": "Today's events",
+        "week": "The rest of the week",
+        "meals": "Tonight's meal",
+        "bedtimes": "Bedtimes",
+        "call": "Who to call",
+        "allergies": "Allergies",
+        "wifi": "The Wi-Fi",
+        "lights": "Lights",
+        "music": "Music",
+        "heating": "Heating, for a while"
+      }
+    },
+    "guest_contacts": {
+      "fields": {
+        "name": {"name": "Name"},
+        "number": {"name": "Phone number"},
+        "note": {"name": "Note", "description": "Next door, say."}
+      }
+    },
+    "guest_bedtimes": {
+      "fields": {
+        "name": {"name": "Child's first name"},
+        "time": {"name": "Time"},
+        "note": {"name": "Note", "description": "One story, then the night light."}
+      }
     }
   },
   "issues": {
+    "guest_port": {
+      "title": "The guests' page couldn't open",
+      "description": "Something else on this machine is using port {port}, so guests can't connect. Everything else works. Choose another port in Inglenook's settings, under Guests."
+    },
+    "guest_heating": {
+      "title": "The heating is still where a guest left it",
+      "description": "Inglenook has been trying for a day to put {name} back to what it was, and it hasn't changed. Set it yourself."
+    },
+    "guest_certificate": {
+      "title": "The guests' page has no certificate it can use",
+      "description": "The certificate or its key couldn't be read, so the page hasn't opened. It won't open without encryption when you've asked for it. Check both paths in Inglenook's settings, under Guests. Everything else works."
+    },
     "acts_first": {
       "title": "Home Assistant acts before Inglenook's rules",
       "fix_flow": {

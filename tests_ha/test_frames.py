@@ -148,6 +148,16 @@ async def test_a_lamp_moved_to_another_room_is_out_of_reach(hass, ella, no_provi
     assert (await web.post(f"{path}/lamps/toggle")).status == 409 and not made["ellas_lamp"].is_on
 
 
+@pytest.mark.parametrize("says", ["entity_id", "group_entities"])  # by who made the group
+async def test_a_group_with_a_lamp_somewhere_else(hass, ella, says, no_provider):
+    _, web, path, made, _ = await ella(lamps=("light.ellas_lamp",))
+    state = hass.states.get("light.ellas_lamp")
+    hass.states.async_set("light.ellas_lamp", state.state, {**state.attributes, says: ["light.fairy_lights", "light.lounge_lamp"]})
+    assert (await web.post(f"{path}/lamps/toggle")).status == 409
+    hass.states.async_set("light.ellas_lamp", state.state, {**state.attributes, says: ["light.fairy_lights"]})
+    assert (await web.post(f"{path}/lamps/toggle")).status == 204
+
+
 async def test_with_no_room_there_are_no_lamps(ella, no_provider):
     _, web, path, made, _ = await ella(room=None)
     assert (await web.post(f"{path}/lamps/toggle")).status == 409 and not made["ellas_lamp"].is_on

@@ -26,6 +26,8 @@ async def async_setup_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool
     from .showing import SCREENS, Screens
     from .spaces import within_reach
     from .frames import async_open_frames
+    from .guest_desk import async_open_guests
+    from .guest_heat import HEAT
     from .welcome import WELCOME, Welcome
 
     # The detectors first, so nothing that goes wrong below can leave them unwatched
@@ -40,6 +42,7 @@ async def async_setup_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool
     hass.data.setdefault(SCREENS, {})[entry.entry_id] = Screens(hass, entry)
     await async_open_screen(hass, entry)
     await async_open_frames(hass, entry)
+    await async_open_guests(hass, entry)
     await async_ready(hass)
     welcome = hass.data[WELCOME] = Welcome(hass, entry.options)
     # Last, so there's no assistant left half working if any of that fails
@@ -49,6 +52,7 @@ async def async_setup_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool
         detectors.async_look_round()
         welcome.async_start()
         await kept.async_start()
+        hass.data[HEAT].async_start()
 
     entry.async_on_unload(async_at_started(hass, started))
     entry.runtime_data = _settings(entry)
@@ -70,6 +74,7 @@ async def async_unload_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> boo
     from .board import async_close_screen
     from .detectors import DETECTORS
     from .frames import async_close_frames
+    from .guest_desk import async_close_guests
     from .reminders import REMINDERS
     from .showing import SCREENS
     from .welcome import WELCOME
@@ -79,6 +84,7 @@ async def async_unload_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> boo
     if done:
         async_close_screen(hass)
         async_close_frames(hass)
+        await async_close_guests(hass, entry)
         await hass.data.pop(REMINDERS).async_stop()
         await hass.data.pop(DETECTORS).async_stop()
         hass.data.pop(WELCOME).async_stop()
@@ -92,6 +98,8 @@ async def async_remove_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> Non
 
     from .detectors import DETECTORS
     from .frames import async_forget_stickers
+    from .guest_heat import async_forget_heat
+    from .guests import async_forget_guests
     from .links import async_forget_links
     from .board import async_forget_hooks
     from .pins import async_forget
@@ -109,6 +117,8 @@ async def async_remove_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> Non
     await async_forget_reminders(hass, entry.entry_id)
     await async_forget_stickers(hass, entry.entry_id)
     await async_forget_sent(hass, entry.entry_id)
+    await async_forget_guests(hass, entry.entry_id)
+    await async_forget_heat(hass, entry.entry_id)
 
 
 def _settings(entry: "ConfigEntry") -> tuple[dict, dict]:
