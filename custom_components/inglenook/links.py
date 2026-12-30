@@ -53,7 +53,7 @@ def _store(hass: HomeAssistant, entry_id: str) -> Store:
     return Store(hass, 1, f"inglenook.{entry_id}.links", private=True)
 
 
-def _fingerprint(key: str) -> str:
+def fingerprint(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
 
 
@@ -77,7 +77,7 @@ class Links:
         if len(links) >= MOST_LINKS:
             return None
         key = secrets.token_urlsafe(32)
-        links[uuid4().hex] = {"key": _fingerprint(key), "room": room, "made": dt_util.now().date().isoformat()}
+        links[uuid4().hex] = {"key": fingerprint(key), "room": room, "made": dt_util.now().date().isoformat()}
         await self._store.async_save(links)
         return key
 
@@ -89,7 +89,7 @@ class Links:
 
     async def find(self, key: str) -> tuple[str, str] | None:
         """Its id and its room."""
-        given = _fingerprint(key)
+        given = fingerprint(key)
         for each, link in (await self._load()).items():
             if secrets.compare_digest(link["key"], given):
                 return each, link["room"]
@@ -218,7 +218,7 @@ class ScreenSocket(HomeAssistantView):
 
     async def get(self, request: web.Request) -> web.StreamResponse:
         hass, links = request.app["hass"], self._links()
-        if links is None or not _is_at_home(hass, request):
+        if links is None or not at_home(hass, request):
             return web.Response(status=404)
         if links.waiting >= MOST_WAITING:
             return web.Response(status=503)
@@ -318,7 +318,7 @@ def _read(raw: str) -> dict[str, Any] | None:
     return said if isinstance(said, dict) else None
 
 
-def _is_at_home(hass: HomeAssistant, request: web.Request) -> bool:
+def at_home(hass: HomeAssistant, request: web.Request) -> bool:
     if is_cloud_connection(hass):  # it comes from this machine, by way of the internet
         return False
     try:

@@ -24,6 +24,9 @@ from homeassistant.helpers.selector import (
     BooleanSelector,
     EntitySelector,
     EntitySelectorConfig,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -35,6 +38,12 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CHILD,
+    CONF_CHILD_DARK_FROM,
+    CONF_CHILD_DARK_UNTIL,
+    CONF_CHILD_LAMPS,
+    CONF_CHILD_NAME,
+    CONF_CHILD_ROOM,
     CONF_ALOUD,
     CONF_ALWAYS,
     CONF_API_KEY,
@@ -432,6 +441,53 @@ class InglenookConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entry: config_entries.ConfigEntry,
     ) -> config_entries.OptionsFlow:
         return InglenookOptionsFlow()
+
+    @classmethod
+    @callback
+    def async_get_supported_subentry_types(
+        cls, config_entry: config_entries.ConfigEntry
+    ) -> dict[str, type[config_entries.ConfigSubentryFlow]]:
+        return {CHILD: ChildFrameFlow}
+
+
+class ChildFrameFlow(config_entries.ConfigSubentryFlow):
+    """A child, their room and the lamps in it. A grown-up picks chores and presents on the
+    Stickers page, where they're quick to change."""
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> config_entries.SubentryFlowResult:
+        return await self._ask("user", user_input, {})
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> config_entries.SubentryFlowResult:
+        return await self._ask("reconfigure", user_input, dict(self._get_reconfigure_subentry().data))
+
+    async def _ask(self, step: str, typed: dict[str, Any] | None, kept: dict[str, Any]) -> config_entries.SubentryFlowResult:
+        errors: dict[str, str] = {}
+        if typed is not None:
+            typed = {**typed, CONF_CHILD_NAME: " ".join(typed[CONF_CHILD_NAME].split())}
+            if not typed[CONF_CHILD_NAME]:
+                errors[CONF_CHILD_NAME] = "no_name"
+            if not errors and step == "user":
+                return self.async_create_entry(title=typed[CONF_CHILD_NAME], data=typed)
+            if not errors:
+                return self.async_update_and_abort(
+                    self._get_entry(), self._get_reconfigure_subentry(), title=typed[CONF_CHILD_NAME], data=typed
+                )
+            kept = typed
+        return self.async_show_form(
+            step_id=step,
+            errors=errors,
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_CHILD_NAME, default=kept.get(CONF_CHILD_NAME, "")): TextSelector(),
+                    vol.Optional(CONF_CHILD_ROOM, description={"suggested_value": kept.get(CONF_CHILD_ROOM)}): AreaSelector(),
+                    vol.Optional(CONF_CHILD_LAMPS, default=kept.get(CONF_CHILD_LAMPS, [])): EntitySelector(
+                        EntitySelectorConfig(domain="light", multiple=True)
+                    ),
+                    vol.Optional(CONF_CHILD_DARK_FROM, description={"suggested_value": kept.get(CONF_CHILD_DARK_FROM, "19:00:00" if step == "user" else None)}): TimeSelector(),
+                    vol.Optional(CONF_CHILD_DARK_UNTIL, description={"suggested_value": kept.get(CONF_CHILD_DARK_UNTIL, "07:00:00" if step == "user" else None)}): TimeSelector(),
+                }
+            ),
+        )
 
 
 class InglenookOptionsFlow(config_entries.OptionsFlow):

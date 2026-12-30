@@ -1,0 +1,144 @@
+# A child's frame, for a Seeed reTerminal E1002 with ESPHome 2026.12 or later.
+#
+# It fetches one picture from Inglenook, and its buttons work the lamps picked for that room.
+# It never signs in to Home Assistant, so there's nothing else it can reach.
+#
+# In secrets.yaml, beside this file:
+#   wifi_ssid, wifi_password
+#   frame_address: "http://homeassistant.local:8123/api/inglenook/frame/..."   (from the Stickers page)
+#   frame_update_password: any long password of your own
+#
+# Leave it plugged in. On battery it would have to sleep, and a lamp would take seconds to answer.
+
+substitutions:
+  address: !secret frame_address
+
+esphome:
+  name: childs-frame
+  friendly_name: Child's frame
+
+esp32:
+  variant: esp32s3
+  flash_size: 8MB  # it has 32, and this needs far less
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  level: WARN  # the address is as good as a key, so it stays out of the log
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  power_save_mode: none
+
+ota:
+  - platform: esphome
+    password: !secret frame_update_password
+
+http_request:
+  timeout: 10s
+  verify_ssl: false  # the address is plain http, on the home network
+
+globals:
+  - id: shown
+    type: std::string
+    initial_value: '""'
+  - id: wanted
+    type: std::string
+    initial_value: '""'
+  - id: busy
+    type: bool
+    initial_value: "false"
+
+# Has anything changed? The answer is a few letters, so asking often costs nothing
+interval:
+  - interval: 15s
+    then:
+      - if:
+          condition:
+            and:
+              - wifi.connected:
+              - lambda: return !id(busy);
+          then:
+            - http_request.get:
+                url: ${address}/mark
+                capture_response: true
+                on_response:
+                  then:
+                    - if:
+                        condition:
+                          lambda: return response->status_code == 200 && !body.empty() && body != id(shown);
+                        then:
+                          - lambda: |-
+                              id(busy) = true;
+                              id(wanted) = body;
+                          - component.update: picture
+
+online_image:
+  - id: picture
+    url: ${address}/picture.png
+    format: PNG
+    type: RGB565
+    buffer_size: 16384
+    update_interval: never
+    on_download_finished:
+      - component.update: paper
+      - lambda: id(shown) = id(wanted);
+      - delay: 45s  # the paper takes about half a minute, and ignores a new picture until it's done
+      - lambda: id(busy) = false;
+    on_error:
+      - lambda: id(busy) = false;
+
+spi:
+  clk_pin: GPIO7
+  mosi_pin: GPIO9
+
+display:
+  - platform: epaper_spi
+    id: paper
+    model: Seeed-reTerminal-E1002
+    update_interval: never
+    lambda: it.image(0, 0, id(picture));
+
+output:
+  - platform: gpio
+    id: light_on_the_side
+    pin:
+      number: GPIO6
+      inverted: true
+
+script:
+  - id: lamps
+    mode: queued
+    max_runs: 4
+    parameters:
+      what: string
+    then:
+      - output.turn_on: light_on_the_side  # heard you
+      - http_request.post:
+          url: !lambda return std::string("${address}/lamps/") + what;
+      - output.turn_off: light_on_the_side
+
+binary_sensor:
+  - platform: gpio
+    id: green
+    pin: {number: GPIO3, mode: INPUT_PULLUP, inverted: true}
+    filters: [{delayed_on: 20ms}]
+    on_press:
+      - script.execute: {id: lamps, what: toggle}
+  - platform: gpio
+    id: right_white
+    pin: {number: GPIO4, mode: INPUT_PULLUP, inverted: true}
+    filters: [{delayed_on: 20ms}]
+    on_press:
+      - script.execute: {id: lamps, what: brighter}
+  - platform: gpio
+    id: left_white
+    pin: {number: GPIO5, mode: INPUT_PULLUP, inverted: true}
+    filters: [{delayed_on: 20ms}]
+    on_press:
+      - script.execute: {id: lamps, what: dimmer}

@@ -10,6 +10,7 @@ from custom_components.inglenook.planner import DAYS, items, shown, week
 
 MONDAY = date(2027, 1, 11)
 FOLDER = Path(__file__).parents[1] / "custom_components/inglenook"
+PAGES = ("board.js", "stickers.js")
 
 
 def _at(title, day=0, hour=17, hours=1):
@@ -65,9 +66,10 @@ def test_titles_are_one_tidy_line():
 
 # --- the page ---------------------------------------------------------------
 
-def test_the_page_never_draws_words_as_markup():
+@pytest.mark.parametrize("name", PAGES)
+def test_the_page_never_draws_words_as_markup(name):
     """A calendar invitation can be written by anyone."""
-    page = (FOLDER / "screen/board.js").read_text()
+    page = (FOLDER / "screen" / name).read_text()
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\b|new Function|setHTML", page)
 
 
@@ -76,8 +78,11 @@ def test_the_page_flattens_lists_all_the_way_down():
     assert "children.flat(Infinity)" in (FOLDER / "screen/board.js").read_text()
 
 
-def test_the_page_loads_nothing_from_the_internet():
-    page = (FOLDER / "screen/board.js").read_text().replace("http://www.w3.org/2000/svg", "")
+@pytest.mark.parametrize("name", PAGES)
+def test_the_page_loads_nothing_from_the_internet(name):
+    """The one thing it may fetch for itself is another of our own files, from beside it."""
+    page = (FOLDER / "screen" / name).read_text().replace("http://www.w3.org/2000/svg", "")
+    page = re.sub(r"\bimport\(`\./[a-z]+\.js\$\{\w+\}`\)", "", page)
     assert not re.search(r"https?:|//[a-z]+\.|import\(|\bfetch\b|XMLHttp", page)
 
 

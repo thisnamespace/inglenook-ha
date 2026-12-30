@@ -5,9 +5,10 @@
  * list item can be written by a stranger. Nothing is loaded from the internet.
  */
 const NEW = new URL(import.meta.url).search; // on every picture too, or a browser shows the ones it kept from before an update
-const PAGES = ["Today", "Week", "Meals", "Chores", "Shopping", "Pinned", "Playing"];
+const PAGES = ["Today", "Week", "Meals", "Chores", "Shopping", "Pinned", "Playing", "Stickers"];
 const PINNED = 5;
 const PLAYING = 6;
+const STICKERS = 7;
 const LONGEST_SIDE = 1800;
 const TURN_MS = 30_000;
 const MINUTES = [1, 3, 5, 10, 15, 20, 30, 45, 60];
@@ -331,8 +332,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .body, .over, .recipe, .app .timers { padding-left: 16px; padding-right: 16px; }
   .top > div:last-child { flex-wrap: wrap; }
   .foot button { min-width: 0; flex: 1; }
-  nav { gap: 2px; padding: 8px 6px 10px; }
-  nav button { padding: 0; font-size: 13px; line-height: 18px; }
+  nav { gap: 2px; padding: 8px 6px 10px; grid-auto-columns: minmax(max-content, 1fr); overflow-x: auto; }
+  nav button { padding: 0 9px; font-size: 14px; line-height: 18px; }
 }
 `;
 
@@ -453,10 +454,33 @@ class InglenookBoard extends HTMLElement {
     window.addEventListener("resize", this._sized);
     this._read();
     this._listen();
-    this._timers = [setInterval(() => this._read(), 60_000), setInterval(() => this._clock(), 5_000), setInterval(() => this._count(), 250)];
+    this._askStickers();
+    this._timers = [setInterval(() => { this._read(); this._askStickers(); }, 60_000), setInterval(() => this._clock(), 5_000), setInterval(() => this._count(), 250)];
     this._stayAwake();
     // A browser lets go of this whenever the page is hidden, and never takes it up again
     document.addEventListener("visibilitychange", this._woke);
+  }
+
+  /** The children's stickers, for a grown-up who's signed in. A wall screen never asks. */
+  async _askStickers() {
+    if (this._hass.onTheWall || this._sheet) return;
+    try {
+      const { StickerSheet } = await import(`./stickers.js${NEW}`);
+      const sheet = new StickerSheet({ el, files: this._files, stamp: NEW, smaller,
+        ask: (what, more) => this._hass.callWS({ type: `inglenook/stickers${what}`, ...more }),
+        look: async (which) => { const reply = await this._hass.fetchWithAuth(`/api/inglenook/stickers/${which}`); if (!reply.ok) throw new Error(); return reply.blob(); },
+        send: async (which, body) => { const reply = await this._hass.fetchWithAuth(`/api/inglenook/stickers/${which}`, { method: "POST", body }); const said = await reply.json().catch(() => ({})); if (!reply.ok) throw new Error(said.message); return said; },
+        changed: () => this._draw(), using: () => this._inUse(), owner: Boolean(this._hass.user?.is_admin) });
+      await sheet.read();
+      if (!sheet.children.length) return;
+      this._sheet = sheet;
+      if (!this._busy) this._draw();
+    } catch { /* there's no such page then */ }
+  }
+
+  /** Nobody loses what they were typing, or the sticker they were choosing. */
+  get _busy() {
+    return Boolean(this._form || this._sheet?.busy);
   }
 
   _resting() {
@@ -467,7 +491,7 @@ class InglenookBoard extends HTMLElement {
   away() {
     if (this._lost) return;
     this._lost = true;
-    if (!this._form) this._draw();
+    if (!this._busy) this._draw();
   }
 
   back() {
@@ -498,7 +522,7 @@ class InglenookBoard extends HTMLElement {
     if ("playing" in what) this._nowPlaying(what.playing);
     if ("recipe" in what) this._cook(what);
     if ("ringing" in what) this._ringingNow(what.ringing);
-    if (!what.page || this._form) return; // nobody loses what they were typing
+    if (!what.page || this._busy) return; // nobody loses what they were typing
     if (what.page === "rest") this._rest();
     else if (what.page === "timers") this._setTimer();
     else {
@@ -630,7 +654,7 @@ class InglenookBoard extends HTMLElement {
 
   /** Not over the baby monitor, or over what someone is typing. */
   _canTakeOver() {
-    return !this._camera && !this._form && !this._setting;
+    return !this._camera && !this._busy && !this._setting;
   }
 
   _running(cork) {
@@ -781,7 +805,7 @@ class InglenookBoard extends HTMLElement {
       cover.then((url) => url && URL.revokeObjectURL(url)).catch(() => {});
     }
     // Not from under a finger on the volume, nor what someone is typing
-    if (this._sliding || this._form || this._setting || this._settings) return;
+    if (this._sliding || this._busy || this._setting || this._settings) return;
     if (this._page === null || this._page === PLAYING || this._opening !== (playing.length > 0)) this._draw();
   }
 
@@ -883,7 +907,7 @@ class InglenookBoard extends HTMLElement {
     this._cooking = Boolean(recipe);
     if (recipe) this._cookTimer = setTimeout(() => this._cook({ recipe: null }), keep * 1000);
     else this._inUse();
-    if (this._form) return; // nobody loses what they were typing
+    if (this._busy) return; // nobody loses what they were typing
     this._setting = null;
     this._settings = false;
     this._draw();
@@ -942,11 +966,11 @@ class InglenookBoard extends HTMLElement {
       this._board = board;
       this._lost = false;
       this._tidyPhotos();
-      if (changed && !this._form) this._draw(); // nobody loses what they were typing
+      if (changed && !this._busy) this._draw(); // nobody loses what they were typing
     } catch {
       const was = this._lost;
       this._lost = true;
-      if (!was && !this._form) this._draw();
+      if (!was && !this._busy) this._draw();
     }
   }
 
@@ -958,6 +982,8 @@ class InglenookBoard extends HTMLElement {
     this._settings = false;
     this._setting = null;
     this._cooking = false;
+    this._sheet?.close();
+    if (page === STICKERS) this._sheet?.read().then(() => this._page === STICKERS && !this._busy && this._draw()).catch(() => {});
     this._draw();
     this._inUse();
   }
@@ -969,6 +995,7 @@ class InglenookBoard extends HTMLElement {
     this._cooking = leftAlone && Boolean(this._recipe);
     this._page = null;
     this._form = null;
+    this._sheet?.close();
     this._looking = null;
     this._settings = false;
     this._done.clear();
@@ -978,7 +1005,7 @@ class InglenookBoard extends HTMLElement {
 
   _inUse() {
     clearTimeout(this._restTimer);
-    this._restTimer = setTimeout(() => this._rest(true), (this._form ? 600 : this._board?.rest_after ?? 120) * 1000);
+    this._restTimer = setTimeout(() => this._rest(true), (this._busy ? 600 : this._board?.rest_after ?? 120) * 1000);
   }
 
   _leave() {
@@ -1217,7 +1244,7 @@ class InglenookBoard extends HTMLElement {
   // --- drawing --------------------------------------------------------------
 
   _draw() {
-    const style = el("style", {}, CSS);
+    const style = el("style", {}, CSS, this._page === STICKERS && this._sheet ? this._sheet.css : "");
     const view = this._cooking && this._recipe && !this._form && !this._setting ? this._recipeView() : this._page === null ? this._cork() : this._app();
     const at = this.shadowRoot.activeElement?.getAttribute("data-key");
     const scrolled = this.shadowRoot.querySelector(".body")?.scrollTop ?? 0;
@@ -1231,6 +1258,7 @@ class InglenookBoard extends HTMLElement {
     this._opened = box?.getAttribute("aria-label") ?? null;
     if (opened) box.querySelector("input:not([type=file]), select, button")?.focus();
     this._opening = this._playing.length > 0; // whether it's among the pages just drawn
+    this.shadowRoot.querySelector('nav [aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
     if (at) this.shadowRoot.querySelector(`[data-key="${CSS_escape(at)}"]`)?.focus();
     const body = this.shadowRoot.querySelector(".body");
     if (body) body.scrollTop = scrolled;
@@ -1423,7 +1451,7 @@ class InglenookBoard extends HTMLElement {
 
   _app() {
     const board = this._board;
-    const has = PAGES.map((_, page) => page).filter((page) => page === this._page || ((page !== PINNED || board?.pins) && (page !== PLAYING || this._playing.length)));
+    const has = PAGES.map((_, page) => page).filter((page) => page === this._page || ((page !== PINNED || board?.pins) && (page !== PLAYING || this._playing.length) && (page !== STICKERS || this._sheet)));
     const go = (page) => () => this._open(page);
     const beside = (by) => this._open(has[Math.max(0, Math.min(has.length - 1, has.indexOf(this._page) + by))]);
     const app = el("div", { class: "app" },
@@ -1441,7 +1469,7 @@ class InglenookBoard extends HTMLElement {
         board?.unread && this._page < 2 ? el("p", { class: "notice" }, "A calendar couldn’t be read, so something may be missing.") : null,
         board ? el("div", { class: "cols" }, this._groups(board)) : null),
       el("nav", { "aria-label": "Pages" }, has.map((page) => el("button", { type: "button", "data-key": `page${page}`, "aria-current": page === this._page ? "page" : null, onclick: go(page) }, PAGES[page]))),
-      this._form ? this._pinForm() : this._looking ? this._look() : this._settings ? this._thisScreen() : this._setting ? this._timerForm() : null);
+      this._form ? this._pinForm() : this._looking ? this._look() : this._settings ? this._thisScreen() : this._setting ? this._timerForm() : this._page === STICKERS ? this._sheet?.dialog() : null);
     let from = null;
     app.addEventListener("pointerdown", (event) => {
       from = event.target.type === "range" ? null : [event.clientX, event.clientY]; // sliding the volume isn't turning the page
@@ -1451,11 +1479,12 @@ class InglenookBoard extends HTMLElement {
       if (!from) return;
       const [across, down] = [event.clientX - from[0], event.clientY - from[1]];
       from = null;
-      if (!this._form && !this._looking && !this._settings && !this._setting && Math.abs(across) > 80 && Math.abs(across) > 2 * Math.abs(down)) beside(across < 0 ? 1 : -1);
+      if (!this._busy && !this._looking && !this._settings && !this._setting && Math.abs(across) > 80 && Math.abs(across) > 2 * Math.abs(down)) beside(across < 0 ? 1 : -1);
     });
     app.addEventListener("keydown", (event) => {
       this._inUse();
-      if (event.key !== "Escape" || !(this._form || this._looking || this._settings || this._setting)) return;
+      if (event.key !== "Escape" || !(this._busy || this._looking || this._settings || this._setting)) return;
+      this._sheet?.close();
       if (this._form?.preview) URL.revokeObjectURL(this._form.preview);
       this._form = this._looking = this._setting = null;
       this._settings = false;
@@ -1483,6 +1512,7 @@ class InglenookBoard extends HTMLElement {
     if (this._page === 3) return lists(board.chores, "Chores");
     if (this._page === 4) return lists(board.shopping, "Shopping");
     if (this._page === PLAYING) return this._players();
+    if (this._page === STICKERS) return this._sheet.view();
     return [
       ...(board.pins ?? []).map((pinned) => el("button", { type: "button", class: "photo", "data-key": pinned.id, onclick: () => { this._looking = { id: pinned.id, pinned }; this._draw(); } },
         this._photo(pinned), el("span", {}, pinned.title), el("span", {}, this._when(pinned) || "No date"))),

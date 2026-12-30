@@ -335,5 +335,53 @@
       "title": "What's said would leave your home",
       "description": "These voice assistants hear or speak through a cloud service: {names}. Inglenook will only answer in an emergency until both run at home. Change them under Settings, Voice assistants."
     }
+  },
+  "config_subentries": {
+    "child_frame": {
+      "initiate_flow": {
+        "user": "Add a child's stickers",
+        "reconfigure": "Change their room or lamps"
+      },
+      "entry_type": "A child's stickers and frame",
+      "step": {
+        "user": {
+          "title": "A child's stickers",
+          "description": "A grown-up says a chore is done on the Stickers page of the family screen, and the child picks a sticker for it. You choose the chores and presents on that page. A frame in their room can show it all. It's kept on this machine and never sent to an AI.",
+          "data": {
+            "name": "First name",
+            "room": "Their room",
+            "lamps": "Lamps their frame works",
+            "dark_from": "Dark from",
+            "dark_until": "Dark until"
+          },
+          "data_description": {
+            "name": "Anyone in the room can see it, so a first name is enough.",
+            "lamps": "Only lamps in the room above. The frame can do nothing else in your home.",
+            "dark_from": "A frame with a lit screen goes black, and its lamp buttons still work. Leave both empty to keep it lit. E-paper doesn't glow, so it stays as it is."
+          }
+        },
+        "reconfigure": {
+          "title": "A child's room and lamps",
+          "data": {
+            "name": "First name",
+            "room": "Their room",
+            "lamps": "Lamps their frame works",
+            "dark_from": "Dark from",
+            "dark_until": "Dark until"
+          },
+          "data_description": {
+            "name": "Anyone in the room can see it, so a first name is enough.",
+            "lamps": "Only lamps in the room above. The frame can do nothing else in your home.",
+            "dark_from": "A frame with a lit screen goes black, and its lamp buttons still work. Leave both empty to keep it lit. E-paper doesn't glow, so it stays as it is."
+          }
+        }
+      },
+      "error": {
+        "no_name": "Give a first name."
+      },
+      "abort": {
+        "reconfigure_successful": "Saved."
+      }
+    }
   }
 }

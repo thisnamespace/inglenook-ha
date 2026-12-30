@@ -70,6 +70,14 @@ CONF_SCREEN_SEND_TV = "picture_tv"
 CONF_SCREEN_REST = "rest_after"
 DEFAULT_SCREEN_REST = 2
 
+# A child with a frame on their wall (frames.py). Each is a part of the settings of its own
+CHILD = "child_frame"
+CONF_CHILD_NAME = "name"
+CONF_CHILD_ROOM = "room"
+CONF_CHILD_LAMPS = "lamps"
+CONF_CHILD_DARK_FROM = "dark_from"
+CONF_CHILD_DARK_UNTIL = "dark_until"
+
 # A starting point for the boxes (levels.py). It's applied, not stored
 CONF_LEVEL = "level"
 
