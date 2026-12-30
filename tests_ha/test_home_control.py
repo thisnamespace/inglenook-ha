@@ -358,9 +358,9 @@ async def test_a_lock_hidden_in_a_scene(hass, house):
     )
     hass.states.async_set("scene.wont_say", "x", {"friendly_name": "Wont say"})
     hass.states.async_set("scene.odd", "x", {"friendly_name": "Odd", "entity_id": "lock.front_door"})
-    assert {each["id"] for each in (await house.ask("things"))["things"] if each["kind"] == SCENE} == {"scene.film"}
+    assert {each["id"] for each in (await house.ask("things"))["things"] if each["kind"] == SCENE} == {"scene.film", "scene.warm", "scene.telly"}
     ran = async_mock_service(hass, "scene", "turn_on")
-    for name in ("leaving", "arriving", "sneaky", "warm", "relay", "telly", "gone", "shutters", "wont_say", "odd"):
+    for name in ("leaving", "arriving", "sneaky", "relay", "gone", "shutters", "wont_say", "odd"):
         (result,) = await house.do((f"scene.{name}", "start"))
         assert result["why"] == "not_allowed", name
     assert ran == []
@@ -385,7 +385,7 @@ async def test_a_voice_in_a_room_has_scenes_looked_into_the_same_way(hass, house
     await add(hass, "light", "Lounge", Lamp("All in", extra_state_attributes={"entity_id": ["light.lamp", "lock.front_door"]}), Lamp("Both", extra_state_attributes={"group_entities": ["light.lamp"]}))
     await scenes(hass, fine=["light.both", "media_player.tv"], sneaky=["light.all_in"], blinds=["light.lamp", "cover.blind"])
     every = ["scene.fine", "scene.sneaky", "scene.blinds", "scene.gone"]
-    assert unsafe_scenes(hass, every) == every[1:]
+    assert unsafe_scenes(hass, every) == ["scene.sneaky", "scene.gone"]
 
 
 # --- a pass -----------------------------------------------------------------
@@ -987,3 +987,22 @@ async def test_a_relay_renamed_as_a_light_is_judged_by_its_switch(hass, house):
 async def test_a_tv_that_doesnt_say(hass, house, name, what):
     await add(hass, "media_player", "Lounge", one := Speaker(name, None))
     assert home_control.kind_now(hass, one.entity_id) == what
+
+
+async def test_a_plug_in_a_scene_goes_by_what_its_part_of_and_its_own_name(hass, house):
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+
+    from custom_components.inglenook.scenes import unsafe_scenes
+
+    registry, made_by = er.async_get(hass), MockConfigEntry(domain="test")
+    made_by.add_to_hass(hass)
+    opener = dr.async_get(hass).async_get_or_create(config_entry_id=made_by.entry_id, identifiers={("test", "opener")})
+    registry.async_get_or_create("cover", "test", "its door", device_id=opener.id, config_entry=made_by, original_device_class="garage")
+    registry.async_get_or_create("switch", "test", "part", suggested_object_id="button_two", device_id=opener.id, config_entry=made_by)
+    registry.async_get_or_create("switch", "test", "renamed", suggested_object_id="plug_seven", original_name="Side gate")
+    registry.async_get_or_create("switch", "test", "tree", suggested_object_id="tree", original_name="Plug 4")
+    for name in ("button_two", "plug_seven", "tree"):
+        hass.states.async_set(f"switch.{name}", "off", {"friendly_name": "Nice lights" if name == "tree" else "Handy thing"})
+        hass.states.async_set(f"scene.{name}", "x", {"friendly_name": name, "entity_id": ["light.lamp", f"switch.{name}"]})
+    assert unsafe_scenes(hass, ["scene.button_two", "scene.plug_seven", "scene.tree"]) == ["scene.button_two", "scene.plug_seven"]
+    assert {each["id"] for each in (await house.ask("things"))["things"] if each["kind"] == SCENE} == {"scene.tree"}

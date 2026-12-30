@@ -13,44 +13,25 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import dataclass
 
 from .covers import may_move
 from .home_link import ALARM, BLIND, GARAGE, GUARDED as NEEDS_PASS, HEATING, LIGHT, LOCK, MUSIC, SCENE
+from .scene_rules import A_LAMP, A_WAY_IN, COOKS, Seen, may_change
 
 _OPENS = frozenset({"garage", "gate", "door"})
 # A TV isn't one. It would say what somebody's watching, and it isn't what "music" means
 _SPEAKERS = frozenset({None, "", "speaker", "receiver"})
-_IN_A_SCENE = frozenset({LIGHT, MUSIC, BLIND})
-_COOKS = re.compile(r"\b(?:ovens?|hobs?|cookers?|grills?|stoves?|fryers?|kettles?|kilns?|barbecues?|bbq|fridges?|freezers?)\b", re.IGNORECASE)
-_A_WAY_IN = re.compile(r"\b(?:garages?|gates?|doors?|locks?)\b", re.IGNORECASE)
 _A_TV = re.compile(r"\b(?:tvs?|telly|television|projector)\b", re.IGNORECASE)
-_A_LAMP = re.compile(r"\b(?:lights?|lamps?|lighting|bulbs?)\b", re.IGNORECASE)
 LONGEST_NAME = 60
-
-
-@dataclass(frozen=True)
-class Seen:
-    """One thing, as Home Assistant has it at this moment."""
-
-    domain: str
-    name: str = ""
-    names: tuple[str, ...] = ()  # and whatever else it answers to
-    shows: str | None = None  # the kind it says it is
-    made_as: str | None = None  # the kind its maker says, if somebody has changed it
-    heats: bool = False
-    relay: bool = False  # it's a switch, shown as something else
-    # Everything in it, if it's a group or a scene. One that can't be found is None
-    parts: tuple[Seen | None, ...] | None = None
 
 
 def kind_of(thing: Seen | None) -> str | None:
     """What a phone would call it, or None for one that no phone may see."""
     if thing is None:
         return None
-    inside = None if thing.parts is None else [kind_of(part) for part in thing.parts]
     if thing.domain == "scene":
-        return SCENE if inside and _IN_A_SCENE.issuperset(inside) else None
+        return SCENE if thing.parts and all(map(may_change, thing.parts)) else None
+    inside = None if thing.parts is None else [kind_of(part) for part in thing.parts]
     kind = _by_itself(thing, inside)
     if kind is None or inside is not None and (not inside or any(each != kind for each in inside)):
         return None
@@ -61,12 +42,12 @@ def _by_itself(thing: Seen, inside: list[str | None] | None) -> str | None:
     called = (thing.name, *thing.names)
     if thing.domain == "light":
         # A relay that opens a gate can be shown as a light, and then only its name says so
-        gives_away = thing.relay and any(_A_WAY_IN.search(name) and not _A_LAMP.search(name) for name in called)
+        gives_away = thing.relay and any(A_WAY_IN.search(name) and not A_LAMP.search(name) for name in called)
         return None if gives_away else LIGHT
     if thing.domain == "media_player":
         return MUSIC if thing.shows in _SPEAKERS and not (thing.shows in (None, "") and any(map(_A_TV.search, called))) else None
     if thing.domain == "climate":
-        return HEATING if thing.heats and not any(map(_COOKS.search, called)) else None
+        return HEATING if thing.heats and not any(map(COOKS.search, called)) else None
     if thing.domain == "cover":
         if thing.shows in _OPENS:
             return GARAGE

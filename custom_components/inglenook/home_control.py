@@ -26,14 +26,13 @@ from typing import Any
 
 from homeassistant.components import conversation
 from homeassistant.components.alarm_control_panel import DATA_COMPONENT as ALARMS, AlarmControlPanelEntityFeature as AlarmCan
-from homeassistant.components.climate import ClimateEntityFeature as ClimateCan
 from homeassistant.components.cover import CoverEntityFeature as CoverCan
 from homeassistant.components.homeassistant.exposed_entities import async_should_expose
 from homeassistant.components.light import brightness_supported, color_supported
 from homeassistant.components.lock import DATA_COMPONENT as LOCKS
 from homeassistant.components.media_player import MediaPlayerEntityFeature as PlayerCan
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import ATTR_ENTITY_ID, EVENT_CORE_CONFIG_UPDATE, UnitOfTemperature
+from homeassistant.const import ATTR_ENTITY_ID, EVENT_CORE_CONFIG_UPDATE
 from homeassistant.core import CALLBACK_TYPE, Context, Event, HomeAssistant, State, callback
 from homeassistant.helpers import area_registry as ar, entity_registry as er
 from homeassistant.helpers.event import async_track_point_in_utc_time, async_track_state_change_event
@@ -44,10 +43,11 @@ from homeassistant.util import dt as dt_util
 
 from . import home_acts as acts, home_automations as rules
 from .const import CONF_CLIMATE_MAX, CONF_CLIMATE_MIN, CONF_PHONES, CONF_PHONES_WHO_COUNTS
-from .groups import everything_in, parts_of, room_of
+from .groups import everything_in, room_of
 from .home_link import ALARM, AUTOMATIONS, BLIND, GARAGE, GUARDED, HEATING, LIGHT, LOCK, MUSIC, PLAIN, SCENE, Phone, Refused
 from .home_passes import LIFE, Passes
 from .home_things import Seen, kind_of, names_apart
+from .things_seen import seen
 from .place_rule import valid_band
 from .planner import shown
 
@@ -55,7 +55,6 @@ _LOGGER = logging.getLogger(__name__)
 
 MOST_THINGS, MOST_ROOMS, MOST_AT_ONCE, LONGEST_ROOM, LONGEST_ID = 300, 60, 40, 40, 64
 ANSWER_WITHIN = 7.5  # seconds, of the 8 there are
-_DEEPEST = 5  # groups in groups
 _LOOK_AGAIN = timedelta(hours=6)  # at what's due, in case nothing is in the next week
 _DOMAINS = ("light", "media_player", "climate", "cover", "scene", "lock", "alarm_control_panel")
 
@@ -97,51 +96,12 @@ async def async_forget_automations(hass: HomeAssistant, entry_id: str) -> None:
 
 # --- what there is ------------------------------------------------------------
 
-def _seen(hass: HomeAssistant, entity_id: str, deep: int = _DEEPEST) -> Seen | None:
-    state, entry = hass.states.get(entity_id), er.async_get(hass).async_get(entity_id)
-    if state is None or deep < 0:
-        return None
-    parts = parts_of(state)
-    names = [each for each in entry.aliases if isinstance(each, str)] if entry else []
-    if relay := bool(entry and entry.platform == "switch_as_x"):
-        names += _behind(hass, entry)
-    return Seen(
-        state.domain, state.name, tuple(names),
-        shows=state.attributes.get("device_class"),
-        made_as=entry.original_device_class if entry else None,
-        heats=_heats(hass, state),
-        relay=relay,
-        parts=None if parts is None else tuple(_seen(hass, part, deep - 1) for part in parts),
-    )
-
-
-def _behind(hass: HomeAssistant, entry: er.RegistryEntry) -> list[str]:
-    """What the switch behind it is called. Somebody may have renamed only the light."""
-    registry, made = er.async_get(hass), hass.config_entries.async_get_entry(entry.config_entry_id or "")
-    its = er.async_resolve_entity_id(registry, made.options.get("entity_id", "")) if made else None
-    if its is None:
-        return ["a door, for all anybody can tell"]
-    there, state = registry.async_get(its), hass.states.get(its)
-    called = [state and state.name, there and there.name, there and there.original_name, its.partition(".")[2].replace("_", " ")]
-    return [each for each in called if isinstance(each, str)]
-
-
-def _heats(hass: HomeAssistant, state: State) -> bool:
-    """The limits are in Celsius, so a home that isn't has no heating here."""
-    return (
-        state.domain == "climate"
-        and hass.config.units.temperature_unit == UnitOfTemperature.CELSIUS
-        and bool(ClimateCan.TARGET_TEMPERATURE & (state.attributes.get("supported_features") or 0))
-        and bool({"heat", "auto", "heat_cool"} & set(state.attributes.get("hvac_modes") or ()))
-    )
-
-
 def kind_now(hass: HomeAssistant, entity_id: str) -> str | None:
     """What this is at this moment, or None if it isn't for a phone at all."""
     entry = er.async_get(hass).async_get(entity_id)
     if len(entity_id) > LONGEST_ID or entry and (entry.hidden_by or entry.entity_category):
         return None
-    kind = kind_of(_seen(hass, entity_id))
+    kind = kind_of(seen(hass, entity_id))
     # A lock is ticked by its own name, so nobody has to show their locks to Assist for this
     return kind if kind in GUARDED or kind and async_should_expose(hass, conversation.DOMAIN, entity_id) else None
 

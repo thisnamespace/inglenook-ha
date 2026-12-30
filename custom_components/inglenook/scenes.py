@@ -5,8 +5,9 @@ from collections.abc import Iterable
 
 from homeassistant.core import HomeAssistant
 
-from .controls import scene_is_safe
-from .groups import everything_in, parts_of
+from .groups import parts_of
+from .scene_rules import may_change
+from .things_seen import seen
 
 
 def unsafe_scenes(hass: HomeAssistant, scenes: Iterable[str]) -> list[str]:
@@ -16,5 +17,6 @@ def unsafe_scenes(hass: HomeAssistant, scenes: Iterable[str]) -> list[str]:
         scene
         for scene in scenes
         if (state := hass.states.get(scene)) is None
-        or not scene_is_safe(everything_in(hass, parts_of(state) or ()))
+        or not (parts := parts_of(state))
+        or not all(may_change(seen(hass, part)) for part in parts)
     ]

@@ -85,7 +85,9 @@ def test_a_scene_has_to_say_what_it_changes():
     assert kind_of(Seen("scene", name="Film night")) is None and kind_of(Seen("scene", name="Film night", parts=())) is None
     speaker = Seen("media_player", shows="speaker")
     assert kind_of(Seen("scene", name="Film night", parts=(lamp(), speaker, BLINDS))) == SCENE
-    for other in (Seen("climate", **HEATS), Seen("media_player", shows="tv"), Seen("scene", parts=(lamp(),)), Seen("script")):
+    for other in (Seen("climate", **HEATS), Seen("media_player", shows="tv"), Seen("switch", name="Tree"), Seen("fan")):
+        assert kind_of(Seen("scene", name="Film night", parts=(lamp(), other))) == SCENE  # though a phone isn't shown a plug or a TV by itself
+    for other in (Seen("scene", parts=(lamp(),)), Seen("script"), Seen("lock"), Seen("switch", name="Gate")):
         assert kind_of(Seen("scene", name="Film night", parts=(lamp(), other))) is None
 
 

@@ -20,8 +20,8 @@ sign-in can work every lock.
   trusts the phone to ask.
 - **Pass on steps** between two adults' phones. Home holds a sealed envelope in memory and can't
   open it.
-- **Never:** cameras, ovens and hobs, sirens, scripts, switches, TVs, or a scene that does more than
-  lights, speakers and window blinds. A child's phone works nothing.
+- **Never:** cameras, ovens and hobs, sirens, scripts, switches or TVs. A scene may include a TV or a
+  plug, but not a way into the house, an alarm or anything that cooks. A child's phone works nothing.
 
 A room speaker still can't touch a lock, a garage door or the alarm, whoever's speaking.
 

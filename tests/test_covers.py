@@ -3,7 +3,7 @@ is a "cover" to Home Assistant too. Invented names only."""
 import pytest
 from test_routing import FakeResult, _Slot
 
-from custom_components.inglenook.controls import CONTROLS, DEFAULT_CONTROLS, scene_is_safe
+from custom_components.inglenook.controls import CONTROLS, DEFAULT_CONTROLS
 from custom_components.inglenook.covers import MAY_MOVE, asked_to_change, may_move, reworded
 from custom_components.inglenook.place_rule import Config, Place
 from custom_components.inglenook.routing import RoomGuard, decide_after_local
@@ -85,11 +85,6 @@ def test_a_group_is_only_as_safe_as_everything_in_it():
 def test_a_shutter_moves_only_once_the_owner_says_it_is_a_blind():
     assert not may_move("shutter") and not may_move("shutter", "shutter")
     assert may_move("blind", "shutter")
-
-
-@pytest.mark.parametrize("members", [["cover.blind"], ["light.a", "cover.garage"], ["fan.a"], ["script.open_up"], ["light.a", "script.open_up"]])
-def test_a_scene_is_no_way_round_it(members):
-    assert not scene_is_safe(members)
 
 
 def test_a_script_or_scene_with_a_blinds_name():

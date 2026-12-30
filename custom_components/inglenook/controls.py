@@ -105,11 +105,6 @@ DEFAULT_CONTROLS = frozenset(
     {"lights", "music", "timers", "weather", "lists", "heating", QUESTIONS}
 )
 
-# The device types a scene may change and still be run from a room. Not a cover of any
-# kind, so that no scene is a way round what's asked of a blind
-_SCENE_MAY_CHANGE = _LIGHT | _PLAYER
-
-
 def allowed_domains(intent: str, controls: Collection[str]) -> frozenset[str] | None:
     """The device types this intent may touch, given what is ticked. None means
     any, and an empty set means the intent isn't allowed at all."""
@@ -124,12 +119,3 @@ def allowed_domains(intent: str, controls: Collection[str]) -> frozenset[str] | 
                 return None
             found |= domains
     return frozenset(found)
-
-
-def scene_is_safe(members: Collection[str] | None) -> bool:
-    """May a room run a scene that changes these devices? One that locks a door
-    or silences a siren may not, whoever picked it. Some scenes don't say what
-    they change, and those may not either."""
-    return bool(members) and all(
-        member.split(".")[0] in _SCENE_MAY_CHANGE for member in members
-    )
