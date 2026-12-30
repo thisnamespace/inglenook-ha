@@ -740,3 +740,24 @@ async def test_the_screens_hear_at_once(pinning, no_provider):
     await wall.ask("inglenook/board/listen")
     await sam.ask("pin", _put(screens=["kitchen"]))
     assert (await wall.hears())["event"] == {"changed": True}
+
+
+async def test_nothing_goes_up_for_a_phone_that_is_unticked_meanwhile(hass, pinning, no_provider):
+    it, sam = await pinning()
+    drawing, go = asyncio.Event(), asyncio.Event()
+
+    async def slowly(_self, _raw):
+        drawing.set()
+        await go.wait()
+        return _jpeg()
+
+    with patch.object(phone_pins.PhonePins, "_drawn", slowly):
+        asking = asyncio.create_task(sam.ask("pin", _put()))
+        await drawing.wait()
+        (sub,) = it.entry.subentries.values()
+        with patch.object(hass.config_entries, "async_reload", return_value=True):  # the moment before the reload gets there
+            hass.config_entries.async_update_subentry(it.entry, sub, data={**sub.data, "kinds": []})
+            await asyncio.sleep(0.05)
+            go.set()
+            await asyncio.gather(asking, return_exceptions=True)
+    assert await _shown(it) == [] and _files(hass) == []

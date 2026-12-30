@@ -34,6 +34,8 @@ from homeassistant.util import dt as dt_util
 
 from . import link_seal as seal, pin_rules as rules
 from .const import DOMAIN
+from .home_link import PIN
+from .link_shared import still_ticked
 
 PHONE_PINS = f"{DOMAIN}_phone_pins"
 SCREENS_CHANGED = f"{DOMAIN}_wall_screens_changed"  # one was taken back
@@ -194,7 +196,7 @@ class PhonePins:
         drawn = await self._drawn(raw)  # what's up stays up meanwhile
         async with self._writing:
             # Looked at again, since any of this may have changed while it was being drawn
-            if self._closed or phone not in (self._phones or {}):
+            if self._closed or phone not in (self._phones or {}) or not still_ticked(self._entry, phone, PIN):
                 return FAILED
             if self._is_full(asked.id):
                 return rules.FULL

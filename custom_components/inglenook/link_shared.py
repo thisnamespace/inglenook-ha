@@ -7,10 +7,11 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from . import link_fridge as fridge
-from .const import CONF_PHONES, CONF_PHONES_SPOKEN, DOMAIN
+from .const import CONF_PHONE_ADULT, CONF_PHONE_KINDS, CONF_PHONES, CONF_PHONES_ON, CONF_PHONES_SPOKEN, DOMAIN, PHONE
 from .day import Event, Household
 from .name_words import from_a_calendar
 from .planner import shown
@@ -18,6 +19,14 @@ from .spaces import childrens_rooms
 
 LINK = f"{DOMAIN}_home_link"
 ON_THE_LIST = {fridge.CHORES: "phones.chores", fridge.SHOPPING: "phones.shopping"}
+
+
+def still_ticked(entry: ConfigEntry, phone: str, tick: str) -> bool:
+    """As the settings are this minute. A message can take seconds, and somebody may have taken the
+    phone back or unticked it since it came."""
+    return entry.options.get(CONF_PHONES, {}).get(CONF_PHONES_ON) is True and any(
+        each.subentry_type == PHONE and each.unique_id == phone and each.data.get(CONF_PHONE_ADULT) is True and tick in each.data.get(CONF_PHONE_KINDS, ()) for each in entry.subentries.values()
+    )
 
 
 @dataclass
