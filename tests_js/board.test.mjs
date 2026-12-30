@@ -128,7 +128,8 @@ test("a screen reader can read the cork, and a dialog keeps it inside", async ()
 test("saying which room it's in leaves the panel open", async () => {
   const { root, hear } = await screen({ wall: false });
   root.querySelector(".wake").press();
-  root.querySelector('[data-key="this"]').press();
+  press(root, "page9");
+  press(root, "to This screen");
   const room = root.querySelector('[data-key="room"]');
   room.value = "kitchen";
   room.press("change");
@@ -227,7 +228,7 @@ test("touching it opens the buttons, and not today's page as well", async () => 
   press(root, "deck");
   hear({ playing: [song(), film()] });
   assert.equal(root.querySelectorAll(".player").length, 2);
-  assert.equal(root.querySelector('[aria-current="page"]').textContent, "Playing");
+  assert.equal(root.querySelector("h1").textContent, "Playing");
 });
 
 test("the buttons ask home for just what they say", async () => {
@@ -308,19 +309,19 @@ test("touching a note opens that page, with everything on it", async () => {
   const day = { date: "2027-01-12", meals: ["Fish pie"], events: [] };
   const { root, made } = await screen({ board: { ...BOARD, has_meals: true, days: [day, ...BOARD.days.slice(1)], chores: list("todo.chores"), shopping: list("todo.shopping") } });
   assert.match(root.querySelector(".sticky").textContent, /and 17 more/);
-  for (const [note, page] of [[".sticky", "Shopping"], [".index", "Chores"], [".menu", "Meals"], [".planner", "Week"], [".page", "Today"]]) {
+  for (const [note, page] of [[".sticky", "Shopping list"], [".index", "To do"], [".menu", "Meals"], [".planner", "This week"], [".page", "Nothing on today"]]) {
     root.elementsFromPoint = () => [root.querySelector(".wake"), root.querySelector(`${note} h2`) ?? root.querySelector(note)];
     root.querySelector(".cork").press("click", { detail: 1, clientX: 5, clientY: 5 });
-    assert.equal(root.querySelector('[aria-current="page"]').textContent, page);
-    if (page === "Shopping") assert.equal(root.querySelectorAll(".tick").length, 30);
+    assert.equal(root.querySelector("h1").textContent, page);
+    if (page === "Shopping list") assert.equal(root.querySelectorAll(".tick").length, 30);
     made._rest();
   }
   root.elementsFromPoint = () => [root.querySelector(".wake")];
   root.querySelector(".cork").press("click", { detail: 1 }); // bare cork
-  assert.equal(root.querySelector('[aria-current="page"]').textContent, "Today");
+  assert.equal(root.querySelector('[aria-current="page"]').textContent.trim(), "Home");
   made._rest();
   root.querySelector(".cork").press(); // from a keyboard
-  assert.equal(root.querySelector('[aria-current="page"]').textContent, "Today");
+  assert.equal(root.querySelector('[aria-current="page"]').textContent.trim(), "Home");
 });
 
 test("the player lies under the menu, and moves no note", async () => {

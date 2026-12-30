@@ -94,7 +94,8 @@ Then:
 4. **Give every speaker that assistant,** on the speaker's own page. One with another assistant
    has none of these rules. Inglenook lists any it finds under Repairs.
 5. Under Expose, choose which lights, blinds, speakers and radiators it may use.
-6. Press Configure on Inglenook to pick calendars, children's rooms, the screen and the rest.
+6. Press Configure on Inglenook. It opens a short menu, with how each part is set beside it:
+   people, rooms, connections, screens, phones, guests, AI and privacy, safety and medical.
 7. Press **Inglenook test alert** with each phone on silent.
 
 **Try it on a spare Home Assistant before the one your family relies on.** The

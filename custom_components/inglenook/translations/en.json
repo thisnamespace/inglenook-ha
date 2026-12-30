@@ -255,7 +255,7 @@
             "data_description": {
               "cameras": "It answers to the camera's name in Home Assistant, and to its aliases.",
               "players": "They have to be able to play a video stream. Put each one in its room in Home Assistant.",
-              "dashboards": "On the family's screen, touch it, choose This screen and pick the room. For a dashboard of your own, the set-up guide has the card to add."
+              "dashboards": "On the family's screen, touch it, choose Family and then This screen, and pick the room. For a dashboard of your own, the set-up guide has the card to add."
             }
           }
         }
@@ -714,7 +714,7 @@
       "step": {
         "user": {
           "title": "A child's stickers",
-          "description": "A grown-up says a chore is done on the Stickers page of the family screen, and the child picks a sticker for it. You choose the chores and presents on that page. A frame in their room can show it all. It's kept on this machine and never sent to an AI.",
+          "description": "A grown-up says a chore is done on the family screen, under Family and then Stars and stickers, and the child picks a sticker for it. You choose the chores and presents on that page. A frame in their room can show it all. It's kept on this machine and never sent to an AI.",
           "data": {
             "name": "First name",
             "room": "Their room",
@@ -810,7 +810,7 @@
         "not_yet": "No phone has used this code yet. If the phone says the code has ended, close this and start again."
       },
       "abort": {
-        "phones_off": "Linked phones are switched off. Press Configure on Inglenook, open \"Phones linked to home\", and allow them first.",
+        "phones_off": "Linked phones are switched off. Press Configure on Inglenook, choose Phones, and allow them first.",
         "too_late": "That code has run out. Start again for a new one.",
         "too_many": "There are 20 linked phones already. Delete one first.",
         "no_address": "Home Assistant doesn't know its own address on your network. Set it in Settings, System, Network.",

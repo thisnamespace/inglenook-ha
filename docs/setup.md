@@ -63,7 +63,7 @@ plain code, since asking a model whether a question is private would send it.
   Anything unclear gets "was that a yes or a no?".
 - After a second yes to one kind of thing, such as recipes, it offers to stop asking.
   "Yes, always" and "no, never" do it at once. It never decides by itself.
-- What it learns is kept in the options, where it can be changed. Learning doesn't
+- What it learns is kept in the settings, under AI and privacy, where it can be changed. Learning doesn't
   restart the integration.
 - Anything that names someone, sounds personal, or is about health or money is asked
   about every time. A room can't change that, because a guest could be speaking.
@@ -94,7 +94,7 @@ model, so it can go wrong. The rest of this section is enforced in code.
   if they're explicit. Home Assistant would play the first match of any kind, so
   `music.py` plays only what the player calls music. The radio has a box of its own.
 - A child never starts a film, because a player doesn't say its age rating. On a TV they
-  can open only the apps a grown-up picked in the options. What an app then shows is up
+  can open only the apps a grown-up picked in the settings. What an app then shows is up
   to its own child profile.
 - The refusal there is "That's one to ask a grown-up", since a child may have no phone.
   It's still the same every time, so it gives nothing away.
@@ -140,7 +140,7 @@ hasn't been tried with this.
 | "What is suicide" | Who will listen. It isn't looked up | No |
 | "He hits me" | Who will help, and the emergency number | Never |
 
-The phones, the number and the helplines belong to the home, in the options. They are
+The phones, the number and the helplines belong to the home, in the settings under Safety and medical. They are
 filled in for the UK only. The numbers were checked on 27 December 2026
 against childline.org.uk, gov.uk and NHS pages, and the advice for fire, gas and break-ins
 on 28 December 2026 against the fire services, the gas networks, the police and the Red
@@ -208,11 +208,11 @@ What is sent to Anthropic is the fixed prompt in `brain.py` and the words of tha
 one question, with private words swapped for aliases. No room or device goes with
 it. Earlier questions go only if follow-up questions are ticked.
 
-The model is picked from a list in the options. `MODELS` in `const.py` holds it. To
+The model is picked from a list in the settings, under AI and privacy. `MODELS` in `const.py` holds it. To
 add one, check it accepts the request in `brain.py`, then name it in
 `translations/en.json`. The same model answers and searches, in one call.
 
-The daily limit is set in the options and starts at 50. A question counts before
+The daily limit is set in the same place and starts at 50. A question counts before
 it is sent, even if it then fails. Nought switches this off. Only the date and the
 count are stored. Set a monthly spending limit at the provider as well.
 
@@ -333,7 +333,7 @@ give a child theirs:
 2. On that account's page, set its area to the child's room, and show it to Assist.
 3. Give the speaker in there the same name in the music app as in Home Assistant, or one that
    starts with the room's name, such as "Ella's bedroom speaker".
-4. Tick "Let them play music by name" under Children.
+4. Tick "Let them play music by name" in the settings, under People and then Children.
 
 Then "play my bedtime playlist" and "play some music" in that room use that account, on that
 room's speaker. If the account can't see a speaker there, it doesn't play, and says so. What a
@@ -410,7 +410,7 @@ a question that's plainly about this family is answered at home or not at all.
 ## Rooms that are one open space
 
 Home Assistant keeps a kitchen and a family room apart even when there's no wall between
-them. Pick them under "Rooms that are one open space" and, from any of them:
+them. Pick them in the settings under Rooms, and, from any of them:
 
 - a page, recipe or camera goes to the nearest screen: the room it was asked in, or else
   the next one in the order they were picked. "Next step" works from any of them
@@ -464,7 +464,7 @@ still can't send anything to a phone.
 - A person is found by their room's name: "Ella" is "Ella's room". With no such room it
   says so. It never works out where anyone is.
 - **The children's rooms are left alone from 7pm to 7am,** and it says which it left out.
-  The hours and the rooms are in the settings, under Speaking up. An announcement for one
+  The hours and the rooms are in the settings, under Rooms and then Speaking up. An announcement for one
   room by name still goes there.
 - "I'm leaving in 5 minutes" is said as a message from that room, or it would sound as if
   the assistant were going.
@@ -472,7 +472,7 @@ still can't send anything to a phone.
 
 ## Welcome home
 
-Pick the door or motion sensors by the front door, under Speaking up, and someone who has
+Pick the door or motion sensors by the front door, in the settings under Rooms and then Speaking up, and someone who has
 just come home is greeted on that room's speaker: "Good evening, Sam. Welcome home. It's
 fish pie tonight." No sensors, no greeting.
 
@@ -487,13 +487,25 @@ fish pie tonight." No sensors, no greeting.
 
 ## The family's screen
 
-Off until it's switched on in the options. Then Home Assistant has a page called Family
-screen, at `/family-screen`, that any browser at home can open. It's a corkboard while
-nobody is using it. A touch opens plain pages for today, the week, meals, chores and
-shopping, and it goes back to the corkboard after 2 minutes, unless that's changed.
+Off until it's switched on in the settings, under Screens. Which calendars and lists it shows
+is under Connections. Then Home Assistant has a page called Family screen, at `/family-screen`,
+that any browser at home can open. It's a corkboard while nobody is using it, and goes back to
+that after 2 minutes, unless that's changed.
+
+A touch opens three places, along the bottom, the same ones as the app:
+
+- **Home** has what's next at the top, then today, dinner, the first few things to do and
+  tomorrow. After 5 in the evening tomorrow moves up. What's next is only what a clock says: it
+  doesn't guess what matters to you.
+- **Calendar** has the week, or one day of it, for everyone or for one person.
+- **Family** has the people, then to do, the shopping list, meals, pinned photos, what's playing
+  and the rest. Each opens on a page of its own, with one way back at the top left.
+
+An administrator who's signed in has **Settings** there too, which opens Inglenook's settings in
+Home Assistant. A wall screen never does.
 
 Each note shows as much as there's room for, then says how many more there are. Touch a note
-to open its whole list, and tick things off there. Anywhere else opens today. A TV that
+to open its whole list, and tick things off there. Anywhere else opens Home. A TV that
 can't be touched can be asked aloud, such as "show me the shopping list".
 
 - `board.py` reads the calendars and lists that were picked, live, and stores none of them.
@@ -509,7 +521,7 @@ can't be touched can be asked aloud, such as "show me the shopping list".
 
 ### Asking for a page or a camera
 
-Touch the screen, choose "This screen" and pick its room. That's kept in that browser only.
+Touch the screen, choose Family and then "This screen", and pick its room. That's kept in that browser only.
 Then the speaker in the same room can turn it: "show me the meal plan", "show me what's on
 the fridge", "go back to the corkboard". `pages.py` has the words, and only the whole
 sentence counts.
@@ -517,7 +529,7 @@ sentence counts.
 - If no screen is open in the room, it says so. It counts the ones that are connected.
 - A child may turn the page, since anyone in the room can do that by touch.
 - A camera shows there too, by the rules under "Cameras on a screen". The room has to be
-  picked in the options as well. The camera is only ever opened by asking in the room, and
+  picked in the settings as well. The camera is only ever opened by asking in the room, and
   can be closed by voice or by touch.
 - If the picture doesn't arrive, the screen says to go and check. It can't tell if a
   picture that did arrive has frozen.
@@ -525,7 +537,7 @@ sentence counts.
 ### Pinned photos
 
 Off until its box is switched on. Then anyone signed in to Home Assistant can pin a flyer,
-a school letter or a drawing from the page's Pinned tab, on a phone or on the screen. The
+a school letter or a drawing from Family and then Pinned, on a phone or on the screen. The
 corkboard shows one at a time, large, soonest first, and they take turns.
 
 - `pins.py` keeps them in `inglenook_pins` in Home Assistant's configuration folder, 30 at
@@ -602,8 +614,8 @@ the ingredients to tick and the steps to turn. "Next step", "say that again", "s
 
 ### A picture for the season
 
-When nobody's using it, the family's screen rests as a corkboard. In the settings, under The
-family's screen, it can rest under a picture instead: winter, spring, summer or autumn, with
+When nobody's using it, the family's screen rests as a corkboard. In the settings, under
+Screens, it can rest under a picture instead: winter, spring, summer or autumn, with
 the next seven days beneath it, then chores, shopping and a pinned photo.
 
 - **The week's big day changes it.** Christmas and Easter have a scene of their own. A
@@ -648,9 +660,9 @@ it. A birthday or Christmas goes on the sign.
 
 Who's home is private, so:
 
-- It's off until you pick people for it in the settings, under The family's screen.
+- It's off until you pick people for it in the settings, under Screens.
 - **Anyone with their own Home Assistant sign-in also has to say yes for themselves:** on their
-  own phone, open Family screen, touch it, then "This screen". Nobody can say it for them, an
+  own phone, open Family screen, touch it, choose Family, then "This screen". Nobody can say it for them, an
   administrator included, and they can change their mind there. A child with no sign-in is
   shown because you picked them.
 - **There are no hooks at all unless one of those grown-ups is home.** So the screen never
@@ -680,7 +692,7 @@ dinners, chores, shopping and the soonest pinned photos.
 - Letters the handwriting font doesn't have, such as emoji, are left out.
 
 **Sending it to a TV.** TVs and digital frames each take a picture in their own way, so you
-choose the action that does it, in the settings under The family's screen.
+choose the action that does it, in the settings under Screens and then A picture on the TV.
 
 - Pick the TV too. A new picture then waits until that TV is on and showing art, so it
   isn't sent over a film, and doesn't wake a TV that's asleep.
@@ -724,7 +736,7 @@ A grown-up says a chore is done, on their phone or tablet, and the child picks a
 it. Enough stickers earn a present you chose beforehand.
 
 In Settings, Devices and services, Inglenook, choose "Add a child's stickers" and give a
-first name. The family screen then has a Stickers page for anyone signed in to Home
+first name. The family screen then has "Stars and stickers" under Family, for anyone signed in to Home
 Assistant. **A wall screen never has the page**, so nobody can tick their own chores there.
 
 - **Chores:** up to six a day. "Swap chores" has 47 to pick from, 29 of them for little ones,
@@ -748,7 +760,7 @@ Assistant. **A wall screen never has the page**, so nobody can tick their own ch
 - It's all kept on this machine. Nothing here is sent to an AI. A photo is shrunk, and where
   and when it was taken is removed. Taking the child away deletes everything.
 
-**A frame in their room.** On the Stickers page an administrator chooses "Make its address",
+**A frame in their room.** On that page an administrator chooses "Make its address",
 shown once.
 
 - **A tablet, or a photo frame with a browser:** open the address on it. It fills the screen
@@ -786,7 +798,7 @@ License). Their licences are in the `frame` folder. `tools/childs_frame` makes t
 Assistant user can control every device, locks included, administrator or not.
 
 Give it a link of its own. Sign in on the tablet as an administrator, open Family screen,
-touch it, choose "This screen", pick its room, then "Use a link on this screen". That signs
+touch it, choose Family and then "This screen", pick its room, then "Use a link on this screen". That signs
 Home Assistant out in that browser and opens the board by itself. "Make a link for another
 screen" gives one to open somewhere else, shown once.
 
@@ -830,7 +842,7 @@ somebody in.
 
 **Letting somebody in**
 
-1. On the family screen, signed in, choose Guests and "Let a guest in". Say who it is, what
+1. On the family screen, signed in, choose Family, then Guests, then "Let a guest in". Say who it is, what
    kind of guest, and until when: tonight, tomorrow night, a week, or a date up to 31 days
    away. Each runs to 4 in the morning after that day.
 2. They join the home's Wi-Fi and point their camera at the square, or type the address and
@@ -996,7 +1008,7 @@ the options, because words there are hidden every time.
 
 Off until its box is ticked. Anthropic runs the search, so there is still only one
 outside service. Each question may use 2 searches, and the only location sent is
-the country set in Home Assistant. Websites can be blocked in the options. The
+the country set in Home Assistant. Websites can be blocked in the settings, under AI and privacy. The
 model has no other tool, so the most a bad page can do is spoil an answer.
 
 ## Local voices only
@@ -1012,7 +1024,7 @@ judged wrongly.
 
 ## Its name, greetings and the day ahead
 
-Each home names its own assistant, at setup or later in the options. It is Nook until
+Each home names its own assistant, at setup or later in the settings, under Rooms. It is Nook until
 then, and no other name is in the code. `persona.py` takes it off the front or end of
 a request and leaves it alone inside one ("who was Queen Mary"). Greetings, thanks
 and goodbyes are answered there, with nothing sent. The name isn't a wake word: a
@@ -1074,7 +1086,7 @@ which matters because any sign-in can work every lock. It's off until you turn i
 
 **Linking one**
 
-1. Press Configure on Inglenook, open "Phones linked to home", allow them, and save.
+1. Press Configure on Inglenook, choose Phones, allow them, and save.
 2. On Inglenook's own page choose "Link a phone". Say whose it is and whether they're an adult.
    Give two devices of one person the same name.
 3. Scan the code in the app on that phone. It works once, for five minutes. A device with no camera
@@ -1120,15 +1132,15 @@ whose time passes while the home is off is missed. In the hour the clocks skip i
 an hour later, and in the one that comes twice in autumn it runs once.
 
 "When the first of us comes in" and "when the last of us goes out" need somebody picked under
-"Phones linked to home" in the settings. The home isn't taken to be empty until everyone picked is
+Phones in the settings. The home isn't taken to be empty until everyone picked is
 known to be out.
 
 **Five more, each ticked for one phone**
 
-- **The children's sticker charts.** It can do what the Stickers page does, for each child by
+- **The children's sticker charts.** It can do what the Stars and stickers page does, for each child by
   themselves: give a sticker or take one back, change the chores and the presents, and send the
   family's own stickers. A sticker is kept only once a grown-up has said they've looked at it.
-- **Reading what was asked aloud.** Pick the rooms under "Phones linked to home", then tick the
+- **Reading what was asked aloud.** Pick the rooms in the settings, under Phones, then tick the
   phones. **Tell everyone who lives here first.** Only sums, cooking, sport, the weather, what's on
   TV, spelling and jokes are kept. Nothing is kept from a child's room, in a child's voice, or for
   an hour after somebody says something worrying, though words can be missed. "Forget that"
@@ -1152,8 +1164,8 @@ it opens it bigger. 12 can be up at once, from all the phones together.
 - **The screens** are the family screen in Home Assistant, and each room that has a wall screen with
   a link of its own. Two wall screens in one room count as one, and so does every browser that's
   signed in. A child's frame can't be picked.
-- **To take one down,** use any phone that's ticked for this, or press Configure on Inglenook and open
-  "Phones linked to home". Nobody can from the screen, since that's anybody in the room.
+- **To take one down,** use any phone that's ticked for this, or press Configure on Inglenook and choose
+  Phones. Nobody can from the screen, since that's anybody in the room.
 - **It comes down by itself** at midnight after its last day, by your home's clock, and the picture is
   deleted. With no last day it stays until somebody takes it down. It comes down too if its phone is
   taken back, if linked phones are switched off, or if every screen it was on has gone. If you only
@@ -1170,7 +1182,7 @@ it opens it bigger. 12 can be up at once, from all the phones together.
 
 **Your own services**
 
-These are off until you pick what's offered, under "Your own services, for linked phones", and then
+These are off until you pick what's offered, in the settings under Connections and then Services a linked phone can ask, and then
 tick the phones that may ask. Each phone also shows an adult what a thing does before it's first
 used there. They're for adults' phones only.
 

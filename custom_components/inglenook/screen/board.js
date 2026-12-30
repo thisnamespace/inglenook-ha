@@ -5,11 +5,22 @@
  * list item can be written by a stranger. Nothing is loaded from the internet.
  */
 const NEW = new URL(import.meta.url).search; // on every picture too, or a browser shows the ones it kept from before an update
-const PAGES = ["Today", "Week", "Meals", "Chores", "Shopping", "Pinned", "Playing", "Stickers", "Guests"];
-const PINNED = 5;
-const PLAYING = 6;
-const STICKERS = 7;
-const GUESTS = 8;
+const PAGES = ["Today", "Week", "Meals", "Chores", "Shopping", "Pinned", "Playing", "Stickers", "Guests", "Family", "Person"]; // as home asks for them by name
+const [HOME, CALENDAR, MEALS, TO_DO, SHOPPING, PINNED, PLAYING, STICKERS, GUESTS, FAMILY, PERSON] = PAGES.keys();
+// The app's own places, in its order. Everything else is a page inside Family, with one way back
+const PLACES = [[HOME, "Home", "home"], [CALENDAR, "Calendar", "calendar"], [FAMILY, "Family", "family"]];
+const TITLES = { [CALENDAR]: "This week", [FAMILY]: "Family", [MEALS]: "Meals", [TO_DO]: "To do", [SHOPPING]: "Shopping list", [PINNED]: "Pinned", [PLAYING]: "Playing", [STICKERS]: "Stars and stickers", [GUESTS]: "Guests" };
+// Line drawings, 24 square, the same ones as the app
+const LINES = {
+  home: "M4 11l8-7 8 7v9h-5.5v-5a2.5 2.5 0 0 0-5 0v5H4z", calendar: "M6.5 5h11A2.5 2.5 0 0 1 20 7.5v10a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-10A2.5 2.5 0 0 1 6.5 5zM4 10h16M8.5 3v4M15.500 3v4",
+  family: "M9 4.500a3.500 3.500 0 1 0 0 7a3.500 3.500 0 1 0 0-7M2.500 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2.200.8 3.500 2.600 3.500 5.500",
+  settings: "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M18.400 5.600l-2.100 2.100M7.700 16.300l-2.100 2.100",
+  todo: "M5 7l1.500 1.500L9.500 5.500M5 16l1.500 1.500L9.500 14.500M13 7h7M13 16h7", basket: "M4 9h16l-1.600 10H5.600zM8 9l3-5M16 9l-3-5", meals: "M7 3v7a2 2 0 0 1-4 0V3M5 3v18M17 21v-7h-3V8c0-3 1.500-5 3-5z", playing: "M9 18V6l10-2v12M9 18a2.500 2.500 0 1 1-5 0a2.500 2.500 0 1 1 5 0M19 16a2.500 2.500 0 1 1-5 0a2.500 2.500 0 1 1 5 0",
+  pinned: "M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6", star: "M12 4l2.400 5 5.600.7-4.100 3.800 1.100 5.500-5-2.800-5 2.800 1.100-5.500L4 9.700 9.600 9z", guests: "M5 21V4h10v17M3 21h18M15 7h4v14M12 12v.1", screen: "M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM9 21h6",
+  timer: "M12 6.500a7.500 7.500 0 1 0 0 15a7.500 7.500 0 1 0 0-15M12 10v4l2.500 1.500M9.500 3h5", board: "M4 5h16v14H4zM8 9h3v4H8zM14 9h3M14 13h3", recipe: "M5 5c3-1 5-1 7 .500 2-1.500 4-1.500 7-.500v14c-3-1-5-1-7 .500-2-1.500-4-1.500-7-.500zM12 5.500v14", on: "M9.500 6l6 6-6 6", back: "M14.500 6l-6 6 6 6",
+};
+const DISCS = 6; // colours for people, in the order the calendars name them
+const EVENING = 17; // from this hour, tomorrow comes before what's left to do
 const LONGEST_SIDE = 1800;
 const TURN_MS = 30_000;
 const MINUTES = [1, 3, 5, 10, 15, 20, 30, 45, 60];
@@ -177,11 +188,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .quiet { opacity: .78; }
 
 /* In use: the app's look */
-.app { --page: #F2F2F7; --card: #FFFFFF; --sunk: #E9E9EE; --ink: #000000; --muted: #55555A; --line: #C6C6C8; --tile: #0E5A61; --on-tile: #FFFFFF; --tint: #0B4D53; --ember: #9A3410;
+.app { --p0: #CFE6E4; --p1: #F6D9CB; --p2: #EFE0B0; --p3: #E3D6EC; --p4: #D7E4C4; --p5: #D5DCE6; --day: #CFE6E4; --far: #9CCBC7; --near: #6FAFAB; --sun: #FFB38F; --wall: #F4F2ED; --roof: #0E5A61; --door: #C9481C; --quiet: #77777C;
+  --page: #F2F2F7; --card: #FFFFFF; --sunk: #E9E9EE; --ink: #000000; --muted: #636366; --line: #C6C6C8; --tile: #0E5A61; --on-tile: #FFFFFF; --tint: #0B4D53; --ember: #9A3410;
   position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--page); color: var(--ink);
   font: 400 17px/22px system-ui, -apple-system, "SF Pro Text", Roboto, "Segoe UI", sans-serif; touch-action: pan-y; }
 @media (prefers-color-scheme: dark) {
-  .app { --page: #000000; --card: #1C1C1E; --sunk: #2C2C2E; --ink: #FFFFFF; --muted: #AEAEB2; --line: #38383A; --tile: #62C4C4; --on-tile: #06282B; --tint: #7FD3D2; --ember: #FFA27C; }
+  .app { --p0: #1D4A4C; --p1: #5A2F1D; --p2: #4D3F10; --p3: #44325A; --p4: #34481F; --p5: #2F3B4D; --day: #123436; --far: #1D4A4C; --near: #2A6164; --sun: #E9C9A8; --wall: #D9D4C8; --roof: #0A2A2D; --door: #FF8656; --quiet: #8E8E93;
+    --page: #000000; --card: #1C1C1E; --sunk: #2C2C2E; --ink: #FFFFFF; --muted: #AEAEB2; --line: #38383A; --tile: #62C4C4; --on-tile: #06282B; --tint: #7FD3D2; --ember: #FFA27C; }
 }
 .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 24px 32px 12px; }
 .top h1 { font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: -.4px; }
@@ -202,9 +215,49 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tick[aria-pressed="true"] { color: var(--muted); text-decoration: line-through; }
 .tick[aria-pressed="true"] .ring { border-color: var(--tile); background: var(--tile); box-shadow: inset 0 0 0 5px var(--card); }
 .notice { margin: 0 0 16px; padding: 12px 16px; border-radius: 16px; background: var(--card); color: var(--ember); }
-nav { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; padding: 10px 24px 14px; border-top: 1px solid var(--line); background: var(--card); }
-nav button { min-height: 52px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font-weight: 600; }
-nav button[aria-current="page"] { background: var(--tile); color: var(--on-tile); }
+nav { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 220px); justify-content: center; padding: 0 16px env(safe-area-inset-bottom, 0px); border-top: 1px solid var(--line); background: var(--card); }
+nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 68px; border: 0; background: transparent; color: var(--muted); font-size: 13px; line-height: 16px; font-weight: 600; }
+nav button[aria-current="page"] { color: var(--tint); }
+nav .line { width: 27px; height: 27px; } nav [aria-current="page"] .line { stroke: var(--tile); stroke-width: 2.3; }
+.line { flex: none; display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Home: what matters now, on the hill with the house on it */
+.now { position: relative; flex: none; min-height: 236px; padding: 24px 32px 74px; overflow: hidden; background: var(--day); }
+.now > svg { position: absolute; bottom: 0; } .now .hills { left: 0; width: 100%; height: 78px; } .now .house { right: 7%; bottom: 20px; width: 112px; height: 100px; }
+.now > .bar, .now > .most { position: relative; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.bar p { font-weight: 600; }
+.now .bar p { font-size: 17px; }
+.most { margin-top: 12px; max-width: min(720px, 74%); }
+.most h1 { font-size: 40px; line-height: 46px; font-weight: 700; letter-spacing: -.5px; overflow-wrap: anywhere; }
+.most p { margin-top: 6px; font-size: 20px; line-height: 26px; }
+.tools { display: flex; gap: 10px; margin-left: auto; }
+.tool { display: flex; align-items: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 0 16px 0 12px; border: 0; border-radius: 999px; background: var(--card); color: var(--ink); font-weight: 600; }
+.tool .line { color: var(--tile); }
+.backto { display: flex; align-items: center; gap: 4px; min-height: 44px; margin-left: -8px; padding: 0 12px 0 0; border: 0; background: transparent; color: var(--tint); font-weight: 600; }
+.places { flex-direction: column; align-items: stretch; gap: 4px; padding-top: 16px; }
+.today .body { padding-top: 20px; }
+.disc { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--ink); font-size: 15px; line-height: 1; font-weight: 600; }
+.discs { display: flex; margin-left: auto; } .discs .disc + .disc { margin-left: -8px; }
+.row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 54px; padding: 10px 16px; border: 0; background: transparent; color: inherit; font-size: 18px; line-height: 23px; text-align: left; }
+.group li.tap .row { min-height: 58px; }
+.row > .what { flex: 1; min-width: 0; overflow-wrap: anywhere; } .row .line { color: var(--tile); } .row .line.on { width: 18px; height: 18px; color: var(--quiet); }
+.row > .much { flex: 0 1 auto; max-width: 46%; min-width: 0; color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group li.tap + li.tap { border-top: 0; } .group li.tap + li.tap .row, .group li.tap + li.tap .tick { box-shadow: inset 0 1px 0 var(--line); }
+.told li > .words { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; } .told .who, .told .uses { font-weight: 400; }
+.more { display: block; width: 100%; min-height: 48px; border: 0; background: transparent; color: var(--tint); font-size: 17px; }
+.people { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.people button { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 64px; padding: 4px 0; border: 0; background: transparent; color: inherit; font-size: 15px; line-height: 20px; }
+.people .disc { width: 60px; height: 60px; font-size: 23px; }
+.views { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 4px 32px 14px; }
+.either { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(96px, 1fr); padding: 2px; border-radius: 12px; background: var(--sunk); }
+.either button { min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: inherit; font-size: 16px; }
+.either [aria-pressed="true"] { background: var(--card); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .14); }
+.whose { display: flex; flex-wrap: wrap; gap: 8px; } .whose button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 0 5px; border: 1.5px solid transparent; border-radius: 999px; background: var(--card); color: inherit; font-size: 16px; }
+.whose button.all { padding: 0 16px; } .whose [aria-pressed="true"] { border-color: var(--tile); font-weight: 600; }
+.seven { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; width: 100%; max-width: 640px; } .seven button { display: grid; justify-items: center; gap: 2px; min-height: 60px; padding: 6px 0; border: 0; border-radius: 14px; background: transparent; color: var(--muted); font-size: 14px; line-height: 18px; }
+.seven b { font-size: 20px; line-height: 25px; color: var(--ink); } .seven [aria-pressed="true"] { background: var(--tile); color: var(--on-tile); } .seven [aria-pressed="true"] b { color: inherit; }
+.none { grid-column: 1 / -1; margin: 0 16px; color: var(--muted); }
 .photo { display: block; width: 100%; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: var(--card); color: var(--ink); text-align: left; }
 .photo img { display: block; width: 100%; height: 240px; object-fit: cover; object-position: 50% 0; background: var(--sunk); }
 .photo span { display: block; padding: 10px 16px 0; font-size: 20px; line-height: 25px; }
@@ -341,8 +394,12 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .body, .over, .recipe, .app .timers { padding-left: 16px; padding-right: 16px; }
   .top > div:last-child { flex-wrap: wrap; }
   .foot button { min-width: 0; flex: 1; }
-  nav { gap: 2px; padding: 8px 6px 10px; grid-auto-columns: minmax(max-content, 1fr); overflow-x: auto; }
-  nav button { padding: 0 9px; font-size: 14px; line-height: 18px; }
+  nav { padding-left: 0; padding-right: 0; } nav button { min-height: 62px; font-size: 12px; line-height: 14px; }
+  .now { min-height: 224px; padding: 16px 20px 72px; } .now .house { right: 20px; bottom: 16px; width: 92px; height: 82px; }
+  .most { max-width: 100%; margin-top: 8px; } .most h1 { font-size: 31px; line-height: 36px; } .most p { max-width: 68%; font-size: 17px; line-height: 22px; }
+  .tool { width: 44px; justify-content: center; padding: 0; } .tool span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .top.places { align-items: stretch; } .views { padding: 4px 16px 12px; } .either { flex: 1 1 100%; } .places { padding-top: 12px; }
+  .people { gap: 8px 14px; }
 }
 `;
 
@@ -534,6 +591,22 @@ function drawn(mark, number) {
   return svg;
 }
 
+function drawing(props, ...inside) {
+  const svg = document.createElementNS(SVG, "svg");
+  for (const [name, value] of Object.entries({ "aria-hidden": "true", ...props })) svg.setAttribute(name, value);
+  for (const [d, fill] of inside) {
+    const path = document.createElementNS(SVG, "path");
+    path.setAttribute("d", d);
+    if (fill) path.setAttribute("style", `fill: var(${fill})`);
+    svg.append(path);
+  }
+  return svg;
+}
+const line = (name, more = "") => drawing({ viewBox: "0 0 24 24", class: `line ${more}`.trim() }, [LINES[name]]);
+/** Two hills across the whole width, and a small house that isn't stretched with them. */
+const hills = () => drawing({ viewBox: "0 0 390 78", preserveAspectRatio: "none", class: "hills" }, ["M0 30C70 2 130 16 196 24S320 4 390 20V78H0z", "--far"], ["M0 54C80 34 170 48 240 50S350 42 390 46V78H0z", "--near"]);
+const house = () => drawing({ viewBox: "0 0 92 82", class: "house" }, ["M62 6a26 26 0 1 1 0 52a26 26 0 1 1 0-52", "--sun"], ["M10 82V52L34 33L58 52V82z", "--wall"], ["M2 55L34 29L66 55L60 60L34 39L8 60z", "--roof"], ["M28 82V68a6 6 0 0 1 12 0V82z", "--door"]);
+
 /** A number that's always the same for the same words, so nothing moves between drawings. */
 function same(words) {
   let sum = 7;
@@ -569,6 +642,10 @@ class InglenookBoard extends HTMLElement {
     this._volumes = new Map(); // chosen here a moment ago, whatever the speaker still says
     this._covers = new Map(); // each album's cover, once it has been fetched
     this._alerts = []; // detectors going off now
+    this._week = true; // the calendar shows a week, or the day that's chosen
+    this._day = 0;
+    this._whose = null; // whose days, or everyone's
+    this._person = null; // whose page is open
     this._sized = () => this._resting() && this._draw();
     this._woke = () => document.visibilityState === "visible" && this._stayAwake();
   }
@@ -709,7 +786,7 @@ class InglenookBoard extends HTMLElement {
     else if (what.page === "timers") this._setTimer();
     else {
       const page = PAGES.findIndex((name) => name.toLowerCase() === what.page);
-      this._open(page > 0 && (this._board?.pins || this._pinned().length || PAGES[page] !== "Pinned") ? page : 0);
+      this._open(page > 0 && page !== PERSON && (this._board?.pins || this._pinned().length || page !== PINNED) ? page : HOME);
     }
   }
 
@@ -988,7 +1065,7 @@ class InglenookBoard extends HTMLElement {
     }
     // Not from under a finger on the volume, nor what someone is typing
     if (this._sliding || this._busy || this._setting || this._settings) return;
-    if (this._page === null || this._page === PLAYING || this._opening !== (playing.length > 0)) this._draw();
+    if ([null, HOME, FAMILY, PLAYING].includes(this._page)) this._draw(); // the pages that say what's on
   }
 
   /** The album's cover, or null if it hasn't one. */
@@ -1112,7 +1189,7 @@ class InglenookBoard extends HTMLElement {
         el("div", {}, el("h1", {}, title), el("p", {}, [serves && `Serves ${serves}`, time, sites.length && `From ${sites.join(" and ")}`].filter(Boolean).join(", "))),
         el("div", { style: { display: "flex", gap: "12px" } },
           el("button", { type: "button", class: "plain", "data-key": "timer", onclick: () => this._setTimer() }, "Timer"),
-          el("button", { type: "button", class: "plain", "data-key": "else", onclick: () => { this._cooking = false; this._open(0); } }, "Look at something else"),
+          el("button", { type: "button", class: "plain", "data-key": "else", onclick: () => { this._cooking = false; this._open(HOME); } }, "Look at something else"),
           el("button", { type: "button", class: "plain", "data-key": "away", onclick: () => this._goTo(null) }, "Put it away"))),
       this._running(false),
       el("main", { class: "recipe body" },
@@ -1160,6 +1237,7 @@ class InglenookBoard extends HTMLElement {
 
   _open(page) {
     this._page = page;
+    if (page !== CALENDAR && page !== PERSON) [this._week, this._day, this._whose] = [true, 0, null];
     this._looking = null;
     this._settings = false;
     this._setting = null;
@@ -1193,8 +1271,8 @@ class InglenookBoard extends HTMLElement {
     this._restTimer = setTimeout(() => this._rest(true), (this._busy ? 600 : this._board?.rest_after ?? 120) * 1000);
   }
 
-  _leave() {
-    window.location.assign("/");
+  _leave(to = "/") {
+    window.location.assign(to);
   }
 
   async _tick(list, item, done) {
@@ -1475,8 +1553,6 @@ class InglenookBoard extends HTMLElement {
     const opened = box && box.getAttribute("aria-label") !== this._opened;
     this._opened = box?.getAttribute("aria-label") ?? null;
     if (opened) box.querySelector("input:not([type=file]), select, button")?.focus();
-    this._opening = this._playing.length > 0; // whether it's among the pages just drawn
-    this.shadowRoot.querySelector('nav [aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
     if (at) this.shadowRoot.querySelector(`[data-key="${CSS_escape(at)}"]`)?.focus();
     const body = this.shadowRoot.querySelector(".body");
     if (body) body.scrollTop = scrolled;
@@ -1528,8 +1604,9 @@ class InglenookBoard extends HTMLElement {
     return pin;
   }
 
-  _event(event) {
-    return el("li", {}, el("span", { class: "time" }, event.time ?? "All day"), el("span", {}, event.title, " ", el("span", { class: "who" }, event.who.join(" and "))));
+  _event(event, but) {
+    const who = event.who.filter((name) => name !== but); // nobody's own page says their name on every line
+    return el("li", {}, el("span", { class: "time" }, event.time ?? "All day"), el("span", { class: "words" }, event.title, who.length ? el("span", { class: "who" }, who.join(" and ")) : null), who.length ? el("span", { class: "discs", "aria-hidden": "true" }, who.slice(0, 3).map((name) => this._disc(name))) : null);
   }
 
   /** For the corkboard, in somebody's handwriting. */
@@ -1824,27 +1901,34 @@ class InglenookBoard extends HTMLElement {
     return svg;
   }
 
+  /** The app's places along the bottom, with everything else inside Family. */
   _app() {
     const board = this._board;
-    const has = PAGES.map((_, page) => page).filter((page) => page === this._page || ((page !== PINNED || board?.pins || this._pinned().length) && (page !== PLAYING || this._playing.length) && (page !== STICKERS || this._sheet) && (page !== GUESTS || this._desk?.may)));
-    const go = (page) => () => this._open(page);
-    const beside = (by) => this._open(has[Math.max(0, Math.min(has.length - 1, has.indexOf(this._page) + by))]);
-    const app = el("div", { class: "app" },
-      el("header", { class: "top" },
-        el("div", {}, el("h1", {}, PAGES[this._page]), el("p", {}, board ? said(dayOf(board.days[0].date), { weekday: "long", day: "numeric", month: "long" }) : "")),
-        el("div", { style: { display: "flex", gap: "12px" } },
-          this._recipe ? el("button", { type: "button", class: "plain", "data-key": "recipe", onclick: () => { this._cooking = true; this._draw(); } }, "Recipe") : null,
-          el("button", { type: "button", class: "plain", "data-key": "timer", onclick: () => this._setTimer() }, "Timer"),
-          this._hass.onTheWall ? null : el("button", { type: "button", class: "plain", "data-key": "this", onclick: () => { this._settings = true; this._links = this._made = this._sure = null; this._askHook(); this._draw(); } }, "This screen"),
-          el("button", { type: "button", class: "plain", "data-key": "done", onclick: () => this._rest() }, !this._board?.look ? "Back to the corkboard" : this._board.look.framed ? "Back to the board" : "Back to the picture"))),
+    const [page, place] = [this._page, PLACES.some(([each]) => each === this._page) ? this._page : FAMILY];
+    const inside = page !== place;
+    const go = (to) => () => this._open(to);
+    const beside = (by) => {
+      const at = PLACES.findIndex(([each]) => each === page);
+      if (inside) return by < 0 && this._open(FAMILY); // the way back, as on a phone
+      const to = PLACES[at + by];
+      if (to) this._open(to[0]);
+    };
+    const dialog = this._form ? this._pinForm() : this._looking ? this._look() : this._settings ? this._thisScreen() : this._setting ? this._timerForm() : page === STICKERS ? this._sheet?.dialog() : page === GUESTS ? this._desk?.dialog() : null;
+    const app = el("div", { class: page === HOME ? "app today" : "app" },
+      page === HOME ? this._mattersNow() : el("header", { class: "top places" },
+        el("div", { class: "bar" }, inside ? el("button", { type: "button", class: "backto", "data-key": "family", onclick: go(FAMILY) }, line("back"), "Family") : el("span"), inside ? null : this._tools()),
+        el("h1", {}, page === PERSON ? this._person : page === CALENDAR && !this._week && board ? this._long(board.days[this._day], this._day) : TITLES[page])),
+      page === CALENDAR && board ? this._views() : null,
       this._running(false),
       el("main", { class: "body" },
         this._trouble ? el("p", { class: "notice", role: "alert" }, this._trouble) : null,
         this._lost ? el("p", { class: "notice" }, "Can’t reach home just now, so this may be out of date.") : null,
-        (this._page < 2 || board?.quiet && this._page < PINNED) && this._gap() ? el("p", { class: "notice" }, this._gap()) : null,
+        ([HOME, CALENDAR, PERSON].includes(page) || board?.quiet && page < PINNED) && this._gap() ? el("p", { class: "notice" }, this._gap()) : null,
         board ? el("div", { class: "cols" }, this._groups(board)) : null),
-      el("nav", { "aria-label": "Pages" }, has.map((page) => el("button", { type: "button", "data-key": `page${page}`, "aria-current": page === this._page ? "page" : null, onclick: go(page) }, PAGES[page]))),
-      this._form ? this._pinForm() : this._looking ? this._look() : this._settings ? this._thisScreen() : this._setting ? this._timerForm() : this._page === STICKERS ? this._sheet?.dialog() : this._page === GUESTS ? this._desk?.dialog() : null);
+      el("nav", { "aria-label": "Places" },
+        PLACES.map(([to, name, icon]) => el("button", { type: "button", "data-key": `page${to}`, "aria-current": to === place ? "page" : null, onclick: go(to) }, line(icon), name)),
+        !this._hass.onTheWall && this._hass.user?.is_admin ? el("button", { type: "button", "data-key": "settings", onclick: () => this._leave("/config/integrations/integration/inglenook") }, line("settings"), "Settings") : null),
+      dialog);
     let from = null;
     app.addEventListener("pointerdown", (event) => {
       from = event.target.type === "range" ? null : [event.clientX, event.clientY]; // sliding the volume isn't turning the page
@@ -1873,20 +1957,149 @@ class InglenookBoard extends HTMLElement {
     return el("section", { class: "group" }, el("h2", {}, name), rows.length ? el("ul", {}, rows) : el("p", { class: "empty" }, empty));
   }
 
+  /** A timer, whatever's being cooked, and the way back to the board on the wall. */
+  _tools() {
+    const tool = (key, icon, name, onclick) => el("button", { type: "button", class: "tool", "data-key": key, onclick }, line(icon), el("span", {}, name));
+    return el("div", { class: "tools" },
+      this._recipe ? tool("recipe", "recipe", "Recipe", () => { this._cooking = true; this._draw(); }) : null,
+      tool("timer", "timer", "Timer", () => this._setTimer()),
+      tool("done", "board", !this._board?.look ? "Back to the corkboard" : this._board.look.framed ? "Back to the board" : "Back to the picture", () => this._rest()));
+  }
+
+  /** Everybody with a calendar here, then any child with only a chart. Each keeps a colour. */
+  _people() {
+    return [...new Set([...(this._board?.everyone ?? []), ...(this._sheet?.children ?? []).map((each) => each.name)])];
+  }
+
+  _disc(name) {
+    const colour = this._people().indexOf(name) % DISCS;
+    if (colour < 0) return null; // the bins' calendar isn't anybody
+    return el("span", { class: "disc", role: "img", "aria-label": name, style: { background: `var(--p${colour})` } }, [...name.trim()][0]?.toUpperCase() ?? "");
+  }
+
+  _long(day, number) {
+    return number === 0 ? "Today" : number === 1 ? "Tomorrow" : said(dayOf(day.date), { weekday: "long", day: "numeric", month: "long" });
+  }
+
+  /** Today's, without what's over. */
+  _toCome(day) {
+    const now = Date.now();
+    return this._eventsOn(day).filter((event) => !event.ends || Date.parse(event.ends) > now);
+  }
+
+  /** The one thing to know, by plain rules: what's next today, then what's first tomorrow. What's
+   *  next is what a clock says, and never a guess at what matters to somebody. */
+  _mattersNow() {
+    const board = this._board;
+    const [today, tomorrow] = board?.days ?? [];
+    let words = this._lost ? "Can’t reach home" : "One moment";
+    let who = [];
+    if (today) {
+      const timed = (day) => (day?.events ?? []).find((event) => event.time);
+      const next = this._toCome(today).find((event) => event.time && event.time !== "Pinned");
+      const first = timed(tomorrow);
+      const all = today.events.find((event) => !event.time);
+      if (next) [words, who] = [`${next.title} at ${next.time}`, next.who];
+      else if (new Date(Date.now()).getHours() >= EVENING && first) [words, who] = [`${first.title} at ${first.time} tomorrow`, first.who];
+      else if (all) [words, who] = [all.title, all.who];
+      else words = today.events.length ? "Nothing more today" : "Nothing on today";
+      if (board.unread) [words, who] = [next ? words : "Your day", next ? who : []]; // it can't say there's nothing, when it couldn't look
+    }
+    const sky = today?.sky;
+    const under = [who.length ? `For ${who.join(" and ")}` : null, sky ? `${SKIES[sky.picture] ?? "Today"}, up to ${sky.high}°` : null].filter(Boolean).join(". ");
+    return el("header", { class: "now" }, hills(), house(),
+      el("div", { class: "bar" }, el("p", {}, today ? said(dayOf(today.date), { weekday: "long", day: "numeric", month: "long" }) : ""), this._tools()),
+      el("div", { class: "most" }, el("h1", {}, words), under ? el("p", {}, under) : null));
+  }
+
+  /** The week or one day, and whose. */
+  _views() {
+    const either = (week, name) => el("button", { type: "button", "data-key": week ? "week" : "day", "aria-pressed": String(this._week === week), onclick: () => { this._week = week; this._draw(); } }, name);
+    const people = this._people();
+    const whose = (name) => el("button", { type: "button", class: name ? null : "all", "data-key": `whose ${name ?? ""}`, "aria-pressed": String(this._whose === name), onclick: () => { this._whose = name; this._draw(); } }, name ? this._disc(name) : null, name ?? "Everyone");
+    return el("div", { class: "views" },
+      el("div", { class: "either", role: "group", "aria-label": "Show" }, either(false, "Day"), either(true, "Week")),
+      people.length > 1 ? el("div", { class: "whose", role: "group", "aria-label": "Whose" }, whose(null), people.map(whose)) : null,
+      this._week ? null : el("div", { class: "seven", role: "group", "aria-label": "Which day" }, this._board.days.map((day, number) => el("button", { type: "button", "data-key": `day${number}`, "aria-label": this._long(day, number), "aria-pressed": String(number === this._day), onclick: () => { this._day = number; this._draw(); } },
+        said(dayOf(day.date), { weekday: "short" }), el("b", {}, String(dayOf(day.date).getDate()))))));
+  }
+
+  /** What's on, a line for each. */
+  _told(name, events, empty, sky) {
+    return el("section", { class: "group told" }, el("h2", {}, name, sky ?? null), events.length ? el("ul", {}, events) : el("p", { class: "empty" }, empty));
+  }
+
+  _events(day, name) {
+    return this._eventsOn(day).filter((event) => !name || event.who.includes(name)).map((event) => this._event(event, name));
+  }
+
+  /** The days that have something on, and one line for those that haven't. */
+  _days(board, name) {
+    const days = board.days.map((day, number) => [this._long(day, number), this._events(day, name), day]);
+    const free = days.filter(([, events]) => !events.length).map(([, , day]) => said(dayOf(day.date), { weekday: "long" }));
+    return [...days.filter(([, events]) => events.length).map(([long, events, day]) => this._told(long, events, "", this._sky(day))),
+      free.length ? el("p", { class: "none" }, free.length === days.length ? "Nothing on this week" : `Nothing on ${free.length > 1 ? `${free.slice(0, -1).join(", ")} or ${free.at(-1)}` : free[0]}`) : null];
+  }
+
+  _ticks(list, most = Infinity) {
+    return this._items(list).slice(0, most).map(({ item, done }) => el("li", { class: "tap" },
+      el("button", { type: "button", class: "tick", "aria-pressed": String(done), "data-key": `${list.id} ${item.uid}`, onclick: () => this._tick(list, item, !done) },
+        el("span", { class: "ring", "aria-hidden": "true" }), el("span", {}, item.text))));
+  }
+
+  _home(board) {
+    const [today, tomorrow] = board.days;
+    const events = this._toCome(today).map((event) => this._event(event));
+    if (board.has_meals) events.push(el("li", {}, el("span", { class: "time" }, "Dinner"), el("span", { class: "words" }, today.meals.join(", ") || "Nothing planned", this._uses(today))));
+    const day = this._told("Today", events, today.events.length ? "Nothing more today" : "Nothing to show");
+    const next = this._told("Tomorrow", [...this._events(tomorrow), ...(board.has_meals && tomorrow.meals.length ? [el("li", {}, el("span", { class: "time" }, "Dinner"), el("span", { class: "words" }, tomorrow.meals.join(", ")))] : [])], "Nothing to show", this._sky(tomorrow));
+    const left = board.chores.flatMap((list) => this._items(list));
+    const few = board.chores.map((list, number) => (number ? this._ticks(list, Math.max(0, 3 - board.chores.slice(0, number).reduce((sum, each) => sum + this._items(each).length, 0))) : this._ticks(list, 3))).flat();
+    const jobs = board.chores.some((list) => list.items === null) ? this._group("To do", [], "Couldn’t read this list") : !board.chores.length ? null
+      : el("section", { class: "group" }, el("h2", {}, "To do"), few.length ? el("ul", {}, few) : el("p", { class: "empty" }, "All done"),
+        left.length > few.length ? el("button", { type: "button", class: "more", "data-key": "more", onclick: () => this._open(TO_DO) }, `${left.length - few.length} more`) : null);
+    const playing = this._playing[0] ? el("section", { class: "group" }, el("h2", {}, this._playing[0].on ? "Playing" : "Paused"), el("ul", {}, this._row(PLAYING, "playing", this._playing[0].title, this._whereabouts(this._playing[0]) || this._playing[0].name))) : null;
+    return new Date(Date.now()).getHours() >= EVENING ? [day, next, jobs, playing] : [day, jobs, next, playing];
+  }
+
+  _row(page, icon, name, much, onclick = () => this._open(page)) {
+    return el("li", { class: "tap" }, el("button", { type: "button", class: "row", "data-key": `to ${name}`, onclick }, line(icon), el("span", { class: "what" }, name), much ? el("span", { class: "much" }, String(much)) : null, line("on", "on")));
+  }
+
+  _family(board) {
+    const left = (lists) => lists.flatMap((list) => this._items(list)).filter(({ done }) => !done).length || null;
+    const people = this._people();
+    const card = (...rows) => { const some = rows.filter(Boolean); return some.length ? el("section", { class: "group" }, el("ul", {}, some)) : null; };
+    const pinned = this._pinned().length;
+    return [
+      people.length ? el("div", { class: "people" }, people.map((name) => el("button", { type: "button", "data-key": `person ${name}`, onclick: () => { this._person = name; this._open(PERSON); } }, this._disc(name), name))) : null,
+      card(this._row(TO_DO, "todo", "To do", left(board.chores)), this._row(SHOPPING, "basket", "Shopping list", left(board.shopping)), this._row(MEALS, "meals", "Meals", board.has_meals ? board.days[0].meals.join(", ") : null),
+        this._sheet ? this._row(STICKERS, "star", "Stars and stickers") : null),
+      card(this._playing.length ? this._row(PLAYING, "playing", "Playing", this._playing[0].title) : null, board.pins || pinned ? this._row(PINNED, "pinned", "Pinned", pinned || null) : null,
+        this._desk ? this._row(GUESTS, "guests", "Guests") : null,
+        this._hass.onTheWall ? null : this._row(FAMILY, "screen", "This screen", null, () => { this._settings = true; this._links = this._made = this._sure = null; this._askHook(); this._draw(); })),
+    ];
+  }
+
+  /** Somebody's own page: their week, and their chart if they've one. */
+  _somebody(board) {
+    const which = (this._sheet?.children ?? []).findIndex((each) => each.name === this._person);
+    return [which >= 0 ? el("section", { class: "group" }, el("ul", {}, this._row(STICKERS, "star", "Stars and stickers", null, () => { this._sheet.which = which; this._open(STICKERS); }))) : null, ...this._days(board, this._person)];
+  }
+
   _groups(board) {
-    const long = (day, number) => (number === 0 ? "Today" : number === 1 ? "Tomorrow" : said(dayOf(day.date), { weekday: "long", day: "numeric", month: "long" }));
-    const events = (day, number) => this._group(long(day, number), this._eventsOn(day).map((event) => this._event(event)), "Nothing to show");
     const lists = (which, empty) => which.length ? which.map((list) => list.items === null
       ? this._group(list.name, [], "Couldn’t read this list")
-      : this._group(list.name, this._items(list).map(({ item, done }) => el("li", { class: "tap" },
-        el("button", { type: "button", class: "tick", "aria-pressed": String(done), "data-key": `${list.id} ${item.uid}`, onclick: () => this._tick(list, item, !done) },
-          el("span", { class: "ring", "aria-hidden": "true" }), el("span", {}, item.text)))), "All done"))
-      : this._group(empty, [], "Pick a list in Inglenook’s settings in Home Assistant");
-    if (this._page === 0) return [events(board.days[0], 0), ...(board.chores.length ? [lists(board.chores, "Chores")].flat() : []), events(board.days[1], 1)];
-    if (this._page === 1) return board.days.map(events);
-    if (this._page === 2) return this._group("Meal plan", board.has_meals ? board.days.map((day, number) => el("li", {}, el("span", {}, day.meals.join(", ") || "Nothing planned", this._uses(day), el("span", { class: "who" }, long(day, number))))) : [], "Pick a meal calendar in Inglenook’s settings in Home Assistant");
-    if (this._page === 3) return lists(board.chores, "Chores");
-    if (this._page === 4) return lists(board.shopping, "Shopping");
+      : this._group(list.name, this._ticks(list), "All done"))
+      : this._group(empty, [], "Pick a list under Connections, in Inglenook’s settings in Home Assistant");
+    if (this._page === HOME) return this._home(board);
+    if (this._page === CALENDAR && this._week) return this._days(board, this._whose);
+    if (this._page === CALENDAR) { const day = board.days[this._day]; return this._told("What’s on", this._events(day, this._whose), "Nothing to show", this._sky(day)); }
+    if (this._page === FAMILY) return this._family(board);
+    if (this._page === PERSON) return this._somebody(board);
+    if (this._page === MEALS) return this._group("Meal plan", board.has_meals ? board.days.map((day, number) => el("li", {}, el("span", {}, day.meals.join(", ") || "Nothing planned", this._uses(day), el("span", { class: "who" }, this._long(day, number))))) : [], "Pick a meal calendar under Connections, in Inglenook’s settings in Home Assistant");
+    if (this._page === TO_DO) return lists(board.chores, "Chores");
+    if (this._page === SHOPPING) return lists(board.shopping, "Shopping");
     if (this._page === PLAYING) return this._players();
     if (this._page === STICKERS) return this._sheet.view();
     if (this._page === GUESTS) return this._desk?.view() ?? null;

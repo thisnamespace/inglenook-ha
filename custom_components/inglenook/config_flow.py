@@ -493,7 +493,7 @@ class InglenookConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class ChildFrameFlow(config_entries.ConfigSubentryFlow):
     """A child, their room and the lamps in it. A grown-up picks chores and presents on the
-    Stickers page, where they're quick to change."""
+    Stars and stickers page, where they're quick to change."""
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> config_entries.SubentryFlowResult:
         return await self._ask("user", user_input, {})

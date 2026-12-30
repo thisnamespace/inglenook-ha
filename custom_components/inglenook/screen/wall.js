@@ -40,7 +40,7 @@ function connect() {
     ready = false;
     for (const { reject } of waiting.values()) reject(new Error("The connection dropped"));
     waiting.clear();
-    if (code === NOT_KNOWN) return told("This screen\u2019s link doesn\u2019t work", "It may have been taken back, or its room may have gone. Sign in to Home Assistant, open Family screen, and choose \u201cThis screen\u201d to make a new one.");
+    if (code === NOT_KNOWN) return told("This screen\u2019s link doesn\u2019t work", "It may have been taken back, or its room may have gone. Sign in to Home Assistant, open Family screen, choose Family, and then \u201cThis screen\u201d to make a new one.");
     if (code === FULL) {
       told("This link is open on too many screens", "Close it on one of them, or make another link for this one. It will try again in a minute.");
       pause = 60_000;
@@ -142,4 +142,4 @@ function show(room) {
 }
 
 if (key) connect();
-else told("This screen has no link", "Sign in to Home Assistant, open Family screen, and choose \u201cThis screen\u201d.");
+else told("This screen has no link", "Sign in to Home Assistant, open Family screen, choose Family, and then \u201cThis screen\u201d.");

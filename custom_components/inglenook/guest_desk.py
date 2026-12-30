@@ -1,4 +1,4 @@
-"""Where a grown-up lets a guest in: the Guests page of the family screen, for somebody who's
+"""Where a grown-up lets a guest in: Guests, under Family on the family screen, for somebody who's
 signed in to Home Assistant. A wall screen's link can't reach any of this (links.py lists what
 it can), and nor can a guest.
 
