@@ -217,9 +217,13 @@ class Link:
         """The settings have changed, or Inglenook has gone. A message may still be half done in
         here. It's told to stop, and once this returns nothing it does is written down. Otherwise
         it could undo what the next one of these knows, or bring back what was just deleted,
-        home's own keys included."""
-        self._stopping = self._closed = True
-        self._offer = None
+        home's own keys included.
+
+        A change to one of the family's services comes first. It'll have happened whatever's done
+        here, so the word for it has to be noted, or the phone would ask again and get it twice."""
+        self._stopping, self._offer = True, None
+        await self.extras.async_finish()
+        self._closed = True
         async with self._writing:
             pass
         await self.extras.async_close()

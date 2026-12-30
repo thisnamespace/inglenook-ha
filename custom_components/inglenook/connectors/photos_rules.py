@@ -34,6 +34,7 @@ class Photo:
     people: tuple[tuple[str, str], ...] = ()  # id and name, with no name for somebody nobody has named
     albums: tuple[str, ...] = ()
     seen_by: frozenset[str] = frozenset()  # everyone who has it already, by an album
+    editors: frozenset[str] = frozenset()  # and those of them who can add to one
 
     @property
     def day(self) -> date:
@@ -45,7 +46,12 @@ def shared_with(album: Mapping[str, Any]) -> set[str]:
     return {each["user"]["id"] for each in album.get("albumUsers") or () if each.get("user")} | ({album["ownerId"]} if album.get("ownerId") else set())
 
 
-def photo(asset: Mapping[str, Any], album: str = "", seen_by: frozenset[str] = frozenset()) -> Photo | None:
+def may_add(album: Mapping[str, Any]) -> set[str]:
+    """Who can put photos in it. Somebody who could only look isn't given more by a new album."""
+    return {each["user"]["id"] for each in album.get("albumUsers") or () if each.get("user") and each.get("role") in ("owner", "editor")} | ({album["ownerId"]} if album.get("ownerId") else set())
+
+
+def photo(asset: Mapping[str, Any], album: str = "", seen_by: frozenset[str] = frozenset(), editors: frozenset[str] = frozenset()) -> Photo | None:
     """None if it isn't one a phone may see, or it can't be told."""
     name, kind = str(asset.get("originalFileName") or ""), asset.get("originalMimeType")
     if asset.get("type") != "IMAGE" or asset.get("isTrashed") is not False or asset.get("isArchived") is not False or asset.get("isOffline"):
@@ -60,7 +66,7 @@ def photo(asset: Mapping[str, Any], album: str = "", seen_by: frozenset[str] = f
     more = asset.get("exifInfo") or {}
     places = tuple(str(more[each]) for each in ("city", "state", "country") if more.get(each))
     people = tuple((str(each["id"]), str(each.get("name") or "")) for each in asset.get("people") or () if each.get("id") and not each.get("isHidden"))
-    return Photo(its, owner, taken, places[0] if places else "", places, str(more.get("description") or "").strip(), people, (album,) if album else (), seen_by)
+    return Photo(its, owner, taken, places[0] if places else "", places, str(more.get("description") or "").strip(), people, (album,) if album else (), seen_by, editors)
 
 
 def join(found: Iterable[Photo]) -> dict[str, Photo]:
@@ -68,7 +74,7 @@ def join(found: Iterable[Photo]) -> dict[str, Photo]:
     out: dict[str, Photo] = {}
     for each in found:
         if had := out.get(each.id):
-            each = replace(each, albums=tuple(dict.fromkeys((*had.albums, *each.albums))), people=each.people or had.people, seen_by=had.seen_by | each.seen_by)
+            each = replace(each, albums=tuple(dict.fromkeys((*had.albums, *each.albums))), people=each.people or had.people, seen_by=had.seen_by | each.seen_by, editors=had.editors | each.editors)
         out[each.id] = each
     return out
 
@@ -118,6 +124,10 @@ class Group:
     def everyone(self) -> frozenset[str]:
         """Who has every one of them already. An album of them is shared with nobody else."""
         return frozenset.intersection(*(each.seen_by for each in self.photos))
+
+    @property
+    def editors(self) -> frozenset[str]:
+        return frozenset.intersection(*(each.editors for each in self.photos))
 
     @property
     def id(self) -> str:

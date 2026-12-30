@@ -278,7 +278,7 @@
           },
           "services": {
             "name": "Your own services, for linked phones",
-            "description": "Lets a linked phone ask what's on the way, how a download is doing, or for anything you've made a script for. Pick here what's offered. Then choose which phones may ask, beside each phone's name. On the phone each one is off until an adult has read what it does. The sign-in for each service stays in Home Assistant. Nothing a phone asks for goes to an AI, a room speaker, a screen or the log.",
+            "description": "Lets a linked phone ask what's on the way, how a download is doing, or for anything you've made a script for. Pick here what's offered. Then choose which phones may ask, beside each phone's name. On the phone each one is off until an adult has read what it does. The sign-in for each service stays in Home Assistant. Nothing a phone asks for goes to an AI, a room speaker or a screen. Home Assistant itself notes each script that's run, and what it was told, in its own history.",
             "data": {
               "coming": "Calendars of programmes and films on the way",
               "downloads": "Sensors for downloads and space left",
@@ -289,7 +289,7 @@
             "data_description": {
               "coming": "Not the family's own calendars. Some services that follow programmes add a calendar of their own.",
               "downloads": "How far along they are, what's waiting, or how much space is left, say.",
-              "scripts": "Its name, its description and its boxes are what the phone shows, and it always waits for a tap there. To give an answer, have it hand back one called text. It can only ask services on your own network. One that works anything in the house, runs another script, sends a message, or mentions a door, a lock, an alarm or a camera isn't offered. Change it later, and an adult has to say yes to it again on the phone.",
+              "scripts": "Its name, its description and its boxes are what the phone shows, and it always waits for a tap there. To give an answer, have it hand back one called text. It can only ask services on your own network, and work with what the phone sent and what they answer. One that works anything in the house, looks up anything about your home, runs another script, sends a message, or mentions a door, a lock, an alarm or a camera isn't offered. Change it later, and an adult has to say yes to it again on the phone.",
               "photos": "Every phone you tick for photos sees the albums you share with the people you pick here, and no others. It can find photos, make an album for the same people, and save a description. It never deletes, moves or hides a photo. Screenshots are left out, but a photograph of a letter or a bank card can't be told from any other photograph.",
               "films": "A phone can ask for something to watch that suits an age, what's half watched, and whether you've got a film. It only looks, and never plays, changes or gets anything. What's half watched belongs to the one person Home Assistant is signed in as, and it says so. Home videos and hidden libraries are left out."
             }

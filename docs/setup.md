@@ -1184,10 +1184,12 @@ used there. They're for adults' phones only.
   left.
 - **Anything you've made a script for,** such as asking for a film. Its name, description and boxes are
   what the phone shows, and it always waits for a tap there. To give an answer, have the script hand
-  back `text`. It can only ask services on your own network. One that works something in the house,
-  runs another script, sends a message, or mentions a door, a lock, an alarm or a camera can't be
-  picked. If you change one so that it does, it goes from the list. It can't check what a service does
-  with what it's told, so pick only scripts whose work you'd be happy for any of those phones to ask for.
+  back `text`. It can only ask services on your own network, and work with what the phone sent and what
+  they answer. One that works something in the house, looks up anything about your home, such as
+  who's in, runs another script, sends a message, or mentions a door, a lock, an alarm or a camera
+  can't be picked. If you change one so that it does, it goes from the list. It can't check what a
+  service does with what it's told, so pick only scripts whose work you'd be happy for any of those
+  phones to ask for. Home Assistant notes each script that's run, and what it was told, in its history.
 - **Photos you share,** if Immich is set up in Home Assistant. Pick whose shared albums the phones may
   see. **Everyone with a ticked phone sees all of them,** so an album you share with one person for a
   surprise shouldn't be one of these. A phone can find photos, see the ones from this day in other
@@ -1202,6 +1204,7 @@ used there. They're for adults' phones only.
     card can't be told from any other photograph.
   - A big library can take a minute to read the first time, and the phone says it couldn't be
     reached. Ask again.
+  - Somebody who could only look at those photos can only look at a new album of them.
   - A photo or a person you've told it to leave alone can be brought back on the phone for a day. After
     that, unpick everyone here, save, and pick them again, and all of them come back.
 

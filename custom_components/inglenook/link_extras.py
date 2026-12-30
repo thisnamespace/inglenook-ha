@@ -59,10 +59,13 @@ class Extras:
         if not self._closed:
             await self._store.async_save(self._stays)
 
+    async def async_finish(self) -> None:
+        """What a phone's changing is finished and noted while that can still be written down."""
+        await self._abilities.async_close()
+
     async def async_close(self) -> None:
         self._visitors.async_stop()
         self._closed = True
-        await self._abilities.async_close()
         await self._logos.async_close()
         await self.pins.async_close()
         await self._spoken.close()

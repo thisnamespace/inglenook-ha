@@ -18,6 +18,9 @@ from typing import Any
 from .films import Films
 from .photos import Photos
 
+# Services that don't say what sort they are, and have been looked at. A script may ask these as well (script_check.py)
+SCRIPTS_MAY_ASK = frozenset({"ombi"})
+
 CONNECTORS: dict[str, Any] = {"photos": Photos, "films": Films}
 
 

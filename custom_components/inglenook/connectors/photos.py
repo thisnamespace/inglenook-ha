@@ -25,8 +25,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .. import ability_rules as rules
-from ..ability_rules import Ability, Answer, Cannot, Need
-from ..home_link import PHOTOS, Phone
+from ..ability_rules import Ability, Answer, Asker, Cannot, Need
+from ..home_link import PHOTOS
 from . import photos_rules
 from .photos_rules import Group, Photo
 
@@ -50,7 +50,7 @@ _ABILITIES: tuple[tuple[Ability, frozenset[str]], ...] = (
 )
 
 
-def _store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, list[str]]]:
+def _store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, dict[str, list[str]]]]:
     return Store(hass, 1, f"inglenook.photos_left_alone.{entry_id}", private=True)
 
 
@@ -96,11 +96,11 @@ class Photos:
         may = await self._libraries[0].may()
         return [its for its, needs in _ABILITIES if may is None or needs <= may]
 
-    async def run(self, its: Ability, told: Mapping[str, Any], start: int, phone: Phone) -> Answer:
+    async def run(self, its: Ability, told: Mapping[str, Any], start: int, asker: Asker) -> Answer:
         if self._alone is None:
             self._alone = await self._store.async_load() or {}
         try:
-            return await getattr(self, "_" + its.id.partition(".")[2])(told, start)
+            return await getattr(self, "_" + its.id.partition(".")[2])(told, asker if its.does == rules.CHANGE else start)
         except (TimeoutError, aiohttp.ClientError) as err:
             raise Cannot(rules.NOT_REACHED) from err
 
@@ -137,36 +137,40 @@ class Photos:
 
     async def _listed(self, found: Iterable[Photo], start: int) -> Answer:
         found = sorted(found, key=lambda each: (each.taken, each.id))
-        some = found[start : start + _A_PAGE]
-        pictures = await self._drawn(some)
-        return Answer([{"is": "list", "items": [_item(each, picture) for each, picture in zip(some, pictures, strict=True)]}], next=start + _A_PAGE if start + _A_PAGE < len(found) else None)
+        return Answer([{"is": "list", "items": [_item(*each) for each in await self._drawn(found[start : start + _A_PAGE])]}], next=start + _A_PAGE if start + _A_PAGE < len(found) else None)
 
     async def _picture(self, told: Mapping[str, Any], _start: int) -> Answer:
         its = await self._one(told["photo"])
-        (picture,) = await self._drawn([its], _WHOLE)
-        if picture is None:
+        if not (drawn := await self._drawn([its], _WHOLE)):
+            raise Cannot(rules.NO_SUCH)
+        if drawn[0][1] is None:
             raise Cannot(rules.NOT_REACHED)
-        return Answer([{"is": "thing", "item": _item(its, picture)}])
+        return Answer([{"is": "thing", "item": _item(*drawn[0])}])
 
     async def _one(self, name: str) -> Photo:
         if its := (await self._every()).get(name):
             return its
         raise Cannot(rules.NO_SUCH)
 
-    async def _drawn(self, photos: Sequence[Photo], size: tuple[int, int] = _THUMB) -> list[str | None]:
+    def _library(self, its: Photo) -> _Library:
+        return next(each for each in self._libraries if each.has(its.id))
+
+    async def _drawn(self, photos: Sequence[Photo], size: tuple[int, int] = _THUMB) -> list[tuple[Photo, str | None]]:
+        """Each with its picture, if there is one. Each is looked at again first, since an album is
+        remembered for a while. One that's been archived, locked or binned since isn't sent."""
         few = asyncio.Semaphore(6)
 
-        async def one(its: Photo) -> str | None:
+        async def one(its: Photo) -> tuple[Photo, str | None] | None:
             async with few:
-                for each in self._libraries:
-                    if each.has(its.id):
-                        try:
-                            return await self._hass.async_add_executor_job(redrawn, await each.picture(its.id, size is _WHOLE), *size)
-                        except (Cannot, OSError, aiohttp.ClientError):  # the list is still worth having without it
-                            return None
-            return None
+                library = self._library(its)
+                if not await library.is_still_seen(its.id):
+                    return None
+                try:
+                    return its, await self._hass.async_add_executor_job(redrawn, await library.picture(its.id, size is _WHOLE), *size)
+                except (OSError, aiohttp.ClientError):  # the list is still worth having without it
+                    return its, None
 
-        return await asyncio.gather(*map(one, photos))
+        return [each for each in await asyncio.gather(*map(one, photos)) if each]
 
     # --- albums -----------------------------------------------------------------------------
 
@@ -183,19 +187,19 @@ class Photos:
     async def _albums(self, _told: Mapping[str, Any], start: int) -> Answer:
         found = await self._groups()
         some = found[start : start + _GROUPS]
-        pictures = await self._drawn([each.photos[len(each.photos) // 2] for each in some])
+        drawn = await self._drawn([each.photos[len(each.photos) // 2] for each in some])
+        pictures = {its.id: picture for its, picture in drawn if picture}
         items = [
-            {"id": each.id, "title": each.place, "day": str(each.photos[0].day), "until": str(each.photos[-1].day), "place": each.place, "count": len(each.photos), "type": "album", "shared": True, **({"picture": picture} if picture else {})}
-            for each, picture in zip(some, pictures, strict=True)
+            {"id": each.id, "title": each.place, "day": str(each.photos[0].day), "until": str(each.photos[-1].day), "place": each.place, "count": len(each.photos), "type": "album", "shared": True, **({"picture": pictures[middle]} if (middle := each.photos[len(each.photos) // 2].id) in pictures else {})}
+            for each in some
         ]
         return Answer([{"is": "list", "items": items}], next=start + _GROUPS if start + _GROUPS < len(found) else None)
 
-    async def _make_album(self, told: Mapping[str, Any], _start: int) -> Answer:
+    async def _make_album(self, told: Mapping[str, Any], asker: Asker) -> Answer:
         group = next((each for each in await self._groups() if each.id == told["group"]), None)
         if group is None:
             raise Cannot(rules.NO_SUCH)
-        library = next(each for each in self._libraries if each.has(group.photos[0].id))
-        return Answer(undo=await library.make(told["name"], group))
+        return Answer(undo=await self._library(group.photos[0]).make(told["name"], group, asker.sure))
 
     # --- questions ----------------------------------------------------------------------------
 
@@ -205,38 +209,42 @@ class Photos:
             me = (await library.me())["id"]  # only a photo's owner can describe it
             askable += [each for each in rested if library.has(each.id) and each.owner == me and each.id not in not_again and photos_rules.question(each)]
         some = random.sample(askable, min(_QUESTIONS, len(askable)))
-        pictures = await self._drawn(some, (480, 30_000))
         return Answer([
             {"is": "question", "about": photos_rules.question(each), "photo": _item(each, picture), "unknown": sum(not name for _, name in each.people)}
-            for each, picture in zip(some, pictures, strict=True) if picture
+            for each, picture in await self._drawn(some, (480, 30_000)) if picture
         ])
 
-    async def _describe(self, told: Mapping[str, Any], _start: int) -> Answer:
+    async def _describe(self, told: Mapping[str, Any], asker: Asker) -> Answer:
         its = await self._one(told["photo"])
-        library = next(each for each in self._libraries if each.has(its.id))
+        library = self._library(its)
+        if not await library.is_still_seen(its.id):
+            raise Cannot(rules.NO_SUCH)
         if its.owner != (await library.me())["id"]:
             raise Cannot(rules.NOT_ALLOWED)
-        return Answer(undo=await library.describe(its.id, told["words"]))
+        return Answer(undo=await library.describe(its.id, told["words"], asker.sure))
 
-    async def _dont_ask(self, told: Mapping[str, Any], _start: int) -> Answer:
-        return Answer(undo=await self._leave("not_asked", (await self._one(told["photo"])).id))
+    async def _dont_ask(self, told: Mapping[str, Any], asker: Asker) -> Answer:
+        return Answer(undo=await self._leave("not_asked", (await self._one(told["photo"])).id, asker))
 
-    async def _rest(self, told: Mapping[str, Any], _start: int) -> Answer:
+    async def _rest(self, told: Mapping[str, Any], asker: Asker) -> Answer:
         if len(told) != 1:
             raise Cannot(rules.NEEDS)
         if its := told.get("photo"):
-            return Answer(undo=await self._leave("photos", (await self._one(its)).id))
+            return Answer(undo=await self._leave("photos", (await self._one(its)).id, asker))
         if not any(told["person"] == who for each in (await self._every()).values() for who, _ in each.people):
             raise Cannot(rules.NO_SUCH)
-        return Answer(undo=await self._leave("people", told["person"]))
+        return Answer(undo=await self._leave("people", told["person"], asker))
 
-    async def _leave(self, which: str, its: str) -> Callable[[], Awaitable[None]]:
-        had = its in self._alone.get(which, ())
+    async def _leave(self, which: str, its: str, asker: Asker) -> Callable[[], Awaitable[None]]:
+        """With which phones asked, so that one changing its mind doesn't change it for another."""
+        asker.sure()
+        had = asker.phone in self._alone.get(which, {}).get(its, ())
 
         async def keep(inside: bool) -> None:
             async with self._lock:
-                left = [each for each in self._alone.get(which, ()) if each != its]
-                self._alone = {**self._alone, which: [*left, its] if inside else left}
+                by = [each for each in self._alone.get(which, {}).get(its, ()) if each != asker.phone] + [asker.phone] * inside
+                left = {key: each for key, each in self._alone.get(which, {}).items() if key != its}
+                self._alone = {**self._alone, which: {**left, its: by} if by else left}
                 await self._store.async_save(self._alone)
 
         async def back() -> None:
@@ -341,20 +349,31 @@ class _Library:
             stamp = (each.get("updatedAt"), each.get("assetCount"), each.get("lastModifiedAssetTimestamp"), each.get("albumName"), sorted(photos_rules.shared_with(each)))
             had = self._read.get(key)
             if had is None or had[0] != stamp or monotonic() - had[1] > _FRESH:
-                self._read[key] = stamp, monotonic(), await self._album(key, str(each.get("albumName") or ""), frozenset(photos_rules.shared_with(each)))
+                self._read[key] = stamp, monotonic(), await self._album(each)
         self._photos = photos_rules.join(photo for _, _, some in self._read.values() for photo in some)
         return self._photos
 
-    async def _album(self, key: str, name: str, who: frozenset[str]) -> list[Photo]:
+    async def _album(self, album: Mapping[str, Any]) -> list[Photo]:
+        """What's in it. A search that didn't go by the album would answer with everything, so what
+        it says is held against the album's own list, or its own count."""
+        found = await self._inside(album["id"])
+        whole = await self._ask(f"albums/{album['id']}")
+        if (there := whole.get("assets")) is not None:  # before version 3, a search leaves out what the others put in, too
+            ids = {each["id"] for each in there}
+            found = [*there, *(each for each in found if each["id"] in ids)]
+        elif len(found) > whole["assetCount"]:
+            raise Cannot(rules.FAILED)
+        about = str(album.get("albumName") or ""), frozenset(photos_rules.shared_with(album)), frozenset(photos_rules.may_add(album))
+        return list(photos_rules.join(each for asset in found if (each := photos_rules.photo(asset, *about))).values())
+
+    async def _inside(self, key: str) -> list[dict[str, Any]]:
         found: list[dict[str, Any]] = []
         page: int | None = 1
         while page and page <= 60:
-            said = (await self._ask("search/metadata", "POST", data={"albumIds": [key], "type": "IMAGE", "withExif": True, "withPeople": True, "size": 500, "page": page}))["assets"]
+            said = (await self._ask("search/metadata", "POST", data={"albumIds": [key], "withExif": True, "withPeople": True, "size": 500, "page": page}))["assets"]
             found += said["items"]
             page = int(said["nextPage"]) if said.get("nextPage") else None
-        # Before version 3 a search leaves out what the others put in, and the album itself has them
-        whole = (await self._ask(f"albums/{key}")).get("assets") or []
-        return list(photos_rules.join(each for asset in (*whole, *found) if (each := photos_rules.photo(asset, name, who))).values())
+        return found
 
     def has(self, its: str) -> bool:
         return its in self._photos
@@ -370,10 +389,18 @@ class _Library:
             return []
         return [each["id"] for each in said["assets"]["items"]]
 
+    async def is_still_seen(self, its: str) -> bool:
+        try:
+            return photos_rules.photo(await self._ask(f"assets/{its}")) is not None
+        except (aiohttp.ClientError, TimeoutError, Cannot):
+            raise
+        except Exception:  # noqa: BLE001  it says no to one that's locked or gone, with an error of its own
+            return False
+
     async def picture(self, its: str, whole: bool) -> bytes:
         return await self._ask(f"assets/{its}/thumbnail", params={"size": "preview" if whole else "thumbnail"}, application="octet-stream")
 
-    async def describe(self, its: str, words: str) -> Callable[[], Awaitable[None]]:
+    async def describe(self, its: str, words: str, sure: Callable[[], None]) -> Callable[[], Awaitable[None]]:
         async def now() -> str:
             return ((await self._ask(f"assets/{its}")).get("exifInfo") or {}).get("description") or ""
 
@@ -382,6 +409,7 @@ class _Library:
             self._read.clear()
 
         before = await now()
+        sure()
         await write(words)
 
         async def back() -> None:
@@ -394,15 +422,21 @@ class _Library:
     def those_picked(self, group: Group) -> list[str]:
         return sorted(group.everyone & self._users)
 
-    async def make(self, name: str, group: Group) -> Callable[[], Awaitable[None]]:
-        with_them = [{"userId": each, "role": "editor"} for each in self.those_picked(group)]
+    async def make(self, name: str, group: Group, sure: Callable[[], None]) -> Callable[[], Awaitable[None]]:
+        with_them = [{"userId": each, "role": "editor" if each in group.editors else "viewer"} for each in self.those_picked(group)]
+        sure()
         made = await self._ask("albums", "POST", data={"albumName": name, "assetIds": [each.id for each in group.photos], "albumUsers": with_them})
         self._read.clear()
+
+        async def inside() -> set[str]:
+            return {each["id"] for each in (await self._ask(f"albums/{made['id']}")).get("assets") or await self._inside(made["id"])}
+
+        put = await inside()
 
         async def back() -> None:
             """Only the album goes, and only if nobody has put anything of theirs in it."""
             its = await self._ask(f"albums/{made['id']}")
-            if its.get("assetCount") != made.get("assetCount") or its.get("albumName") != name:
+            if its.get("albumName") != name or its.get("assetCount") != len(put) or await inside() != put:
                 raise Cannot(rules.TOO_LATE)
             await self._ask(f"albums/{made['id']}", "DELETE", application="octet-stream")
             self._read.clear()

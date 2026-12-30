@@ -26,8 +26,8 @@ from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 
 from .. import ability_rules as abilities
-from ..ability_rules import Ability, Answer, Cannot, Need
-from ..home_link import SERVICES, Phone
+from ..ability_rules import Ability, Answer, Asker, Cannot, Need
+from ..home_link import SERVICES
 from . import films_rules as rules
 
 _LOGGER = logging.getLogger(__name__)
@@ -124,7 +124,7 @@ class Films:
         said = await self._each(lambda asking: _who(asking)[1], PEOPLE_WITHIN)
         return list({each["id"]: each for some in said if some for each in some}.values())
 
-    async def run(self, its: Ability, told: Mapping[str, Any], start: int, phone: Phone) -> Answer:
+    async def run(self, its: Ability, told: Mapping[str, Any], start: int, asker: Asker) -> Answer:
         if its.id == "watch.pick":
             return await self._pick(told["age"], told.get("minutes"), told.get("mood"))
         return await (self._half() if its.id == "watch.half" else self._have(told["title"]))

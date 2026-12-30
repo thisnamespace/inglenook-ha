@@ -7,8 +7,11 @@ the owner has picked. A service that has to be spoken to in its own way has a fi
 connectors/. Whatever they come from, ability_rules.py decides what may be offered, and what a
 phone sends is read there before a source sees it.
 
-Nothing here is given to an AI, spoken in a room, shown on a screen or written in a log: not a
-title, a name, or that somebody asked.
+Nothing here is given to an AI, spoken in a room, shown on a screen or written in a log by Inglenook:
+not a title, a name, or that somebody asked.
+
+Home Assistant itself notes each script it runs, and what it was told, as it does for one that's run
+in any other way.
 """
 from __future__ import annotations
 
@@ -28,11 +31,12 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util, slugify
 
 from . import ability_rules as rules
-from .ability_rules import Ability, Answer, Cannot, Need
+from .ability_rules import Ability, Answer, Asker, Cannot, Need
 from .connectors import CONNECTORS
 from .const import CONF_SERVICES, CONF_SERVICES_COMING, CONF_SERVICES_DOWNLOADS, CONF_SERVICES_SCRIPTS
 from .home_link import PHOTOS, SERVICES, Phone
 from .household import ask
+from .link_shared import still_ticked
 from .link_message import BAD, a_number, refused
 from .script_check import why_not
 
@@ -50,13 +54,13 @@ class Source(Protocol):
     async def people(self) -> list[dict[str, str]]:
         """Whose viewing it might say something about, for the family to say who each one is."""
 
-    async def run(self, its: Ability, told: Mapping[str, Any], start: int, phone: Phone) -> Answer:
+    async def run(self, its: Ability, told: Mapping[str, Any], start: int, asker: Asker) -> Answer:
         """Do it, or raise Cannot. `start` is where to carry on in a list."""
 
 
 class Abilities:
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, save_links: Callable[[], Awaitable[None]]) -> None:
-        self._hass, self._save_links = hass, save_links
+        self._hass, self._entry, self._save_links = hass, entry, save_links
         settings = entry.options.get(CONF_SERVICES) or {}
         self._sources: list[Source] = [
             Coming(hass, settings.get(CONF_SERVICES_COMING, ())), Downloads(hass, settings.get(CONF_SERVICES_DOWNLOADS, ())), Scripts(hass, settings.get(CONF_SERVICES_SCRIPTS, ())),
@@ -133,7 +137,7 @@ class Abilities:
             told = rules.told(ability, body.get("with"))
             try:
                 async with asyncio.timeout(left):
-                    return _written(await self._run(source.run(ability, told, body.get("from", 0), phone)))
+                    return _written(await self._run(source.run(ability, told, body.get("from", 0), self._asker(phone, source))))
             except TimeoutError as err:
                 raise Cannot(rules.NOT_REACHED) from err
         return await self._change(phone, its, body, ability, source, left)
@@ -148,6 +152,8 @@ class Abilities:
             raise Cannot(rules.NEEDS)
         if word in its.get("once", ()):
             return {"result": {"ok": True, "again": True}, "show": []}
+        if self._closed:
+            raise Cannot(rules.DOING)  # nothing was, and the phone asks again with the same word
         this = (phone.id, word)
         if (doing := self._doing.get(this)) is None:
             back = self._taking_back(phone, body, ability) if "undo" in body else None
@@ -167,12 +173,14 @@ class Abilities:
         return key, back
 
     async def _really(self, this: tuple[str, str], its: dict[str, Any], ability: Ability, source: Source, told: Mapping[str, Any], phone: Phone, back: Any) -> dict[str, Any]:
+        asker = self._asker(phone, source)
+        asker.sure()
         if back:
             await self._run(back[1]())
             self._undo.pop(back[0], None)
             answer = Answer()
         else:
-            answer = await self._run(source.run(ability, told, 0, phone))
+            answer = await self._run(source.run(ability, told, 0, asker))
         now = monotonic()
         self._undo = {key: each for key, each in self._undo.items() if now - each[2] <= A_DAY}
         if answer.undo and ability.undo:
@@ -180,6 +188,13 @@ class Abilities:
         its["once"] = [*its.get("once", ()), this[1]][-40:]
         await self._save_links()
         return {"result": {"ok": True}, **_written(answer)}
+
+    def _asker(self, phone: Phone, source: Source) -> Asker:
+        def sure() -> None:
+            if not still_ticked(self._entry, phone.id, source.tick):
+                raise Cannot(rules.NOT_ALLOWED)
+
+        return Asker(phone.id, sure)
 
     async def _run(self, doing: Awaitable[Any]) -> Any:
         try:
@@ -231,7 +246,7 @@ class Coming:
             return []
         return [Ability("coming.week", "What's coming up to watch", "Shows the programmes and films due in the next seven days.", rules.COMING, ("what's new to watch this week", "any new episodes", "which films are coming out"))]
 
-    async def run(self, its: Ability, told: Mapping[str, Any], start: int, phone: Phone) -> Answer:
+    async def run(self, its: Ability, told: Mapping[str, Any], start: int, asker: Asker) -> Answer:
         first = dt_util.start_of_local_day()
         days = [first.date() + timedelta(days=n) for n in range(7)]
         end = dt_util.start_of_local_day(days[-1] + timedelta(days=1))
@@ -265,7 +280,7 @@ class Downloads:
             return []
         return [Ability("downloads.now", "How downloads are doing", "Shows how downloads are getting on, and how much space is left.", rules.DOWNLOADS, ("is it ready yet", "how are the downloads doing", "is there any space left"))]
 
-    async def run(self, its: Ability, told: Mapping[str, Any], start: int, phone: Phone) -> Answer:
+    async def run(self, its: Ability, told: Mapping[str, Any], start: int, asker: Asker) -> Answer:
         show: list[dict[str, Any]] = []
         for state in filter(None, map(self._hass.states.get, self._sensors)):
             if state.state in ("unknown", "unavailable") or rules.is_guarded(state.name) or rules.is_guarded(state.entity_id):
@@ -292,6 +307,7 @@ class Scripts:
     def __init__(self, hass: HomeAssistant, scripts: Collection[str]) -> None:
         self._hass, self._scripts = hass, [each for each in scripts if each.startswith("script.")]
         self._choices: dict[str, dict[str, dict[str, Any]]] = {}
+        self._called: dict[str, str] = {}  # the script for each id
 
     async def people(self) -> list[dict[str, str]]:
         return []
@@ -330,22 +346,44 @@ class Scripts:
             choices[key] = back
         name, only = state.name, [each for each in needs if each.kind == "words"]
         self._choices[entity_id] = choices
+        its = f"made.{entity_id.partition('.')[2]}"
+        if len(its) > 64:  # cut short, two of them could be the same
+            its = f"{its[:47]}.{_short(entity_id)}"
+        self._called[its] = entity_id
         return Ability(
-            f"made.{entity_id.partition('.')[2]}"[:64], name, " ".join(str(config.get("description") or f"Runs \u201c{name}\u201d, which was made at home.").split())[:140], rules.OTHER,
+            its, name, " ".join(str(config.get("description") or f"Runs \u201c{name}\u201d, which was made at home.").split())[:140], rules.OTHER,
             (name.lower(), *((f"{name.lower()} {{{only[0].id}}}",) if len(only) == 1 else ())), tuple(needs), rules.CHANGE,
             v=int(hashlib.sha256(json.dumps(config, sort_keys=True, default=str).encode()).hexdigest()[:7], 16) + 1,  # changed at all, and somebody has to say yes again
         )
 
-    async def run(self, its: Ability, told: Mapping[str, Any], start: int, phone: Phone) -> Answer:
-        name = next((each for each in self._scripts if f"made.{each.partition('.')[2]}"[:64] == its.id), "").partition(".")[2]
-        choices = self._choices.get(f"script.{name}", {})
+    async def run(self, its: Ability, told: Mapping[str, Any], start: int, asker: Asker) -> Answer:
+        entity_id = self._called[its.id]
+        name, choices = entity_id.partition(".")[2], self._choices.get(entity_id, {})
         data = {key: str(value) if its_day(value) else choices.get(key, {}).get(value, value) if isinstance(value, str) else value for key, value in told.items()}
         answers = self._hass.services.supports_response("script", name) is not SupportsResponse.NONE
+        config, state = self._config(entity_id) or {}, self._hass.states.get(entity_id)
+        if config.get("mode", "single") == "single" and state and state.state == "on":
+            raise Cannot(rules.DOING)  # Home Assistant would leave this one out and say nothing
+        log, quiet = logging.getLogger(f"homeassistant.components.script.{name}"), _Quiet()
+        asker.sure()
+        log.addFilter(quiet)
         try:
             back = await self._hass.services.async_call("script", name, data, blocking=True, context=Context(), return_response=answers)
         except HomeAssistantError as err:
             raise Cannot(rules.FAILED) from err
+        finally:
+            log.removeFilter(quiet)
         return Answer(_from_a_script(back) or [{"is": "line", "text": "Done."}])
+
+
+class _Quiet(logging.Filter):
+    """When a script fails, Home Assistant writes down what the service said, and that often has
+    in it what was asked for."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.levelno >= logging.WARNING:
+            record.msg, record.args, record.exc_info, record.exc_text = "A script that a phone ran didn't finish", (), None, None
+        return True
 
 
 def its_day(value: Any) -> bool:

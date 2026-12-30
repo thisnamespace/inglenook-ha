@@ -200,14 +200,16 @@ exactly what was shown. `v` goes up when what it does changes, and an older `v` 
   whoever made it. `ability_rules.py` has the words.
 - A `once` is done once. A change that takes longer than the phone waits carries on, answers `doing`,
   and the phone asks again with the same word.
+- A phone that's been taken back or unticked while home was busy with its message changes nothing.
 - `undo` puts back what a change did, for a day. What it needs for that is only in memory, since it can
   hold somebody's words, so after a restart the answer is `too_late`. It's also `too_late` if somebody
   has changed the same thing since.
 - `why` is one of `changed`, `no_such_thing`, `not_allowed`, `not_reached`, `needs`, `doing`,
   `too_late` and `failed`. The log says only what kind of error there was.
 - **A script** is an ability only if every step asks a service on the home network, waits, chooses or
-  answers. `script_check.py` reads it each time, not only when it's picked. Its boxes are what it has
-  to be told. If it hands back `text`, or `items` with a `title` each, that's the answer.
+  answers. `script_check.py` starts from no: a service has to say it's one, work locally, and come with
+  nothing that works the house, and a template may use only what the script was told or was answered.
+  It's read each time, not only when it's picked. Its boxes are what it has to be told. If it hands back `text`, or `items` with a `title` each, that's the answer.
 - **What somebody has watched** always says whose it was, in `whose`, and is left out if that can't be
   told. `people` is everyone that library names. Anything with an unknown rating has no `age`.
 - **Photos** are only those in an album shared with somebody the owner picked. Each picture is drawn

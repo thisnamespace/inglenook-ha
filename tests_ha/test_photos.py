@@ -39,7 +39,7 @@ class Service:
 
     def __init__(self, version=3):
         self.version, self.asked, self.assets, self.albums, self.smart = version, [], {}, {}, []
-        self.slow = None
+        self.slow, self.ignores_the_album = None, False
         self.can, self.refuse_smart, self.thumb, self.preview = ["all"], False, _jpeg((250, 188)), _jpeg((1920, 1440))
         app = web.Application()
         app.router.add_route("*", "/api/{path:.*}", self.answer)
@@ -54,11 +54,11 @@ class Service:
             self.albums[album]["has"].append(its)
 
     def album(self, its, *users, name=None, owner=SAM):
-        self.albums[its] = {"name": name or its, "users": list(users), "owner": owner, "has": [], "at": "2026-01-01T00:00:00Z"}
+        self.albums[its] = {"name": name or its, "users": list(users), "owner": owner, "has": [], "role": "editor", "at": "2026-01-01T00:00:00Z"}
 
     def _album(self, its):
         kept = self.albums[its]
-        users = [{"role": "editor", "user": {"id": each, "name": each[2:].title()}} for each in kept["users"]]
+        users = [{"role": kept["role"], "user": {"id": each, "name": each[2:].title()}} for each in kept["users"]]
         out = {"id": its, "albumName": kept["name"], "assetCount": len(kept["has"]), "updatedAt": kept["at"], "shared": bool(users), "hasSharedLink": True, "albumThumbnailAssetId": None}
         owner = {"id": kept["owner"], "name": kept["owner"][2:].title()}
         return {**out, "albumUsers": [{"role": "owner", "user": owner}, *users]} if self.version > 2 else {**out, "ownerId": owner["id"], "owner": owner, "albumUsers": users}
@@ -92,6 +92,7 @@ class Service:
             case ("POST", "albums"):
                 its = str(uuid4())
                 self.album(its, *(each["userId"] for each in sent["albumUsers"]), name=sent["albumName"])
+                (self.albums[its]["role"],) = {each["role"] for each in sent["albumUsers"]}
                 self.albums[its]["has"] = [each for each in sent["assetIds"] if self.assets[each]["ownerId"] == SAM]
                 return web.json_response(self._album(its), status=201)
             case ("DELETE", "albums", its):
@@ -99,6 +100,8 @@ class Service:
                 return web.Response(status=204)
             case ("POST", "search", "metadata"):
                 (album,) = sent["albumIds"]
+                if self.ignores_the_album:
+                    return web.json_response({"assets": {"items": [each for each in self.assets.values() if each["ownerId"] == SAM], "nextPage": None}, "albums": {}})
                 assert self._mine(self.albums[album])
                 found = [self.assets[each] for each in self.albums[album]["has"] if self.version > 2 or self.assets[each]["ownerId"] == SAM]
                 first = (sent["page"] - 1) * 5  # small pages, whatever's asked for
@@ -110,6 +113,8 @@ class Service:
             case ("GET", "assets", its, "thumbnail"):
                 assert its in self.assets
                 return web.Response(body=self.preview if request.query["size"] == "preview" else self.thumb, content_type="image/jpeg")
+            case ("GET", "assets", its) if its not in self.assets or self.assets[its]["visibility"] == "locked":
+                return web.json_response({"message": "Not found or no asset.read access"}, status=400)
             case ("GET", "assets", its):
                 return web.json_response(self.assets[its])
             case ("PUT", "assets", its):
@@ -239,6 +244,23 @@ async def test_a_big_library_is_ready_the_next_time(shared):
     assert ids(await shared.do("photos.search", words="Ella")) == ["beach"]
 
 
+async def test_one_that_is_archived_or_locked_since(shared):
+    assert "beach" in ids(await shared.do("photos.search", from_="2000-01-01"))
+    for since in ({"isArchived": True, "visibility": "archive"}, {"visibility": "locked"}, {"isTrashed": True}):
+        was, shared.service.assets["beach"] = shared.service.assets["beach"], {**shared.service.assets["beach"], **since}
+        assert ids(await shared.do("photos.search", from_="2000-01-01")) == ["dog", "cake"] and (await shared.do("photos.ask"))["show"] == []
+        for name, more in (("picture", {}), ("describe", {"words": "x"})):
+            assert (await shared.do(f"photos.{name}", photo="beach", **more))["result"]["why"] == "no_such_thing"
+        shared.service.assets["beach"] = was
+
+
+async def test_a_search_that_does_not_go_by_the_album(shared):
+    """Then it answers with every photo there is. An older version might."""
+    shared.service.ignores_the_album = True
+    said = await shared.do("photos.search", from_="2000-01-01")
+    assert ids(said) == ["dog", "cake", "beach"] if shared.service.version < 3 else said["result"]["why"] == "failed"
+
+
 async def test_a_photo(shared):
     (item,) = (await shared.do("photos.search", words="Ella"))["show"][0]["items"]
     raw, picture = opened(item.pop("picture"))
@@ -309,6 +331,41 @@ async def test_an_album_somebody_has_added_to_stays(shared):
     assert (await shared.do("photos.make_album", undo="make"))["result"]["why"] == "too_late" and made in shared.service.albums
 
 
+async def test_nor_does_one_with_somebody_elses_photo_in_place_of_another(shared):
+    _week(shared.service)
+    (group,) = (await shared.do("photos.albums"))["show"][0]["items"]
+    before = set(shared.service.albums)
+    await shared.do("photos.make_album", group=group["id"], name="Moor End", once="make")
+    (made,) = set(shared.service.albums) - before
+    shared.service.albums[made]["has"] = [*shared.service.albums[made]["has"][1:], "dog"]
+    assert (await shared.do("photos.make_album", undo="make"))["result"]["why"] == "too_late" and made in shared.service.albums
+
+
+async def test_somebody_who_could_only_look_still_can_only_look(shared):
+    _week(shared.service)
+    for role in ("viewer", "editor"):
+        shared.service.albums["a-family"]["role"] = role
+        (group,) = (await shared.do("photos.albums"))["show"][0]["items"]
+        await shared.do("photos.make_album", group=group["id"], name="Moor End", once=role)
+        assert [each[2] for each in shared.service.asked if each[:2] == ("POST", "albums")][-1]["albumUsers"] == [{"userId": JO, "role": role}]
+        await shared.do("photos.make_album", undo=role)
+
+
+async def test_no_album_for_a_phone_that_has_gone_since(hass, shared):
+    _week(shared.service)
+    (group,) = (await shared.do("photos.albums"))["show"][0]["items"]
+    before, shared.service.slow = set(shared.service.albums), asyncio.Event()
+    shared.service.albums["a-family"]["at"] = "2026-03-03"  # so it has to be read again
+    asking = asyncio.create_task(shared.do("photos.make_album", group=group["id"], name="Moor End"))
+    await asyncio.sleep(0.3)
+    (sub,) = [each for each in shared.entry.subentries.values() if each.unique_id == shared.sam.kept["phone"]]
+    hass.config_entries.async_remove_subentry(shared.entry, sub.subentry_id)
+    hass.loop.call_later(0.3, shared.service.slow.set)
+    await asyncio.gather(asking, return_exceptions=True)
+    await hass.async_block_till_done()
+    assert set(shared.service.albums) == before
+
+
 async def test_an_album_goes_to_nobody_new(shared):
     """Gran's picked too, and those photos were only ever shared with Jo."""
     await shared.pick(JO, GRAN)
@@ -359,7 +416,7 @@ async def test_leaving_them_alone(hass, shared, hass_storage):
     key = f"inglenook.photos_left_alone.{shared.entry.entry_id}"
     assert (await shared.do("photos.dont_ask", photo="beach", once="no"))["result"] == {"ok": True}
     assert (await shared.do("photos.ask"))["show"] == []
-    assert hass_storage[key]["data"] == {"not_asked": ["beach"]}  # an id, and nothing about it
+    assert hass_storage[key]["data"] == {"not_asked": {"beach": [shared.sam.kept["phone"]]}}  # ids, and nothing about it
     await shared.do("photos.dont_ask", undo="no")
     assert len((await shared.do("photos.ask"))["show"]) == 1
     # A person, out of everything but a search. It's remembered after a restart
@@ -379,6 +436,16 @@ async def test_leaving_them_alone(hass, shared, hass_storage):
     assert not [each for each in shared.service.asked if each[0] in ("PUT", "DELETE") or each[:2] == ("POST", "albums")]  # the library isn't touched
     await shared.pick()
     assert key not in hass_storage
+
+
+async def test_one_phone_does_not_change_anothers_mind(shared):
+    jo = await shared.phone("Jo", kinds=["photos"])
+    await shared.do("photos.rest", photo="cake", once="sam")
+    await jo.ask("do", {"id": "photos.rest", "v": 1, "with": {"photo": "cake"}, "once": "jo"})
+    await shared.do("photos.rest", undo="sam")
+    assert ids(await shared.do("photos.this_day", day="2026-08-14")) == []
+    await jo.ask("do", {"id": "photos.rest", "v": 1, "undo": "jo", "once": "jo-2"})
+    assert ids(await shared.do("photos.this_day", day="2026-08-14")) == ["cake"]
 
 
 async def test_taking_the_integration_away_takes_what_was_kept(hass, shared, hass_storage):

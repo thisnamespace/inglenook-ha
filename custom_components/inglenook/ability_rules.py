@@ -93,6 +93,14 @@ class Answer:
     undo: Callable[[], Awaitable[None]] | None = None  # puts back what was changed
 
 
+@dataclass(frozen=True)
+class Asker:
+    """Which phone it is. `sure` raises Cannot if it isn't linked and ticked any more. Something
+    that changes anything asks it last thing, since what came before can take seconds."""
+    phone: str
+    sure: Callable[[], None]
+
+
 # --- what may be offered ------------------------------------------------------------
 
 def is_guarded(words: str) -> bool:

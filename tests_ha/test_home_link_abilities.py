@@ -1,6 +1,7 @@
 """What a linked phone can ask the family's own services, through a real Home Assistant. Every
 service here is invented. The ones with a file in connectors/ have tests of their own."""
 import asyncio
+import json
 import logging
 from datetime import timedelta
 from types import SimpleNamespace
@@ -41,7 +42,7 @@ class Pretend:
             Ability(f"{self.tick}.door", "Unlock the front door", "Unlocks it.", "watching", ("unlock the front door",), (), "change"),
         ]
 
-    async def run(self, its, told, start, phone):
+    async def run(self, its, told, start, asker):
         if self.slow:
             await self.slow.wait()
         if self.breaks:
@@ -256,7 +257,7 @@ async def scripts(hass, linked):  # noqa: F811
         "quiet": {"alias": "Tidy the list", "sequence": [{"action": "filmbox.request", "data": {"name": "Everything"}}]},
         "let_in": {"alias": "Let the cleaner in", "sequence": [{"action": "filmbox.request"}]},
         "sly": {"alias": "Pick a film", "sequence": [{"action": "lock.unlock", "target": {"entity_id": "lock.front"}}]},
-        "colour": {"alias": "Pick a colour", "fields": {"colour": {"required": True, "selector": {"color_rgb": {}}}}, "sequence": [ask]},
+        "colour": {"alias": "Pick a colour", "fields": {"title": {}, "quality": {}, "colour": {"required": True, "selector": {"color_rgb": {}}}}, "sequence": [ask]},
     }})
     it = await linked()
     await _with(hass, it, scripts=["script.ask_for_a_film", "script.quiet", "script.let_in", "script.sly", "script.colour", "script.gone"])
@@ -301,7 +302,7 @@ OK = {"action": "filmbox.request", "data": {"name": "{{ title }}"}}
     [{"repeat": {"count": 2, "sequence": [OK]}}], [{"variables": {"a": 1}}, {**OK, "response_variable": "said"}, {"stop": "", "response_variable": "said"}], [{"parallel": [{"sequence": [OK]}, OK]}],
 ])
 async def test_a_script_that_only_asks_a_service(hass, scripts, steps):
-    assert await why_not(hass, {"sequence": steps}) is None
+    assert await why_not(hass, {"fields": {"title": {}}, "sequence": steps}) is None
 
 
 BAD_ONES = [
@@ -321,16 +322,202 @@ async def test_a_script_that_does_anything_else(hass, scripts, step):
         [step], [OK, step], [{"if": "{{ true }}", "then": [step]}], [{"if": "{{ true }}", "then": [OK], "else": [step]}], [{"choose": [{"conditions": [], "sequence": [step]}]}], [{"choose": [], "default": [step]}],
         [{"repeat": {"count": 1, "sequence": [step]}}], [{"parallel": [step]}], [{"parallel": [{"sequence": [step]}]}], [{"sequence": [step]}], [{"alias": "Fine", "enabled": True, "sequence": [{"sequence": [step]}]}],
     ):
-        assert await why_not(hass, {"sequence": steps}), steps
+        assert await why_not(hass, {"fields": {"title": {}}, "sequence": steps}), steps
 
 
 async def test_what_cannot_be_read_is_a_no(hass, scripts):
-    for config in ({}, {"sequence": []}, {"sequence": "x"}, {"use_blueprint": {"path": "x"}, "sequence": [OK]}, {"sequence": [{"choose": "x"}]}, {"sequence": [{"repeat": 7}]}):
+    config = {"fields": {"title": {}}, "sequence": [OK]}
+    assert await why_not(hass, config) is None
+    for config in ({**config, "something_new": 1}, {}, {"sequence": []}, {"sequence": "x"}, {"use_blueprint": {"path": "x"}, "sequence": [OK]}, {"sequence": [{"choose": "x"}]}, {"sequence": [{"repeat": 7}]}):
         assert await why_not(hass, config), config
     deep = [OK]
     for _ in range(9):
         deep = [{"sequence": deep}]
-    assert await why_not(hass, {"sequence": deep})
+    assert await why_not(hass, {"fields": {"title": {}}, "sequence": deep}) == "there's too much inside it"
+
+
+# --- a script and what it could find out ---------------------------------------------------
+
+SAY = {"stop": "", "response_variable": "out"}
+
+
+def _says(words):
+    return [{"variables": {"out": {"text": words}}}, SAY]
+
+
+@pytest.mark.parametrize("words", [
+    "{{ title }}", "{{ title | upper }}", "{{ said.items | map(attribute='name') | join(', ') }}", "{{ said['items'] | selectattr('year', 'eq', 2001) | list | count }}", "{{ said | from_json }}",
+    "{% for each in said.items %}{{ each.name }}{{ ', ' if not loop.last }}{% endfor %}", "{{ title | default('') if title is defined else 'x' }}", "{% set many = 3 %}{{ range(many) | list }}", "{{ said.items | rejectattr('gone') | first }}",
+])
+async def test_words_made_from_what_it_was_told(hass, scripts, words):
+    assert await why_not(hass, {"fields": {"title": {}}, "sequence": [{**OK, "response_variable": "said"}, *_says(words)]}) is None
+
+
+@pytest.mark.parametrize("words", [
+    "{{ states('person.sam') }}", "{{ states.person.sam.state }}", "{% for s in states %}{{ s.state }}{% endfor %}", "{{ states | selectattr('domain','eq','lo'~'ck') | list }}", "{{ is_state('person.sam', 'home') }}",
+    "{{ 'person.sam' | states }}", "{{ ['person.sam'] | map('states') | list }}", "{{ [title] | map(title) | list }}", "{{ ['person.sam'] | select('is_state', 'home') | list }}", "{{ [{'e': 'person.sam'}] | selectattr('e', 'is_state', 'home') | list }}",
+    "{{ 'person.sam' is is_state('home') }}", "{{ state_attr('person.sam', 'latitude') }}", "{{ expand('group.us') }}", "{{ 'person.sam' | state_attr('gps') }}", "{{ now() }}", "{{ this.state }}", "{{ context.user_id }}", "{{ area_entities('hall') }}",
+    "{% import 'mine.jinja' as mine %}{{ mine.who() }}", "{% from 'mine.jinja' import who %}{{ who() }}", "{% include 'mine.jinja' %}", "{{ [1] | map(**{'attribute': 'x'}) }}", "{{ broken", "{{ integration_entities('hue') }}", "{{ secret }}",
+])
+async def test_words_that_look_something_up(hass, scripts, words):
+    """Wherever they are, even with no word in them for a door."""
+    fields = {"title": {}}
+    for config in (
+        {"sequence": _says(words)}, {"variables": {"v": words}, "sequence": _says("{{ v }}")}, {"sequence": [{"action": "filmbox.request", "data": {"name": words}}]}, {"sequence": [{"if": words, "then": [OK]}]},
+        {"sequence": [{"repeat": {"for_each": words, "sequence": [OK]}}]}, {"sequence": [{"delay": words}, OK]}, {"sequence": [{**OK, "enabled": words}]}, {"sequence": [{"repeat": {"while": [words], "sequence": [OK]}}]},
+    ):
+        assert await why_not(hass, {"fields": fields, **config}), config
+
+
+async def test_a_box_with_a_name_of_home_assistants_own(hass, scripts):
+    """Left empty, `states` would be everything in the house."""
+    assert await why_not(hass, {"fields": {"states": {}}, "sequence": _says("{{ states('person.sam') }}")})
+    assert await why_not(hass, {"sequence": [{**OK, "data": {}, "response_variable": "states"}, *_says("{{ states }}")]})
+
+
+@pytest.mark.parametrize("asks", [
+    [{"condition": "state", "entity_id": "person.sam", "state": "home"}], [{"condition": "zone", "entity_id": "person.sam", "zone": "zone.home"}], [{"condition": "numeric_state", "entity_id": "sensor.x", "above": 1}], ["hidden"], [7], "sun",
+    [{"condition": "or", "conditions": [{"condition": "state", "entity_id": "person.sam", "state": "home"}]}], [{"or": [{"condition": "state", "entity_id": "person.sam", "state": "home"}]}], [{"condition": "device", "device_id": "x"}],
+    [{"condition": "template", "value_template": "{{ true }}", "for": 1}], [{"condition": "time", "after": "10:00"}], [{"condition": "trigger", "id": "x"}],
+])
+async def test_a_choice_that_looks_at_the_house(hass, scripts, asks):
+    for steps in ([{"if": asks, "then": [OK]}], [{"choose": [{"conditions": asks, "sequence": [OK]}]}], [{"repeat": {"until": asks, "sequence": [OK]}}], [{"repeat": {"while": asks, "sequence": [OK]}}]):
+        assert await why_not(hass, {"fields": {"title": {}}, "sequence": steps}), steps
+    fine = [{"condition": "or", "conditions": [{"condition": "template", "value_template": "{{ title }}"}, "{{ title }}"]}]
+    assert await why_not(hass, {"fields": {"title": {}}, "sequence": [{"if": fine, "then": [OK]}, *fine, OK]}) is None
+
+
+@pytest.mark.parametrize("called", [
+    "dynalite.request_area_preset", "homematic.set_device_value", "ihc.pulse", "modbus.write_coil", "hdmi_cec.standby", "ebusd.ebusd_write", "ads.write_data_by_name", "pilight.send", "keba.enable", "mill.set_room_temperature",
+    "envisalink.invoke_custom_function", "qvr_pro.stop_record", "zoneminder.set_run_state", "wake_on_lan.send_magic_packet", "adguard.disable_url", "portainer.recreate_container", "browser.browse_url", "homekit.unpair", "upb.link_goto",
+    "nfandroidtv.send_message", "music_assistant.play_announcement", "kodi.call_method", "jellyfin.play_media_shuffle", "octoprint.printer_connect", "debugpy.start", "mqtt.publish", "rest.reload", "alert.toggle", "shopping_list.add_item",
+])
+async def test_services_that_do_something_else(hass, scripts, called):
+    """Real ones, that act with no entity to give them away."""
+    assert await why_not(hass, {"sequence": [{"action": called, "data": {"name": "x"}}]})
+
+
+async def test_the_services_it_is_for(hass, scripts):
+    for called in ("overseerr.request_media", "radarr.get_queue", "sonarr.get_upcoming", "mealie.get_recipes", "ombi.submit_movie_request"):
+        assert await why_not(hass, {"sequence": [{"action": called, "data": {"name": "x"}}]}) is None, called
+
+
+async def test_every_core_service_a_script_may_ask_has_been_looked_at():
+    """If Home Assistant brings another that would get through, this says so, and somebody looks at what it does."""
+    from pathlib import Path
+
+    from homeassistant import components
+
+    from custom_components.inglenook import script_check
+
+    found = set()
+    for each in Path(components.__file__).parent.iterdir():
+        if (each / "services.yaml").exists() and (each / "manifest.json").exists():
+            its = json.loads((each / "manifest.json").read_text())
+            files = {one.name.removesuffix(".py") for one in each.iterdir()}
+            if its.get("integration_type") == "service" and its.get("iot_class", "").startswith("local_") and each.name not in script_check._NEVER and not files & set(script_check._WORKS_THE_HOUSE):
+                found.add(each.name)
+    assert found == {"immich", "mealie", "overseerr", "radarr", "sonarr", "workday"}
+
+
+@pytest.mark.parametrize("data", ["{{ {'enti'~'ty_id': 'media_player.tv'} }}", {"{{ 'enti'~'ty_id' }}": "media_player.tv"}, {"deep": [{"{{ 'x' }}": 1}]}, [], "x"], ids=str)
+async def test_what_it_is_aimed_at_can_be_read(hass, scripts, data):
+    for key in ("data", "data_template"):
+        assert await why_not(hass, {"sequence": [{"action": "filmbox.request", key: data}]})
+
+
+async def test_two_with_long_names_are_not_mixed_up(hass, linked):  # noqa: F811
+    long = "ask_the_box_in_the_cupboard_for_another_film_for_the_weekend_"
+    assert await async_setup_component(hass, "script", {"script": {f"{long}{each}": {"alias": f"Film {each.upper()}", "sequence": [{"delay": 0}]} for each in "ab"}})
+    it = await linked()
+    await _with(hass, it, scripts=[f"script.{long}a", f"script.{long}b"])
+    sam = await it.phone(kinds=["services"])
+    one, two = (await sam.ask("abilities"))["list"]
+    assert one["id"] != two["id"] and max(len(one["id"]), len(two["id"])) <= 64
+    await sam.ask("do", {"id": two["id"], "v": two["v"], "once": "1"})
+    assert [hass.states.get(f"script.{long}{each}").attributes["last_triggered"] is not None for each in "ab"] == [False, True]
+
+
+async def test_one_that_is_busy_is_asked_again(hass, scripts):
+    """Home Assistant leaves out a second go while the first is on, and says nothing."""
+    slow, asked = asyncio.Event(), []
+
+    async def request(call):
+        asked.append(call.data["name"])
+        await slow.wait()
+        return {}
+
+    hass.services.async_register("filmbox", "request", request, supports_response=SupportsResponse.OPTIONAL)
+    sam, jo = await scripts.it.phone(kinds=["services"]), await scripts.it.phone("Jo", kinds=["services"])
+    film = (await sam.ask("abilities"))["list"][0]
+    first = asyncio.create_task(sam.ask("do", {"id": film["id"], "v": film["v"], "with": {"title": "A"}, "once": "1"}))
+    while not asked:
+        await asyncio.sleep(0.01)
+    ask = {"id": film["id"], "v": film["v"], "with": {"title": "B"}, "once": "1"}
+    assert (await jo.ask("do", ask))["result"] == {"ok": False, "why": "doing"}
+    slow.set()
+    assert (await first)["result"]["ok"] and (await jo.ask("do", ask))["result"] == {"ok": True} and asked == ["A", "B"]
+
+
+async def test_what_a_service_says_when_it_fails_is_not_logged(hass, scripts, caplog):
+    async def refuse(call):
+        raise HomeAssistantError(f"{call.data['name']} isn't a film")
+
+    hass.services.async_register("filmbox", "request", refuse, supports_response=SupportsResponse.OPTIONAL)
+    sam = await scripts.it.phone(kinds=["services"])
+    film = (await sam.ask("abilities"))["list"][0]
+    caplog.clear()
+    assert (await sam.ask("do", {"id": film["id"], "v": film["v"], "with": {"title": "Zebra Secret"}, "once": "9"}))["result"]["why"] == "failed"
+    said = [f"{each.getMessage()} {each.exc_text or ''} {each.exc_info or ''}" for each in caplog.records if each.levelno >= logging.INFO]
+    assert any("didn't finish" in each for each in said) and not any("Zebra" in each for each in said)
+
+
+# --- what happens meanwhile ------------------------------------------------------------------
+
+async def test_a_change_is_not_done_twice_when_the_settings_are_saved(hass, scripts):
+    asked, go = [], asyncio.Event()
+
+    async def request(call):
+        await go.wait()
+        asked.append(call.data["name"])
+
+    hass.services.async_register("filmbox", "request", request, supports_response=SupportsResponse.OPTIONAL)
+    sam = await scripts.it.phone(kinds=["services"])
+    quiet = (await sam.ask("abilities"))["list"][1]
+    ask = {"id": quiet["id"], "v": quiet["v"], "once": ONCE}
+    with patch.object(abilities, "ANSWER_WITHIN", 0.3):
+        assert (await sam.ask("do", ask))["result"]["why"] == "doing"
+    hass.loop.call_later(0.3, go.set)
+    assert await hass.config_entries.async_reload(scripts.it.entry.entry_id)
+    await hass.async_block_till_done()
+    assert (await sam.ask("do", ask))["result"] == {"ok": True, "again": True} and asked == ["Everything"]
+
+
+@pytest.mark.parametrize("gone", ["unticked", "unlinked", "switched off"])
+async def test_nothing_is_changed_for_a_phone_that_has_gone_since(hass, offered, gone):
+    sam, source = await offered.phone(kinds=["services"]), offered.source
+    reached, go, real = asyncio.Event(), asyncio.Event(), source.abilities
+
+    async def slowly():
+        reached.set()
+        await go.wait()
+        return await real()
+
+    source.abilities = slowly
+    asking = asyncio.create_task(sam.ask("do", _do("services.name", **{"with": {"to": "Seaview"}, "once": ONCE})))
+    await reached.wait()
+    (sub,) = [each for each in offered.entry.subentries.values() if each.unique_id == sam.kept["phone"]]
+    with patch.object(hass.config_entries, "async_schedule_reload"), patch.object(hass.config_entries, "async_reload", return_value=True):  # the moment before the reload gets there
+        if gone == "unticked":
+            hass.config_entries.async_update_subentry(offered.entry, sub, data={**sub.data, "kinds": ["photos"]})
+        elif gone == "unlinked":
+            hass.config_entries.async_remove_subentry(offered.entry, sub.subentry_id)
+        else:
+            hass.config_entries.async_update_entry(offered.entry, options={**offered.entry.options, CONF_PHONES: {"on": False}})
+        await asyncio.sleep(0.05)
+        go.set()
+        await asyncio.gather(asking, return_exceptions=True)
+    assert source.did == []
 
 
 async def test_the_settings_say_why_a_script_cannot_be_picked(hass, scripts):
