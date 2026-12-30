@@ -100,6 +100,7 @@ async def async_remove_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> Non
     from .frames import async_forget_stickers
     from .guest_heat import async_forget_heat
     from .guests import async_forget_guests
+    from .home_control import async_forget_automations
     from .links import async_forget_links
     from .board import async_forget_hooks
     from .pins import async_forget
@@ -119,6 +120,7 @@ async def async_remove_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> Non
     await async_forget_sent(hass, entry.entry_id)
     await async_forget_guests(hass, entry.entry_id)
     await async_forget_heat(hass, entry.entry_id)
+    await async_forget_automations(hass, entry.entry_id)
 
 
 def _settings(entry: "ConfigEntry") -> tuple[dict, dict]:

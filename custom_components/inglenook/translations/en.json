@@ -210,6 +210,16 @@
               "leave_out": "A leak sensor in a washing machine tray, say. Everything else that says it's a smoke, gas, carbon monoxide or leak sensor, or a burglar alarm, is included."
             }
           },
+          "home_link": {
+            "name": "Linked phones",
+            "description": "For automations that a grown-up makes in the Inglenook app on their own linked phone.",
+            "data": {
+              "people_who_count": "Who counts for \"when the first of us comes in\" and \"when the last of us goes out\""
+            },
+            "data_description": {
+              "people_who_count": "Leave it empty and nobody's phone can make one of those. Pick everyone who should count. Each needs a phone that tells Home Assistant where they are. If one of them can't be reached, the home isn't taken to be empty. Where anyone is never goes to the phones."
+            }
+          },
           "guests": {
             "name": "Guests",
             "description": "A page for a babysitter, a grandparent or a visiting friend, on their own phone, with no app. It works only while they're on your home's network, and only until the time you choose. You make a code on the family screen's Guests page and say yes to each phone. They can never use a lock, a door, an alarm or a camera, or see who's home or when the house will be empty. Nothing here is sent to an AI. People who come to work on the house shouldn't be given one.",

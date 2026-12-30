@@ -64,6 +64,8 @@ from .const import (
     CONF_FAMILY,
     CONF_GUESTS,
     CONF_LEVEL,
+    CONF_LINK,
+    CONF_LINK_PEOPLE,
     CONF_LISTS,
     CONF_MODEL,
     CONF_NAME,
@@ -306,6 +308,20 @@ def _aloud_form(options: dict[str, Any]) -> section:
                     EntitySelectorConfig(
                         domain="binary_sensor", device_class=["door", "motion", "occupancy", "presence", "opening"], multiple=True
                     )
+                ),
+            }
+        ),
+        {"collapsed": True},
+    )
+
+
+def _link_form(kept: dict[str, Any]) -> section:
+    """The family's own phones. What each may work is ticked where it's linked."""
+    return section(
+        vol.Schema(
+            {
+                vol.Optional(CONF_LINK_PEOPLE, default=kept.get(CONF_LINK_PEOPLE, [])): EntitySelector(
+                    EntitySelectorConfig(domain="person", multiple=True)
                 ),
             }
         ),
@@ -645,6 +661,7 @@ class InglenookOptionsFlow(config_entries.OptionsFlow):
                 ),
                 vol.Optional(CONF_SAFETY): _safety_form(self.hass, current.get(CONF_SAFETY, {})),
                 vol.Optional(CONF_GUESTS): guests_form(current),
+                vol.Optional(CONF_LINK): _link_form(current.get(CONF_LINK, {})),
             }
         )
         return self.async_show_form(

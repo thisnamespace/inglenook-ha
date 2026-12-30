@@ -102,6 +102,10 @@ CONF_GUEST_PORT = "port"
 CONF_GUEST_HOST = "address"
 CONF_GUEST_CERTIFICATE = "certificate"
 CONF_GUEST_CERTIFICATE_KEY = "certificate_key"
+
+# The family's own phones, linked to the home (home_control.py)
+CONF_LINK = "home_link"
+CONF_LINK_PEOPLE = "people_who_count"  # for "when the first of us comes in". None to start with
 DEFAULT_GUEST_PORT = 8140
 
 # A starting point for the boxes (levels.py). It's applied, not stored
