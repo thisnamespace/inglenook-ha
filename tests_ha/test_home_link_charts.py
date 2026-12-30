@@ -229,3 +229,27 @@ async def test_the_sheet_on_the_screen_lists_them(children, no_provider, hass, h
     socket = await hass_ws_client(hass)
     await socket.send_json_auto_id({"type": "inglenook/stickers"})
     assert (await socket.receive_json())["result"]["own"] == [{"id": BOAT, "name": "Grandad's boat"}]
+
+
+@pytest.mark.parametrize("how", ["leave", "home", "home, with phones off"])
+async def test_they_stay_until_the_last_adults_phone_has_gone(hass, children, no_provider, how):
+    """So getting a new phone doesn't lose them."""
+    it, sam, _ = await children()
+    jo, pip = await it.phone("Jo"), await it.phone("Pip", adult=False)
+    await change(sam, **_sticker())
+
+    async def take_back(phone):
+        if how == "leave":
+            await phone.ask("leave")
+        else:
+            its = next(each for each in it.entry.subentries.values() if each.unique_id == phone.kept["phone"])
+            hass.config_entries.async_remove_subentry(it.entry, its.subentry_id)
+        await hass.async_block_till_done()
+
+    if how.endswith("off"):
+        hass.config_entries.async_update_entry(it.entry, options={**it.entry.options, "phone_link": {"on": False}})
+        await hass.async_block_till_done()
+    await take_back(sam)
+    assert frame_picture.is_sticker(BOAT) and list(own_stickers.folder(hass).glob("*"))
+    await take_back(jo)
+    assert not frame_picture.is_sticker(BOAT) and not list(own_stickers.folder(hass).glob("*")) and pip.linked

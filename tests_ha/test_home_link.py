@@ -627,3 +627,12 @@ async def test_letting_go_of_one_whose_time_is_up():
     async with asyncio.timeout(None) as mine:
         pass
     door._let_go(mine)
+
+
+async def test_the_moment_phones_are_switched_off(hass, linked, no_provider):
+    """Before anything has been told to stop."""
+    it = await linked()
+    sam, link = await it.phone(), hass.data[LINK]
+    raw = sam.write("changes", {}, t=ago())
+    object.__setattr__(it.entry, "options", {**it.entry.options, CONF_PHONES: {"on": False}})
+    assert (await link.async_handle("changes", raw)).status == 429

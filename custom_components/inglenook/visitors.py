@@ -15,7 +15,7 @@ from math import isfinite
 from typing import Any
 
 from homeassistant.const import ATTR_ENTITY_ID
-from homeassistant.core import HomeAssistant, State, callback
+from homeassistant.core import CoreState, HomeAssistant, State, callback
 from homeassistant.helpers import area_registry as ar, entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.start import async_at_started
@@ -149,7 +149,7 @@ class Visitors:
         for each, was in list(stay["set"].items()):
             state = self._hass.states.get(each)
             if state is None:
-                if not self._hass.is_running or (entry := er.async_get(self._hass).async_get(each)) and entry.disabled_by is None:
+                if self._hass.state is not CoreState.running or (entry := er.async_get(self._hass).async_get(each)) and entry.disabled_by is None:
                     continue  # it may only be late
             elif type(now := state.attributes.get("temperature")) not in (int, float):
                 continue  # it can't be reached, so it's tried again

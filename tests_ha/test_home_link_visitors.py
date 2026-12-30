@@ -7,7 +7,8 @@ from uuid import uuid4
 import pytest
 from homeassistant.components.climate import ClimateEntity, ClimateEntityFeature, HVACMode
 from homeassistant.const import UnitOfTemperature
-from homeassistant.helpers import area_registry as ar
+from homeassistant.core import CoreState
+from homeassistant.helpers import area_registry as ar, entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pretend import linked, why  # noqa: F401  (a fixture)
@@ -189,3 +190,40 @@ async def test_after_a_backup_none_of_it_until_somebody_has_looked(hass, spare, 
     await hass.async_block_till_done()
     for kind in ("visitors", "charts", "spoken"):
         assert await why(its.phone.ask(kind)) == (403, "not_allowed")
+
+
+async def test_five_rooms_and_no_more(hass, spare, no_provider):
+    its = await spare()
+    hass.data[LINK].extras._stays.update({f"room {n}": {"room": f"room {n}", "from": _day(9), "until": _day(9), "temperature": 20.0, "by": its.phone.kept["phone"], "set": {}} for n in range(5)})
+    assert (await its.add(0, 2, 20))["result"] == {"ok": False, "why": "full"} and its.now() == 17
+
+
+async def test_a_radiator_that_is_late_after_a_restart_is_still_put_back(hass, spare, no_provider, freezer):
+    """Home Assistant can be up before the radiator is."""
+    its = await spare()
+    await its.add(0, 1, 20)
+    kept = its.radiator.hass.states.get("climate.spare_radiator")
+    hass.states.async_remove("climate.spare_radiator")
+    freezer.tick(timedelta(days=2))
+    await its.look()
+    hass.set_state(CoreState.starting)
+    await its.look()
+    assert hass.data[LINK].extras._stays
+    hass.set_state(CoreState.running)
+    hass.states.async_set("climate.spare_radiator", kept.state, kept.attributes)
+    await its.look()
+    assert its.now() == 17 and hass.data[LINK].extras._stays == {}
+
+
+async def test_one_that_has_been_taken_away_for_good_isnt_waited_for(hass, spare, no_provider, freezer):
+    its = await spare()
+    await its.add(0, 1, 20)
+    er.async_get(hass).async_remove("climate.spare_radiator")
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(days=2))
+    hass.set_state(CoreState.starting)
+    await its.look()
+    assert hass.data[LINK].extras._stays  # not yet: nothing's certain until Home Assistant is up
+    hass.set_state(CoreState.running)
+    await its.look()
+    assert hass.data[LINK].extras._stays == {}
