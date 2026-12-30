@@ -1119,7 +1119,7 @@ an hour later, and in the one that comes twice in autumn it runs once.
 "Phones linked to home" in the settings. The home isn't taken to be empty until everyone picked is
 known to be out.
 
-**Four more, each ticked for one phone**
+**Five more, each ticked for one phone**
 
 - **The children's sticker charts.** It can do what the Stickers page does, for each child by
   themselves: give a sticker or take one back, change the chores and the presents, and send the
@@ -1137,6 +1137,32 @@ known to be out.
   where you spend. Asking for a place that isn't on it does, so home keeps no record of that one.
   The company, and whoever looks up names for your router, can see that somebody at your address
   visited its site.
+- **Pinning pictures to the screens.** See below.
+
+**Pictures pinned from a phone**
+
+An adult picks a picture on the phone, which screens it goes on, a few words if they like, and the
+last day it's up. It looks like the photos pinned at the screen, and takes turns with them. Touching
+it opens it bigger. 12 can be up at once, from all the phones together.
+
+- **The screens** are the family screen in Home Assistant, and each room that has a wall screen with
+  a link of its own. Two wall screens in one room count as one, and so does every browser that's
+  signed in. A child's frame can't be picked.
+- **To take one down,** use any phone that's ticked for this, or press Configure on Inglenook and open
+  "Phones linked to home". Nobody can from the screen, since that's anybody in the room.
+- **It comes down by itself** at midnight after its last day, by your home's clock, and the picture is
+  deleted. With no last day it stays until somebody takes it down. It comes down too if its phone is
+  taken back, if linked phones are switched off, or if every screen it was on has gone. If you only
+  untick the phone, it stays until its day.
+- Home draws it again from its pixels, so where and when it was taken isn't kept, nor the file that
+  was sent.
+- It's never on the picture for a TV or a guest's page, never said aloud, and never sent to an AI.
+- It's kept in Home Assistant's `.cache` folder, which Home Assistant's backups leave out. So putting
+  back a backup, or clearing that folder, takes them all down. A copy of the whole disk has them.
+- **What isn't protected:** anyone in the room can see it, visitors included, and take a photo of it.
+  Anyone who can sign in to Home Assistant can open the ones on the family screen. If the screen's
+  address starts with http and not https, somebody on your network could see the picture on its way
+  there. Home Assistant's own log can hold titles if somebody turns on its most detailed logging.
 
 **Good to know**
 
