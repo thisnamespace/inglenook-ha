@@ -1284,11 +1284,14 @@ class InglenookConversationEntity(MoreByVoice, ConversationEntity):
             and not asks_for_forbidden(user_input.text)
         ):
             return None
-        wanted = watch.music_to_play(user_input.text, self._tvs.places())
-        if wanted is None:
+        if wanted := music_words.asked_for(user_input.text, self._rooms_and_players()):
+            if wanted.kind in (music_words.RADIO, music_words.SOMETHING) and self._has_its_own_name(user_input.text):
+                return None  # "turn on the music", when that's what something is called
+        elif found := watch.music_to_play(user_input.text, self._tvs.places()):
+            wanted = music_words.Wanted(music_words.MUSIC, found[0], where=found[1])
+        else:
             return None
-        what, where = wanted
-        return await self._find_and_play(user_input, music_words.Wanted(music_words.MUSIC, what, where=where), True)
+        return await self._find_and_play(user_input, wanted, True)
 
     def _is_another_device(self, name: str) -> bool:
         name = name.removeprefix("the ")

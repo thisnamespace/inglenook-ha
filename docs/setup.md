@@ -92,7 +92,7 @@ model, so it can go wrong. The rest of this section is enforced in code.
   tell a grown-up.
 - Playing music by name is off there until it's switched on, because most songs don't say
   if they're explicit. Home Assistant would play the first match of any kind, so
-  `music.py` plays only what the player calls music, and for a child never the radio.
+  `music.py` plays only what the player calls music. The radio has a box of its own.
 - A child never starts a film, because a player doesn't say its age rating. On a TV they
   can open only the apps a grown-up picked in the options. What an app then shows is up
   to its own child profile.
@@ -225,10 +225,20 @@ be used is set in Settings > Voice assistants > Expose.
 
 A new kind of control should start unticked. Leave it out of `DEFAULT_CONTROLS`.
 
-Scenes are picked one by one. A room runs a scene only if everything it changes is
-a light, speaker or TV. That's checked when it's picked and again each time it's
-asked for. A scene that doesn't list what it changes, such as one made in another
-maker's app, can't be used.
+Scenes are picked one by one, and each does what it was made to do: lights, blinds,
+heating, TVs, speakers, fans and plugs, in any room. It uses its own temperature, even one
+outside the limits for asking by voice, and any room can run it, a child's too. So pick with
+that in mind.
+
+A scene can't be picked if it touches a way into the house (a lock, a garage door, a gate, or
+a cover that doesn't say it's a blind), an alarm, a siren or anything that cooks. Nor can one
+with a script, another scene or a helper such as a toggle in it, because there's no telling
+what those set off, or one that doesn't list what it changes, such as one made in another
+maker's app. It's checked when it's picked and again each time it's asked for.
+
+**What it can't see:** a plug says only that it's a switch, so it goes by its name and by what
+else it's part of. A relay on a gate that's called "Relay 3" looks like any other plug. Give
+one like that its real name.
 
 ## TVs, apps and films
 
@@ -282,7 +292,7 @@ their boxes are ticked.
 - If something you know is a blind is refused, it probably doesn't say what it is. Show it as
   a blind in the same place. One that its maker calls a door stays put whatever it's shown as,
   and so does one with garage, gate or door in its name, unless the name also says blind.
-- A scene that moves any cover still can't be run from a room.
+- A scene may move blinds as well, by the same rules.
 - **What it can't see:** it believes Home Assistant. A garage door that its integration calls a
   blind, with nothing in its name to say otherwise, would open. So take anything that isn't a
   blind off the Expose page as well.
@@ -307,10 +317,29 @@ name, and never one somewhere else.
   the cameras that Home Assistant lists beside its own music.
 - **Inglenook sends nothing, but a music service does.** Searching one, or playing a station,
   goes over the internet from Home Assistant or the speaker, as it does from their own apps.
-- **For a child,** it needs "Let them play music by name". They get no radio, because nobody
-  can say what's on next, and nothing whose title says it's explicit. The same goes for a
-  child's room when a grown-up asks. Home Assistant has no other way for a player to say a
-  song is explicit, so block those in the music account too.
+- **For a child,** it needs "Let them play music by name". They're given nothing whose title
+  says it's explicit, and the same goes for a child's room when a grown-up asks. Home Assistant
+  has no other way for a player to say a song is explicit, so block those in the music account
+  too. The radio is a box of its own, "Let them have the radio", because nobody can say what's
+  on next.
+
+**A child's own music account**
+
+Some music services show in Home Assistant as an account, and not as a speaker. By itself an
+account starts on whichever of its speakers comes first, and that may be in another room. To
+give a child theirs:
+
+1. Add the child's own account to Home Assistant, and block explicit songs in it.
+2. On that account's page, set its area to the child's room, and show it to Assist.
+3. Give the speaker in there the same name in the music app as in Home Assistant, or one that
+   starts with the room's name, such as "Ella's bedroom speaker".
+4. Tick "Let them play music by name" under Children.
+
+Then "play my bedtime playlist" and "play some music" in that room use that account, on that
+room's speaker. If the account can't see a speaker there, it doesn't play, and says so. What a
+child can ask for is what the account lists in Home Assistant. For some that's only their own
+playlists and favourites, with no searching for a new song. A grown-up's account isn't used in
+a child's room unless you put it there.
 
 "Next episode" and "play the next one" skip on a TV with an episode on, if the TV or the
 library playing on it can. If not, it says you'll need the remote.
@@ -1068,8 +1097,8 @@ wall screen still never reach a door, whoever is there.
 - **Never listed:** switches, relays and valves, cameras, ovens, sirens, scripts, Home
   Assistant's own automations, TVs, shutters, window openers, and a cover that doesn't say what
   it is. If the lights you want are plugs, show them as lights in Home Assistant.
-- **A scene** has to say what it changes, and all of it has to be lights, speakers and window
-  blinds. Some makers' scenes don't say, so those don't appear.
+- **A scene** may change lights, blinds, heating, TVs, speakers, fans and plugs, by the same rules
+  as a scene for a room. Some makers' scenes don't say what they change, so those don't appear.
 - **Heating** keeps to the limits set for voice, and to 5 to 35 whatever they are.
 - **"Done" means it has happened.** A lock that's still turning after 8 seconds is said not to
   have worked, and so is a garage door that takes longer than that to shut, or an alarm that's

@@ -9,7 +9,12 @@ Home Assistant's own "play" takes the first match of any kind, so a song could t
 be a film. This takes only things that are music.
 
 For a child, and in a child's room whoever is asking, it plays only what the player calls
-music, never the radio, and nothing whose title says it's explicit.
+music, and nothing whose title says it's explicit. The radio is only if a grown-up allows it.
+
+**An account isn't a speaker.** Some music services are a player in Home Assistant that's
+really somebody's account, and play on whichever of their speakers was last awake, perhaps in
+another room. So put a child's account in the child's room, and before it plays it's pointed
+at a speaker in that room. If it can't see one, it doesn't play.
 """
 from __future__ import annotations
 
@@ -19,10 +24,11 @@ from collections.abc import Sequence
 from typing import Any
 
 from homeassistant.components.media_player import MediaClass, MediaPlayerEntityFeature as Can
+from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 
 from .finding import _MUSIC, _NOT_FILMS, App, Film, Finder, Player
 from .music_words import MUSIC, PLAYLIST, RADIO, SOMETHING, Wanted, best, how_likely, is_for_radio, marked_explicit
-from .watch import allowed_from_a_room
+from .watch import allowed_from_a_room, plain
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -40,6 +46,8 @@ _WATCHED = (*_EPISODES, MediaClass.MOVIE, MediaClass.VIDEO)
 class MusicFinder(Finder):
     """Also finds music."""
 
+    _radio = True  # whether a child may have it, for the search that's going on
+
     def for_music(self, where: str | None, rooms: Sequence[str], tv: bool = False) -> list[Player]:
         """The players to try: the ones named, or the ones here. Never another room's,
         because nobody asked for music there. With no room to go by, the only one there is."""
@@ -55,9 +63,10 @@ class MusicFinder(Finder):
             players = [p for p in players if p.is_a_screen]
         return sorted(players, key=lambda p: (p.is_a_screen, Can.SEARCH_MEDIA not in p.can))
 
-    async def find(self, players: Sequence[Player], wanted: Wanted, *, gently: bool) -> tuple[Player, Film | App] | None:
+    async def find(self, players: Sequence[Player], wanted: Wanted, *, gently: bool, radio: bool = True) -> tuple[Player, Film | App] | None:
         """The first of these that has it."""
         near: list[tuple[Player, Film | App]] = []
+        self._radio = radio or not gently
         try:
             async with asyncio.timeout(SEARCH_SECONDS):
                 for player in players:
@@ -68,7 +77,7 @@ class MusicFinder(Finder):
         return near[0] if near else None
 
     async def _find_on(self, player: Player, wanted: Wanted, gently: bool, near: list) -> Film | App | None:
-        if not gently and (source := self._source(player, wanted)):
+        if (not gently or self._radio and wanted.kind == RADIO) and (source := self._source(player, wanted)):
             return source
         if Can.PLAY_MEDIA not in player.can:
             return None
@@ -81,7 +90,7 @@ class MusicFinder(Finder):
     def _source(self, player: Player, wanted: Wanted) -> App | None:
         """Some speakers list their stations as sources, like the inputs on a TV."""
         state = self._hass.states.get(player.entity_id)
-        if player.is_a_screen or Can.SELECT_SOURCE not in player.can or state is None:
+        if player.is_a_screen or Can.SELECT_SOURCE not in player.can or state is None or self.is_an_account(player):
             return None
         names = [name for name in state.attributes.get("source_list") or [] if allowed_from_a_room(name)]
         if wanted.kind == RADIO:
@@ -157,25 +166,25 @@ class MusicFinder(Finder):
         found = best(wanted, [item.title for item in items])
         return _to_play(items[found[0]]) if found else None
 
-    @staticmethod
-    def _may_play(item: Any, player: Player, path: str, gently: bool) -> bool:
+    def _may_play(self, item: Any, player: Player, path: str, gently: bool) -> bool:
         if not item.can_play or str(item.media_content_id).startswith(_NOT_THESE):
             return False
-        if gently:  # a station plays whatever it likes, and a channel may be a TV one
+        if gently and self._radio and item.media_class == MediaClass.CHANNEL:
+            return is_for_radio(f"{path} {item.title}")  # and not a TV one
+        if gently:  # a station plays whatever it likes
             return item.media_class in _MUSIC and not marked_explicit(item.title) and not is_for_radio(path)
         if item.media_class == MediaClass.CHANNEL and player.is_a_screen:
             return is_for_radio(f"{path} {item.title}")
         return item.media_class in _FOR_ANYONE
 
-    @staticmethod
-    def _worth_opening(item: Any, wanted: Wanted, gently: bool) -> bool:
+    def _worth_opening(self, item: Any, wanted: Wanted, gently: bool) -> bool:
         return (
             item.can_expand
             and item.media_class not in _NOT_MUSIC
             and getattr(item, "children_media_class", None) not in _NOT_MUSIC
             and allowed_from_a_room(item.title)
             and not str(item.media_content_id).startswith(_NOT_THESE)
-            and not (gently and is_for_radio(item.title))
+            and not (gently and not self._radio and is_for_radio(item.title))
         )
 
     def paused_music(self, players: Sequence[Player]) -> tuple[Player, str] | None:
@@ -188,7 +197,48 @@ class MusicFinder(Finder):
         return None
 
     async def carry_on(self, player: Player) -> bool:
-        return await self._do(player, "media_play")
+        return await self._point(player) and await self._do(player, "media_play")
+
+    async def play(self, player: Player, film: Film) -> bool:
+        return await self._point(player) and await super().play(player, film)
+
+    # --- somebody's account, and not a speaker ------------------------------
+
+    def is_an_account(self, player: Player) -> bool:
+        """Home Assistant calls what isn't a thing in the house a service."""
+        entry = er.async_get(self._hass).async_get(player.entity_id)
+        device = dr.async_get(self._hass).async_get(entry.device_id) if entry and entry.device_id else None
+        return device is not None and device.entry_type is dr.DeviceEntryType.SERVICE
+
+    def is_ready(self, player: Player) -> bool:
+        return not self.is_an_account(player) or self.speaker_for(player) is not None
+
+    def speaker_for(self, player: Player) -> str | None:
+        """What this account calls a speaker in its own room. It's one with the name of something
+        in that room, or one whose name starts with the room's."""
+        state = self._hass.states.get(player.entity_id)
+        area = ar.async_get(self._hass).async_get_area(player.area_id) if player.area_id else None
+        if area is None or state is None:
+            return None
+        here = {plain(name) for name in self._names_in(area.id, player.entity_id)}
+        room = plain(area.name)
+        sources = {name: plain(name) for name in state.attributes.get("source_list") or [] if isinstance(name, str)}
+        named = [name for name, said in sources.items() if said in here]
+        return next(iter([*named, *(name for name, said in sources.items() if said == room or said.startswith(f"{room} "))]), None)
+
+    def _names_in(self, area_id: str, besides: str) -> list[str]:
+        entities, devices = er.async_get(self._hass), dr.async_get(self._hass)
+        kept = [d for d in dr.async_entries_for_area(devices, area_id) if d.entry_type is not dr.DeviceEntryType.SERVICE]
+        ids = {e.entity_id for e in er.async_entries_for_area(entities, area_id)} | {e.entity_id for d in kept for e in er.async_entries_for_device(entities, d.id)}
+        names = [state.name for each in ids if each != besides and each.startswith("media_player.") and (state := self._hass.states.get(each))]
+        return [name for name in [*names, *(d.name_by_user or d.name for d in kept)] if name]
+
+    async def _point(self, player: Player) -> bool:
+        """Nothing to do for a real speaker. An account that can't see one here stays quiet."""
+        if not self.is_an_account(player) or player.area_id is None:  # one with no room goes where it was last
+            return True
+        speaker = self.speaker_for(player)
+        return speaker is not None and await self._do(player, "select_source", source=speaker)
 
     def with_an_episode(self, where: str | None, rooms: Sequence[str]) -> list[Player]:
         """The TVs here with an episode on, the ones that can skip first. A TV and the
