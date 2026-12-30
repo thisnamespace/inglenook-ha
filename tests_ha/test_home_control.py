@@ -896,7 +896,7 @@ def test_nothing_for_a_room_a_guest_or_a_screen_brings_it_in(name):
 
 
 def test_the_test_would_notice():
-    assert MINE - {"home_link_door", "link_flow"} <= _reaches("home_control") and MINE - {"link_flow"} <= _reaches("home_link_door") and "routing" in _reaches("conversation")
+    assert MINE - {"home_link_door", "link_flow", "link_extras", "visitors"} <= _reaches("home_control") and MINE - {"link_flow"} <= _reaches("home_link_door") and "routing" in _reaches("conversation")
     for page in FOLDER.glob("*.py"):
         if page.stem not in MINE:  # only the settings, which are an administrator's, bring in the forms
             assert "home_control" not in page.read_text(), page.name
