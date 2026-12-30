@@ -843,9 +843,9 @@ reaching the end time.
 
 | | To begin with | You can add |
 | --- | --- | --- |
-| Babysitter | Today, tonight's meal, bedtimes, who to call, lights, music | Allergies, heating, the Wi-Fi, the rest of the week |
+| Babysitter | Today, tonight's meal, bedtimes, who to call, allergies, lights, music | Heating, the Wi-Fi, the rest of the week |
 | Grandparents and regulars | The same | Heating, the Wi-Fi, the rest of the week |
-| Visiting friend | The Wi-Fi, if you've typed it | Lights, music and heating |
+| Visiting friend | The Wi-Fi, if you've typed it, and lights and music in the shared rooms you pick | Heating |
 
 - **Today and tonight's meal** come from the calendars you pick, and the meals on the family
   screen. Trips are left out, and so is anything that sounds as if the house will be empty, or
@@ -860,12 +860,13 @@ reaching the end time.
   plain number. "020 7946 0000 ext 12" is shown and can't be touched, since it would dial
   something else.
 - **Allergies** are shown exactly as you typed them, never shortened and never sent to an AI.
-  They're only as right as the last time you checked them. Ticked and left blank, the page says
-  that nothing has been written and who to ask.
+  They're only as right as the last time you checked them. Left blank, the page says that nothing
+  has been written and who to ask. A visiting friend can't be given them.
 - **Lights and music** are the lights and speakers shown to Assist, in the rooms you pick. TVs are
   left out. A group is left out if anything it says is in it is in another room. Speakers
   playing together are paused together, wherever they are. **The volume stops at 70%.** Friends
-  have their own list of shared rooms, which can't include a child's.
+  have their own list of shared rooms, which can't include a child's. It starts empty, so they
+  can't work anything until you pick some.
 - **Heating** goes between the limits you set for a room, on the thermostats you pick, and goes
   back after an hour unless you change that. A friend has only the ones in their shared rooms.
   It still goes back if Home Assistant restarts, if the guest has left, or if you turn guests

@@ -78,17 +78,16 @@ def test_the_wrong_shape_is_refused(said):
 
 
 def test_who_starts_with_what():
-    usual = {"today", "meals", "bedtimes", "call", "lights", "music"}
+    usual = {"today", "meals", "bedtimes", "call", "allergies", "lights", "music"}
     assert rules.parts("babysitter", None) == rules.parts("grandparent", None) == usual
-    assert rules.parts("friend", None) == {"wifi"}
+    assert rules.parts("friend", None) == {"wifi", "lights", "music"}
     assert rules.parts("plumber", None) == rules.parts("plumber", ["lights"]) == frozenset()
 
 
 def test_a_tick_cannot_give_more_than_a_kind_of_guest_may_have():
     everything = [*EVERY_PART, "locks", "cameras", "who_is_home"]
     assert rules.parts("friend", everything) == {"wifi", "lights", "music", "heating"}
-    assert "allergies" not in rules.parts("grandparent", everything)
-    assert rules.parts("babysitter", everything) == EVERY_PART
+    assert rules.parts("babysitter", everything) == rules.parts("grandparent", everything) == EVERY_PART
     assert rules.parts("babysitter", []) == frozenset()
 
 
