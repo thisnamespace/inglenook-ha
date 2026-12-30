@@ -1,6 +1,6 @@
 """The things a linked adult's phone can do that aren't the fridge or working the home: the
-children's sticker charts, what was asked aloud, keeping a room warm for a visitor, and company
-logos.
+children's sticker charts, what was asked aloud, keeping a room warm for a visitor, company
+logos, and what the family's own services can do (abilities.py).
 
 Each is ticked for one phone at a time, and none is to begin with. home_link_door.py has already
 checked whose message it is.
@@ -16,7 +16,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from . import link_charts, link_seal as seal
-from .home_link import CHARTS, EXTRAS, LOGOS, SPOKEN, VISITORS, Phone, Refused
+from .abilities import Abilities
+from .home_link import ABILITIES, CHARTS, EXTRAS, LOGOS, PHOTOS, SERVICES, SPOKEN, VISITORS, Phone, Refused
 from .link_shared import rooms_picked
 from .link_spoken import Spoken, after_a_restart, async_forget_spoken
 from .logos import Logos, async_forget_logos
@@ -39,6 +40,7 @@ class Extras:
         self._visitors = Visitors(hass, entry.options, self._stays, self._save_stays)
         self._spoken = Spoken(hass, entry.entry_id)
         self._logos = Logos(hass, entry)
+        self._abilities = Abilities(hass, entry, save_links)
         self._listeners: dict[str, bytes] = {}  # the phones that may read what's asked aloud, and the key to seal to
         self._doing: set[tuple[str, str]] = set()
         self._closed = False
@@ -57,6 +59,7 @@ class Extras:
     async def async_close(self) -> None:
         self._visitors.async_stop()
         self._closed = True
+        await self._abilities.async_close()
         await self._logos.async_close()
         await self._spoken.close()
 
@@ -67,6 +70,7 @@ class Extras:
         await self._spoken.only(self._listeners, {each.id for each in phones})
         await self._visitors.only(may(VISITORS))
         await self._logos.only(may(LOGOS))
+        await self._abilities.only(may(SERVICES) | may(PHOTOS))
 
     async def forget_own_stickers(self) -> None:
         """The last adult's phone has gone. Until then they stay, so getting a new one loses nothing."""
@@ -89,8 +93,11 @@ class Extras:
     # --- a message -------------------------------------------------------------
 
     async def answer(self, phone: Phone, its: dict[str, Any], kind: str, body: dict[str, Any]) -> dict[str, Any]:
-        if phone.child or not phone.linked or kind not in phone.may.kinds or kind not in EXTRAS:
+        ticked = phone.may.kinds & ({SERVICES, PHOTOS} if kind in ABILITIES else {kind} & set(EXTRAS))
+        if phone.child or not phone.linked or not ticked:
             raise Refused("not_allowed")
+        if kind in ABILITIES:
+            return await self._abilities.answer(phone, its, kind, body)
         if kind == SPOKEN:
             return await self._spoken.fetch(phone.id, body)
         if kind == LOGOS:

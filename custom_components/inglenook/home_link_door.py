@@ -67,7 +67,7 @@ from .const import (
     PHONE,
 )
 from .home_control import ticked
-from .home_link import EXTRAS, May, Phone, Refused
+from .home_link import ABILITIES, EXTRAS, May, Phone, Refused, also
 from .household import ask
 from .link_extras import Extras, async_forget_extras
 from .link_shared import LINK, Shared
@@ -470,12 +470,12 @@ class Link:
             return {"deleted": True}
         if kind == "steps":
             return self._steps.swap(phone, body, _now()) if not who.child else {"put": [], "found": []}
-        if kind in EXTRAS:
+        if kind in EXTRAS or kind in ABILITIES:
             return await self.extras.answer(who, its, kind, body)
         if kind in _WORKS:
             answer = await self.control.answer(who, kind, body)
-            also = [each for each in EXTRAS if each in who.may.kinds]
-            return {**answer, "also": also} if kind == "things" and also else answer
+            more = also(who.may.kinds) if kind == "things" else []
+            return {**answer, "also": more} if more else answer
         if kind == "changes":
             if who.child:
                 return _no_changes(body)

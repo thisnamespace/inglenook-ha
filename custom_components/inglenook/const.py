@@ -140,3 +140,7 @@ CONF_PHONES = "phone_link"
 CONF_PHONES_ON = "on"
 CONF_PHONES_SPOKEN = "spoken_rooms"
 CONF_PHONES_WHO_COUNTS = "who_counts"
+
+# The family's own services, for a linked phone (abilities.py)
+CONF_SERVICES = "services"
+CONF_SERVICES_COMING, CONF_SERVICES_DOWNLOADS, CONF_SERVICES_SCRIPTS = "coming", "downloads", "scripts"
